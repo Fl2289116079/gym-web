@@ -65,15 +65,27 @@ gym-web/                     # 项目根（git 仓库）
 │       ├── config/          # Sa-Token、MyBatis-Plus 等配置
 │       ├── common/          # 统一响应、错误码、工具
 │       └── security/        # 数据范围上下文、拦截器
-└── web/                     # 前端（M0 建立）
-    └── src/
-        ├── api/             # 接口封装（按模块分文件）
-        ├── pages/           # 页面（按 PRD 附录 C 路由组织）
-        ├── components/      # 通用组件
-        ├── stores/          # Zustand（登录态、字典）
-        ├── router/          # 路由与角色守卫
-        └── utils/           # 请求拦截、格式化
+├── web/                     # 前端（M0 建立）
+│   └── src/
+│       ├── api/             # 接口封装（按模块分文件）
+│       ├── pages/           # 页面（按 PRD 附录 C 路由组织）
+│       ├── components/      # 通用组件
+│       ├── stores/          # Zustand（登录态、字典）
+│       ├── router/          # 路由与角色守卫
+│       └── utils/           # 请求拦截、格式化
+└── deploy/                  # 部署资产（M0 T0.4 建立；手册 deploy/README.md）
+    ├── release.sh           # 本地入口：构建 → 上传 → 服务器端发布（--init / --rollback）
+    ├── setup-server.sh      # 服务器一次性环境初始化（幂等）
+    ├── remote-release.sh    # 服务器端发布：备份库 → 换产物 → 启动 → 冒烟，失败自动回滚
+    ├── backup-db.sh         # 业务库每日备份（cron 02:00）
+    ├── gym-server.env.example  # 环境变量模板（生成服务器 /opt/gym/gym-server.env）
+    ├── gym-server.service   # systemd 单元
+    ├── nginx-gym.conf       # Nginx 站点
+    ├── mysql-gym.cnf        # MySQL 调优
+    └── README.md            # 部署手册
 ```
+
+> 服务器公网 IP、数据库密码、初始账号密码一律不得写入仓库（见 `deploy/README.md`）。
 
 ## 4. 编码规范
 
@@ -172,7 +184,20 @@ DB_PASSWORD=你的密码 JAVA_HOME=... mvn spring-boot:run ...
 
 ### 8.3 接口自测（Swagger）
 
-启动后访问 `http://127.0.0.1:8080/swagger-ui/index.html` 在线调试；或看 PROGRESS.md 中 curl 示例。
+启动后访问 `http://127.0.0.1:8080/swagger-ui/index.html` 在线调试；或看 PROGRESS.md 中 curl 示例。生产环境默认关闭接口文档（`gym-server.env` 中 `SPRINGDOC_*`）。
+
+### 8.4 发布到服务器
+
+方案与手册见 `deploy/README.md`。服务器通过 `~/.ssh/config` 别名 `gym-server` 免密登录；使用便携工具链时把 JDK/Maven 通过环境变量传给脚本：
+
+```bash
+# 首次部署 / 日常发布 / 回滚
+JAVA_HOME=<JDK17目录> MVN=<mvn路径> MVN_ARGS=-Dmaven.repo.local=<本地仓库> deploy/release.sh --init
+JAVA_HOME=<JDK17目录> MVN=<mvn路径> MVN_ARGS=-Dmaven.repo.local=<本地仓库> deploy/release.sh
+deploy/release.sh --rollback
+```
+
+发布流程为「备份数据库 → 停应用 → 替换 → 启动 → 冒烟」，重启会使全部用户掉线，须在非营业时段执行。
 
 ## 9. 禁止事项（红线）
 

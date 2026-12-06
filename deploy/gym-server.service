@@ -1,0 +1,31 @@
+# 后端 systemd 单元（docs/PRD.md 7.2：systemd 托管、自动重启、仅监听 127.0.0.1:8080）。
+# 由 setup-server.sh 安装到 /etc/systemd/system/；运行配置见 gym-server.env。
+[Unit]
+Description=Gym Lesson Server (Spring Boot)
+# 数据库没就绪时应用会启动失败，交给下面的 Restart 自动重试即可
+After=network.target mysql.service
+Wants=mysql.service
+
+[Service]
+Type=simple
+User=gym
+Group=gym
+WorkingDirectory=/opt/gym
+# 服务器 locale 多为 POSIX，显式 UTF-8 保证中文日志不乱码
+Environment=LANG=C.UTF-8
+EnvironmentFile=/opt/gym/gym-server.env
+# $JAVA_OPTS 故意不加引号：systemd 按空白把它拆成多个 JVM 参数
+ExecStart=/usr/bin/java $JAVA_OPTS -jar /opt/gym/gym-server.jar
+# SIGTERM 结束进程的退出码 143 属正常停止，不算失败
+SuccessExitStatus=143
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+# 加固：进程对 /usr /etc 只读、不能提权，可写范围仅日志目录与私有 /tmp
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

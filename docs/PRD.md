@@ -619,12 +619,14 @@ web/src
 
 | 项 | 选择 | 说明 |
 | --- | --- | --- |
-| 操作系统 | Linux（Ubuntu 22.04 LTS 或 Alibaba Cloud Linux 3） | 与云厂商镜像一致；本文档命令以 Ubuntu 为例 |
+| 操作系统 | Linux（Ubuntu 22.04 / 24.04 LTS 或 Alibaba Cloud Linux 3） | 与云厂商镜像一致；本文档命令以 Ubuntu 为例（现网为 Ubuntu 24.04） |
 | 运行时 | JDK 17（OpenJDK） | 仅后端运行需要 |
 | Node.js | 仅开发机需要 | 前端构建产物为静态文件，服务器无需 Node |
 | 数据库 | MySQL 8.0（utf8mb4_general_ci，时区 Asia/Shanghai） | 服务器本机安装 |
 | Web 服务器 | Nginx 1.2x | — |
 | 证书 | Let's Encrypt 免费证书（certbot 自动续期） | 原需求文档"HTTPS 证书 0 元"方案 |
+
+> 2026-12-06 实测补充（阿里云 2核2G 轻量机）：`MemTotal` 实为 1613MB，低于上表评估假设的 2GB，且默认无 swap。因此 JVM 启动参数取 `-Xms256m -Xmx512m`（升配后可调回 768m），并由部署脚本创建 2G swapfile 兜底；空载整机已用约 835MB（JVM 236MB / MySQL 183MB / Nginx 17MB / 系统与其余约 400MB）。
 
 ### 7.2 部署拓扑与配置要点
 
@@ -637,9 +639,11 @@ web/src
 
 ### 7.3 域名与 HTTPS 证书
 
-1. 购买域名（普通后缀约 30–60 元/年，原需求文档估算），A 记录解析到服务器公网 IP。
+1. 购买域名（普通后缀约 30–60 元/年，原需求文档估算），完成 ICP 备案（大陆节点服务器的强制要求，未备案域名无法通过 80/443 访问），A 记录解析到服务器公网 IP。
 2. `certbot --nginx -d 域名` 申请并自动部署 Let's Encrypt 免费证书，90 天自动续期（cron 已由 certbot 安装）。
 3. 不购买域名期间可用 `http://公网IP` 临时访问（原需求文档 3.2 节方案），正式启用前切换。
+
+> 现状（2026-12-06）：系统已按第 3 条以公网 IP + HTTP 上线；域名备案完成后再切换 HTTPS，操作步骤见 `deploy/README.md` §8。
 
 ### 7.4 数据备份与恢复
 

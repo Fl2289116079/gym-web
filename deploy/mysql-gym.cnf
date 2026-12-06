@@ -1,0 +1,16 @@
+# MySQL 调优（docs/PRD.md 7.1 / 7.2）。由 setup-server.sh 安装到 /etc/mysql/mysql.conf.d/zz-gym.cnf。
+# 面向 2 核 2G 机型压内存占用，并让库、连接、系统三处时区一致（避免单机版 localtime 语义漂移）。
+[mysqld]
+# 仅本机监听，公网不可连（3306 不对公网开放）
+bind-address = 127.0.0.1
+mysqlx-bind-address = 127.0.0.1
+
+# 库默认字符集与排序规则（PRD 锁定 utf8mb4_general_ci；V1__init.sql 的表未显式指定，继承此处）
+character-set-server = utf8mb4
+collation-server = utf8mb4_general_ci
+default-time-zone = '+08:00'
+
+max_connections = 100
+innodb_buffer_pool_size = 256M
+# 性能采集器常驻约 150MB 内存，本系统规模用不到，关掉给 JVM 留余量
+performance_schema = OFF

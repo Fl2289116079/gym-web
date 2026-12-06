@@ -17,6 +17,7 @@
 | `PROGRESS.md` | 开发进度与任务清单（当前做到哪了） |
 | `CHANGELOG.md` | 迭代记录（每轮做了什么） |
 | `docs/QA-CHECKLIST.md` | 自测与验收清单 |
+| `deploy/README.md` | 部署手册（首次部署、日常发布与回滚、备份恢复、域名 HTTPS） |
 
 ## 当前状态
 
