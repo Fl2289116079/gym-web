@@ -32,7 +32,7 @@
 - 2026-12-06 导出页选「Excel」实际拿到的是 CSV：前端传 `format=excel`，后端只识别 `xlsx`，导出文件以 `.xlsx` 命名但内容是 CSV 文本；两端取值统一为 `xlsx` / `csv`。
 - 2026-12-06 导出学员名单/综合报表：导出范围内没有已分配教练的学员时抛空指针、提示「系统异常」（`Map.of()` 查 null 键）——改为返回 `Collections.emptyMap()`，新增单测 `BirthDateOptionalTest` 回归通过。
 - 2026-12-06 联调修复约 15 处前后端契约/缺陷：① 后端补 GET /students/{id}/consumptions、账号列表改分页+keyword、重置密码改 POST /admin/users/{id}/reset-password（含 targetUserId）、today 返回数字（删 TodayVO）、config 聚合 VO {lowLessonThreshold, nearExpireDays}（删 ConfigUpsertDTO）、改密补 confirmPassword、ConsumeResultVO 用 studentId、AccountVO 用 userId、StudentVO 用 accountStatus、toVOs 修 Map.of().get(null) NPE；② JDBC 时区（url 加 connectionTimeZone=%2B08:00&forceConnectionTimeZoneToSession，修复新数据时间戳偏 8 小时）；③ 会话过期 401（HTTP 200 + body code 401）走 axios 成功分支不跳登录页——响应拦截成功分支补 401 判定并抽 forceLogout；④ 学员列表「学员账号」列因 non_null 省略字段拿到 undefined 误显「停用」——改 `== null` 宽松判空显示「未开通」；⑤ 学员行操作按钮点击冒泡误开详情抽屉——操作列 onClick stopPropagation；⑥ 工作台 /dashboard/summary 后端缺失导致前端静默吞 500 显示全 0——补齐接口（见 Added）。
-- 2026-12-06 **登录密码错误没有任何提示**：后端业务错误一律以 HTTP 200 + body `code` 返回（PRD 6.4），而 axios 响应拦截器只在 HTTP 非 2xx 分支弹提示，成功分支遇到 `code !== 0` 只 reject 不提示；各页面的 catch 都依赖拦截器提示，等于全站业务错误被静默吞掉（密码错误、账号锁定/停用、手机号重复等）。成功分支补 `message.error`，输错密码现在提示「手机号或密码错误」。纯前端改动，无数据库变更。
+- 2026-12-06 **登录密码错误没有任何提示**：后端业务错误一律以 HTTP 200 + body `code` 返回（PRD 6.4），而 axios 响应拦截器只在 HTTP 非 2xx 分支弹提示，成功分支遇到 `code !== 0` 只 reject 不提示；各页面的 catch 都依赖拦截器提示，等于全站业务错误被静默吞掉（密码错误、账号锁定/停用、手机号重复等）。成功分支补 `message.error`，输错密码现在提示「手机号或密码错误」。纯前端改动，无数据库变更。已随提交 `f3ee5e6` 于 2026-12-06 23:27 发布到云服务器。
 
 ## [v1.0.0] —— 2026-12-06
 
