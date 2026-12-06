@@ -81,12 +81,12 @@ class SmokeBootTest extends ServiceTestBase {
         String adminToken = loginAsAdmin();
         String coachPhone = "13700002222";
 
-        // 新建教练：初始密码由系统生成，仅在创建响应里返回一次
+        // 新建教练：未指定密码，初始密码取统一默认值 123456，仅在创建响应里返回一次
         @SuppressWarnings("unchecked")
         Map<String, Object> created = (Map<String, Object>) call(adminToken, HttpMethod.POST,
                 "/api/v1/coaches", Map.of("name", "张教练", "phone", coachPhone)).get("data");
         String initialPwd = (String) created.get("initialPassword");
-        assertNotNull(initialPwd, "创建响应应返回初始密码");
+        assertEquals("123456", initialPwd, "未指定密码时初始密码应为默认值 123456");
 
         Map<String, Object> firstLogin = loginData(coachPhone, initialPwd);
         assertEquals(RoleConst.COACH, firstLogin.get("role"));

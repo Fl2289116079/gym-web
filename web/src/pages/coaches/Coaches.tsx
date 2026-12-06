@@ -51,8 +51,8 @@ export default function Coaches() {
 
   const openCreate = () => {
     form.resetFields()
-    // 系统生成 6 位随机初始密码（PRD 6.5.6 规则 2）
-    form.setFieldsValue({ initialPassword: Math.random().toString(36).slice(2, 8) })
+    // 默认初始密码统一为 123456（PRD 6.5.6 规则 2）
+    form.setFieldsValue({ initialPassword: '123456' })
     setFormOpen(true)
   }
 

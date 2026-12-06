@@ -48,7 +48,7 @@ public class AdminUserController {
 
     /**
      * 创建账号：BRANCH_ADMIN 仅超管可建；STUDENT 由分管长/超管建（需绑定学员档案）。
-     * 初始密码留空则系统生成（响应仅返回一次）。
+     * 初始密码留空则使用默认值 123456（响应仅返回一次）。
      */
     @PostMapping
     public Result<CreatedAccountVO> create(@Valid @RequestBody CreateAccountDTO dto) {

@@ -58,7 +58,8 @@ export default function SystemUsers() {
     form.resetFields()
     form.setFieldsValue({
       role: creatableRoles[0],
-      initialPassword: Math.random().toString(36).slice(2, 8),
+      // 默认初始密码统一为 123456（PRD 6.5.6 规则 2）
+      initialPassword: '123456',
     })
     setCreateOpen(true)
   }

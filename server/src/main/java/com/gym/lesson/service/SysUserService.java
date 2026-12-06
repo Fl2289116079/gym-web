@@ -16,7 +16,6 @@ import com.gym.lesson.vo.AccountVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.security.SecureRandom;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -28,7 +27,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class SysUserService {
 
-    private static final SecureRandom RANDOM = new SecureRandom();
+    /** 新建账号未指定密码时的初始密码（PRD 6.5.6 规则 2：全馆统一默认值，便于线下告知） */
+    private static final String DEFAULT_INITIAL_PASSWORD = "123456";
 
     private final SysUserMapper userMapper;
     private final StudentMapper studentMapper;
@@ -115,7 +115,7 @@ public class SysUserService {
     private String createUser(LoginUser op, String username, String realName, String role,
                                Long coachId, Long studentId, String password) {
         assertUsernameFree(username);
-        String pwd = (password == null || password.isBlank()) ? randomPassword() : password;
+        String pwd = (password == null || password.isBlank()) ? DEFAULT_INITIAL_PASSWORD : password;
         if (pwd.length() < 6) {
             throw BusinessException.bad("初始密码长度至少 6 位");
         }
@@ -197,15 +197,6 @@ public class SysUserService {
                 || RoleConst.SUPER_ADMIN.equals(target.getRole())) {
             throw BusinessException.forbidden("无权操作该账号");
         }
-    }
-
-    public String randomPassword() {
-        String chars = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < 8; i++) {
-            sb.append(chars.charAt(RANDOM.nextInt(chars.length())));
-        }
-        return sb.toString();
     }
 
     private String roleName(String role) {

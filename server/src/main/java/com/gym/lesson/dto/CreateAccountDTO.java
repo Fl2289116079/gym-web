@@ -24,7 +24,7 @@ public class CreateAccountDTO {
     @Pattern(regexp = "1\\d{10}", message = "手机号格式不正确")
     private String username;
 
-    /** 初始密码：留空则系统生成随机密码（响应中返回一次） */
+    /** 初始密码：留空则使用默认初始密码 123456（响应中返回一次） */
     @Size(min = 0, max = 32)
     private String password;
 
