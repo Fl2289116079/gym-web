@@ -76,7 +76,7 @@ deploy/release.sh --rollback     # 回滚到上一版（服务器上也可执行
 - 流程对应 PRD 7.5：备份数据库 → 停应用 → 替换 → 启动 → 冒烟。新版本启动失败会自动回滚上一版并以非零码退出。
 - **重启后端会让所有在线用户掉线重登**（登录会话存于进程内存），发布请选非营业时段；停机窗口约为 JVM 启动的 10–30 秒。
 - 只保留最近一版产物作回滚用；发布前的库备份在 `/data/backup/prerelease/`（保留 30 天）。
-- 数据库结构变更一律追加新的 `Vxx__desc.sql`（已执行过的旧脚本不回改），在服务器手工执行，禁止线上无脚本改表（AGENTS.md §5）。`release.sh` 每次都会把 `server/src/main/resources/db/migration/*.sql` 上传到 `/opt/gym/deploy/db/`。**默认先执行脚本、再发布**（新版本代码通常依赖新结构）：`mysql gym_lesson < /opt/gym/deploy/db/Vxx__desc.sql`。例外：脚本删除或改名了**旧版代码仍在使用的列/表**时顺序相反——先发布、再执行脚本，否则旧版会报错；以脚本头部注释为准（首个此类脚本：`V2__remove_must_change_pwd.sql`）。新装环境由 `--init` 自动执行全部脚本，无需手工处理。
+- 数据库结构变更一律追加新的 `Vxx__desc.sql`（已执行过的旧脚本不回改），在服务器手工执行，禁止线上无脚本改表（AGENTS.md §5）。`release.sh` 每次都会把 `server/src/main/resources/db/migration/*.sql` 上传到 `/opt/gym/deploy/db/`。**默认先执行脚本、再发布**（新版本代码通常依赖新结构）：`mysql gym_lesson < /opt/gym/deploy/db/Vxx__desc.sql`。例外：脚本删除或改名了**旧版代码仍在使用的列/表**时顺序相反——先发布、再执行脚本，否则旧版会报错；以脚本头部注释为准（首个此类脚本：`V2__remove_must_change_pwd.sql`）。新装环境由 `--init` 自动执行全部脚本，无需手工处理。执行过这类「删旧列」脚本后，`--rollback` 回到旧版 jar 前要先把该列加回，否则旧版登录会报错（V2 对应 `ALTER TABLE sys_user ADD COLUMN must_change_pwd TINYINT NOT NULL DEFAULT 1;`）。
 - 发布请从已提交的工作区进行，脚本会把 commit 写入服务器 `/opt/gym/RELEASE`；有未提交改动时会标注「含未提交改动」。
 
 ## 6. 运维速查（服务器上执行）
