@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.gym.lesson.mapper.ConsumptionRecordMapper">
+
+    <!-- 查询条件复用片段：q 为 RecordQueryDTO，scopeCoachId 为数据范围注入字段 -->
+    <sql id="recordWhere">
+        WHERE 1=1
+        <if test="q.studentId != null">AND cr.student_id = #{q.studentId}</if>
+        <if test="q.coachId != null">AND cr.coach_id = #{q.coachId}</if>
+        <if test="q.project != null and q.project != ''">AND cr.project = #{q.project}</if>
+        <if test="q.source != null and q.source != ''">AND cr.source = #{q.source}</if>
+        <if test="q.startTime != null">AND cr.consume_time &gt;= #{q.startTime}</if>
+        <if test="q.endTime != null">AND cr.consume_time &lt; #{q.endTime}</if>
+        <if test="q.scopeCoachId != null">AND s.coach_id = #{q.scopeCoachId}</if>
+    </sql>
+
+    <sql id="recordSelect">
+        SELECT cr.id, cr.student_id, cr.coach_id, cr.before_count, cr.after_count,
+               cr.lesson_type, cr.project, cr.operator_id, cr.source, cr.session_id,
+               cr.consume_time,
+               s.name AS student_name, s.project AS student_project,
+               c.name AS coach_name, u.real_name AS operator_name
+        FROM consumption_record cr
+        LEFT JOIN student s ON cr.student_id = s.id
+        LEFT JOIN coach c ON cr.coach_id = c.id
+        LEFT JOIN sys_user u ON cr.operator_id = u.id
+    </sql>
+
+    <select id="pageQuery" resultType="com.gym.lesson.vo.ConsumptionVO">
+        <include refid="recordSelect"/>
+        <include refid="recordWhere"/>
+        ORDER BY cr.consume_time DESC, cr.id DESC
+    </select>
+
+    <select id="listQuery" resultType="com.gym.lesson.vo.ConsumptionVO">
+        <include refid="recordSelect"/>
+        <include refid="recordWhere"/>
+        ORDER BY cr.consume_time DESC, cr.id DESC
+    </select>
+</mapper>

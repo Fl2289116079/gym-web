@@ -1,0 +1,41 @@
+# 生产/开发通用配置。敏感项一律通过环境变量注入，禁止硬编码。
+server:
+  port: 8080
+
+spring:
+  application:
+    name: gym-server
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:gym_lesson}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:root123}
+  jackson:
+    default-property-inclusion: non_null
+
+mybatis-plus:
+  # 驼峰映射（数据库下划线 <-> 实体驼峰）
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+  mapper-locations: classpath*:mapper/*.xml
+
+sa-token:
+  token-name: satoken
+  # 7 天免重复登录 + 30 分钟无操作失效（PRD FR-01）
+  timeout: 604800
+  active-timeout: 1800
+  is-concurrent: true
+  is-share: false
+  token-style: uuid
+  is-read-cookie: false
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+logging:
+  level:
+    root: info

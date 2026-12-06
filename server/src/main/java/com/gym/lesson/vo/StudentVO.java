@@ -1,0 +1,63 @@
+package com.gym.lesson.vo;
+
+import com.gym.lesson.entity.Student;
+import lombok.Data;
+
+/** 学员行（含三档预警标记，PRD 4.3） */
+@Data
+public class StudentVO {
+
+    private Long id;
+    private String name;
+    private String birthDate;
+    private String parentPhone;
+    private String accountPhone;
+    private String project;
+    private Integer lessonCount;
+    private String expireDate;
+    private String lessonType;
+    private String registrationPrice;
+    private Long coachId;
+    private String coachName;
+    private String remark;
+    private String createdAt;
+    private String updatedAt;
+    /** 学员端账号是否已开通（登录手机号存在） */
+    private Boolean accountEnabled;
+
+    // 三档预警（前端着色规则见 PRD 4.3）
+    private Boolean lowLesson;
+    private Boolean nearExpire;
+    private Boolean expired;
+    private Long daysToExpire;
+
+    public static StudentVO from(Student s, String coachName,
+                                 int lowLessonThreshold, int nearExpireDays) {
+        StudentVO v = new StudentVO();
+        v.setId(s.getId());
+        v.setName(s.getName());
+        v.setBirthDate(s.getBirthDate() == null ? null : s.getBirthDate().toString());
+        v.setParentPhone(s.getParentPhone());
+        v.setAccountPhone(s.getAccountPhone());
+        v.setProject(s.getProject());
+        v.setLessonCount(s.getLessonCount());
+        v.setExpireDate(s.getExpireDate() == null ? null : s.getExpireDate().toString());
+        v.setLessonType(s.getLessonType());
+        v.setRegistrationPrice(s.getRegistrationPrice() == null
+                ? "0.00" : s.getRegistrationPrice().toPlainString());
+        v.setCoachId(s.getCoachId());
+        v.setCoachName(coachName);
+        v.setRemark(s.getRemark());
+        v.setCreatedAt(s.getCreatedAt() == null ? null : s.getCreatedAt().toString());
+        v.setUpdatedAt(s.getUpdatedAt() == null ? null : s.getUpdatedAt().toString());
+        v.setAccountEnabled(s.getAccountPhone() != null && !s.getAccountPhone().isBlank());
+
+        com.gym.lesson.common.AlertUtil.Alerts a = com.gym.lesson.common.AlertUtil.of(
+                s.getLessonCount(), s.getExpireDate(), lowLessonThreshold, nearExpireDays);
+        v.setLowLesson(a.lowLesson);
+        v.setNearExpire(a.nearExpire);
+        v.setExpired(a.expired);
+        v.setDaysToExpire(a.daysToExpire);
+        return v;
+    }
+}

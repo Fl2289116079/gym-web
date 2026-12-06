@@ -1,0 +1,60 @@
+package com.gym.lesson.controller;
+
+import com.gym.lesson.common.PageResult;
+import com.gym.lesson.common.Result;
+import com.gym.lesson.dto.BatchConsumeDTO;
+import com.gym.lesson.dto.RecordQueryDTO;
+import com.gym.lesson.security.Auth;
+import com.gym.lesson.security.LoginUser;
+import com.gym.lesson.service.ConsumptionService;
+import com.gym.lesson.vo.ConsumeResultVO;
+import com.gym.lesson.vo.ConsumptionVO;
+import com.gym.lesson.vo.PrecheckItemVO;
+import com.gym.lesson.vo.TodayVO;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+/** 消课（PRD FR-07 批量消课 / FR-09 记录查询） */
+@RestController
+@RequestMapping("/api/v1/consumptions")
+@RequiredArgsConstructor
+public class ConsumptionController {
+
+    private final ConsumptionService consumptionService;
+    private final Auth auth;
+
+    /** 消课前预检（确认弹窗数据：当日已消课次数、预警标记、是否可消） */
+    @PostMapping("/precheck")
+    public Result<List<PrecheckItemVO>> precheck(@Valid @RequestBody BatchConsumeDTO dto) {
+        LoginUser op = auth.current();
+        return Result.ok(consumptionService.precheck(dto.getStudentIds(), op));
+    }
+
+    /** 批量消课（整批事务，任一不足全部回滚） */
+    @PostMapping("/batch")
+    public Result<List<ConsumeResultVO>> batch(@Valid @RequestBody BatchConsumeDTO dto) {
+        LoginUser op = auth.current();
+        return Result.ok(consumptionService.consumeBatch(dto, op));
+    }
+
+    /** 消课记录分页查询（学员/日期/教练/项目/来源筛选；教练限所带学员） */
+    @GetMapping
+    public Result<PageResult<ConsumptionVO>> page(RecordQueryDTO query) {
+        LoginUser op = auth.current();
+        return Result.ok(consumptionService.page(query, op));
+    }
+
+    /** 今日已消课人次（教练=所带学员；管理侧=全馆） */
+    @GetMapping("/today")
+    public Result<TodayVO> today() {
+        LoginUser op = auth.current();
+        return Result.ok(consumptionService.todayCount(op));
+    }
+}

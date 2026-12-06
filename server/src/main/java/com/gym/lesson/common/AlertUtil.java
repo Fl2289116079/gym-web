@@ -1,0 +1,51 @@
+package com.gym.lesson.common;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
+/**
+ * 三档预警判定（继承单机版 AlertService 语义，阈值可配置）：
+ * lowLesson  课时少（剩余课时 ≤ 阈值，默认 3）
+ * nearExpire 临到期（0 ≤ 距到期天数 ≤ 阈值，默认 7）
+ * expired    已到期（距到期天数 < 0）
+ */
+public final class AlertUtil {
+
+    private AlertUtil() {
+    }
+
+    public static class Alerts {
+        public boolean lowLesson;
+        public boolean nearExpire;
+        public boolean expired;
+        public long daysToExpire;
+
+        public boolean any() {
+            return lowLesson || nearExpire || expired;
+        }
+    }
+
+    public static Alerts of(Integer lessonCount, LocalDate expireDate,
+                           int lowLessonThreshold, int nearExpireDays) {
+        Alerts a = new Alerts();
+        int count = lessonCount == null ? 0 : lessonCount;
+        a.lowLesson = count <= lowLessonThreshold;
+        a.daysToExpire = 9999;
+        if (expireDate != null) {
+            a.daysToExpire = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), expireDate);
+        }
+        a.nearExpire = a.daysToExpire >= 0 && a.daysToExpire <= nearExpireDays;
+        a.expired = a.daysToExpire < 0;
+        return a;
+    }
+
+    /** 今日零点 */
+    public static LocalDateTime todayStart() {
+        return LocalDate.now().atStartOfDay();
+    }
+
+    /** 明日零点（区间上界，开区间用法） */
+    public static LocalDateTime tomorrowStart() {
+        return LocalDate.now().plusDays(1).atStartOfDay();
+    }
+}

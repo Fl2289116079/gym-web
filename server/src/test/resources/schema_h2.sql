@@ -1,0 +1,149 @@
+-- H2（MySQL 兼容模式）测试库结构：与 db/migration/V1__init.sql 表结构等价，
+-- 去掉 MySQL 专有语法（COMMENT/ON UPDATE/KEY idx）以便 H2 解析。
+-- 基础数据与初始账号由 InitDataRunner 幂等写入。
+
+CREATE TABLE IF NOT EXISTS sys_user (
+  id            BIGINT PRIMARY KEY AUTO_INCREMENT,
+  username      VARCHAR(20)  NOT NULL,
+  password      VARCHAR(100) NOT NULL,
+  real_name     VARCHAR(50)  NOT NULL,
+  role          VARCHAR(20)  NOT NULL,
+  branch_id     BIGINT       NOT NULL DEFAULT 1,
+  coach_id      BIGINT       NULL,
+  student_id    BIGINT       NULL,
+  status        TINYINT      NOT NULL DEFAULT 1,
+  must_change_pwd TINYINT    NOT NULL DEFAULT 1,
+  login_fail_cnt INT         NOT NULL DEFAULT 0,
+  locked_until  DATETIME     NULL,
+  last_login_at DATETIME    NULL,
+  created_at    DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at    DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT uk_username UNIQUE (username)
+);
+CREATE INDEX IF NOT EXISTS idx_user_role ON sys_user (role);
+
+CREATE TABLE IF NOT EXISTS gym_branch (
+  id         BIGINT PRIMARY KEY AUTO_INCREMENT,
+  name       VARCHAR(100) NOT NULL,
+  status     TINYINT NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS coach (
+  id         BIGINT PRIMARY KEY AUTO_INCREMENT,
+  branch_id  BIGINT NOT NULL DEFAULT 1,
+  name       VARCHAR(50) NOT NULL,
+  phone      VARCHAR(20) NOT NULL,
+  status     TINYINT NOT NULL DEFAULT 1,
+  remark     VARCHAR(255) DEFAULT '',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_coach_branch ON coach (branch_id);
+
+CREATE TABLE IF NOT EXISTS student (
+  id                  BIGINT PRIMARY KEY AUTO_INCREMENT,
+  branch_id           BIGINT       NOT NULL DEFAULT 1,
+  name                VARCHAR(50)  NOT NULL,
+  birth_date          DATE         NOT NULL,
+  parent_phone        VARCHAR(20)  NOT NULL,
+  account_phone       VARCHAR(20)  NULL,
+  project             VARCHAR(20)  NOT NULL,
+  lesson_count        INT          NOT NULL DEFAULT 0,
+  expire_date         DATE         NOT NULL,
+  lesson_type         VARCHAR(20)  NOT NULL,
+  registration_price  DECIMAL(10,2) NOT NULL DEFAULT 0,
+  coach_id            BIGINT       NULL,
+  remark              VARCHAR(500) DEFAULT '',
+  is_archived         TINYINT      NOT NULL DEFAULT 0,
+  created_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_student_expire ON student (expire_date);
+CREATE INDEX IF NOT EXISTS idx_student_project ON student (project);
+CREATE INDEX IF NOT EXISTS idx_student_coach ON student (coach_id);
+CREATE INDEX IF NOT EXISTS idx_student_name ON student (name);
+CREATE INDEX IF NOT EXISTS idx_student_archived ON student (is_archived);
+
+CREATE TABLE IF NOT EXISTS renewal_record (
+  id           BIGINT PRIMARY KEY AUTO_INCREMENT,
+  student_id   BIGINT NOT NULL,
+  price        DECIMAL(10,2) NOT NULL,
+  lesson_count INT NOT NULL,
+  expire_date  DATE NULL,
+  remark       VARCHAR(500) DEFAULT '',
+  operator_id  BIGINT NULL,
+  renew_time   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_renewal_student ON renewal_record (student_id);
+CREATE INDEX IF NOT EXISTS idx_renewal_time ON renewal_record (renew_time);
+
+CREATE TABLE IF NOT EXISTS consumption_record (
+  id           BIGINT PRIMARY KEY AUTO_INCREMENT,
+  student_id   BIGINT NOT NULL,
+  coach_id     BIGINT NULL,
+  before_count INT NOT NULL,
+  after_count  INT NOT NULL,
+  lesson_type  VARCHAR(20) NOT NULL,
+  project      VARCHAR(20) NOT NULL,
+  operator_id  BIGINT NULL,
+  source       VARCHAR(10) NOT NULL DEFAULT 'BATCH',
+  session_id   BIGINT NULL,
+  consume_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_record_student ON consumption_record (student_id);
+CREATE INDEX IF NOT EXISTS idx_record_time ON consumption_record (consume_time);
+CREATE INDEX IF NOT EXISTS idx_record_coach ON consumption_record (coach_id);
+CREATE INDEX IF NOT EXISTS idx_record_session ON consumption_record (session_id);
+
+CREATE TABLE IF NOT EXISTS lesson_adjust_log (
+  id           BIGINT PRIMARY KEY AUTO_INCREMENT,
+  student_id   BIGINT NOT NULL,
+  delta        INT NOT NULL,
+  before_count INT NOT NULL,
+  after_count  INT NOT NULL,
+  reason       VARCHAR(255) NOT NULL,
+  operator_id  BIGINT NULL,
+  created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_adjust_student ON lesson_adjust_log (student_id);
+
+CREATE TABLE IF NOT EXISTS lesson_session (
+  id         BIGINT PRIMARY KEY AUTO_INCREMENT,
+  token      VARCHAR(64) NOT NULL,
+  coach_id   BIGINT NOT NULL,
+  project    VARCHAR(20) NOT NULL,
+  expire_at  DATETIME NOT NULL,
+  status     TINYINT NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT uk_token UNIQUE (token)
+);
+
+CREATE TABLE IF NOT EXISTS operation_log (
+  id          BIGINT PRIMARY KEY AUTO_INCREMENT,
+  operator_id BIGINT NOT NULL,
+  real_name   VARCHAR(50) NOT NULL,
+  action      VARCHAR(50) NOT NULL,
+  target      VARCHAR(100) DEFAULT '',
+  detail      VARCHAR(500) DEFAULT '',
+  ip          VARCHAR(50) DEFAULT '',
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_log_time ON operation_log (created_at);
+CREATE INDEX IF NOT EXISTS idx_log_operator ON operation_log (operator_id);
+
+CREATE TABLE IF NOT EXISTS dict_item (
+  id        BIGINT PRIMARY KEY AUTO_INCREMENT,
+  dict_type VARCHAR(30) NOT NULL,
+  label     VARCHAR(50) NOT NULL,
+  sort      INT NOT NULL DEFAULT 0,
+  status    TINYINT NOT NULL DEFAULT 1,
+  CONSTRAINT uk_type_label UNIQUE (dict_type, label)
+);
+
+CREATE TABLE IF NOT EXISTS sys_config (
+  config_key   VARCHAR(50) PRIMARY KEY,
+  config_value VARCHAR(100) NOT NULL,
+  remark       VARCHAR(200) DEFAULT '',
+  updated_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

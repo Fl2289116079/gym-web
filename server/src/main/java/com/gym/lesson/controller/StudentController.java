@@ -1,0 +1,127 @@
+package com.gym.lesson.controller;
+
+import com.gym.lesson.common.Result;
+import com.gym.lesson.dto.AdjustDTO;
+import com.gym.lesson.dto.AssignCoachDTO;
+import com.gym.lesson.dto.BindAccountDTO;
+import com.gym.lesson.dto.RenewDTO;
+import com.gym.lesson.dto.StudentQueryDTO;
+import com.gym.lesson.dto.StudentUpsertDTO;
+import com.gym.lesson.security.Auth;
+import com.gym.lesson.security.LoginUser;
+import com.gym.lesson.service.StudentService;
+import com.gym.lesson.vo.AdjustResultVO;
+import com.gym.lesson.vo.RenewResultVO;
+import com.gym.lesson.vo.RenewalVO;
+import com.gym.lesson.vo.AdjustLogVO;
+import com.gym.lesson.vo.StudentDetailVO;
+import com.gym.lesson.vo.StudentVO;
+import com.gym.lesson.vo.CreatedAccountVO;
+import com.gym.lesson.common.PageResult;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+/** 学员管理（PRD FR-03/05/06 + 账号绑定） */
+@RestController
+@RequestMapping("/api/v1/students")
+@RequiredArgsConstructor
+public class StudentController {
+
+    private final StudentService studentService;
+    private final Auth auth;
+
+    /** 分页查询（项目/关键字/仅预警筛选；教练自动限定所带学员） */
+    @GetMapping
+    public Result<PageResult<StudentVO>> page(StudentQueryDTO query) {
+        LoginUser op = auth.current();
+        return Result.ok(studentService.page(query, op));
+    }
+
+    @PostMapping
+    public Result<Long> create(@Valid @RequestBody StudentUpsertDTO dto) {
+        LoginUser op = auth.current();
+        return Result.ok(studentService.create(op, dto));
+    }
+
+    /** 学员详情（档案 + 续费历史 + 最近消课 + 调整留痕；数据范围校验） */
+    @GetMapping("/{id}")
+    public Result<StudentDetailVO> detail(@PathVariable Long id) {
+        LoginUser op = auth.current();
+        return Result.ok(studentService.detail(id, op));
+    }
+
+    @PutMapping("/{id}")
+    public Result<Void> update(@PathVariable Long id, @Valid @RequestBody StudentUpsertDTO dto) {
+        LoginUser op = auth.current();
+        studentService.update(op, id, dto);
+        return Result.ok();
+    }
+
+    /** 删除 = 归档（逻辑删除，历史记录完整保留） */
+    @DeleteMapping("/{id}")
+    public Result<Void> archive(@PathVariable Long id) {
+        LoginUser op = auth.current();
+        studentService.archive(op, id);
+        return Result.ok();
+    }
+
+    /** 续费（事务：加课时 + 更新到期 + 留痕） */
+    @PostMapping("/{id}/renew")
+    public Result<RenewResultVO> renew(@PathVariable Long id, @Valid @RequestBody RenewDTO dto) {
+        LoginUser op = auth.current();
+        return Result.ok(studentService.renew(op, id, dto));
+    }
+
+    /** 续费历史 */
+    @GetMapping("/{id}/renewals")
+    public Result<List<RenewalVO>> renewals(@PathVariable Long id) {
+        LoginUser op = auth.current();
+        return Result.ok(studentService.renewals(id, op));
+    }
+
+    /** 课时调整（原因必填、留痕、禁负数） */
+    @PostMapping("/{id}/adjust")
+    public Result<AdjustResultVO> adjust(@PathVariable Long id, @Valid @RequestBody AdjustDTO dto) {
+        LoginUser op = auth.current();
+        return Result.ok(studentService.adjust(op, id, dto));
+    }
+
+    /** 课时调整留痕 */
+    @GetMapping("/{id}/adjust-logs")
+    public Result<List<AdjustLogVO>> adjustLogs(@PathVariable Long id) {
+        LoginUser op = auth.current();
+        return Result.ok(studentService.adjustLogs(id, op));
+    }
+
+    /** 批量指派教练 */
+    @PostMapping("/assign-coach")
+    public Result<Void> assignCoach(@Valid @RequestBody AssignCoachDTO dto) {
+        LoginUser op = auth.current();
+        studentService.assignCoach(op, dto.getStudentIds(), dto.getCoachId());
+        return Result.ok();
+    }
+
+    /** 开通学员端账号（初始密码仅返回一次） */
+    @PostMapping("/{id}/account")
+    public Result<CreatedAccountVO> bindAccount(@PathVariable Long id,
+                                                 @Valid @RequestBody BindAccountDTO dto) {
+        LoginUser op = auth.current();
+        String pwd = studentService.bindAccount(op, id, dto.getUsername());
+        CreatedAccountVO vo = new CreatedAccountVO();
+        vo.setUsername(dto.getUsername());
+        vo.setRole("STUDENT");
+        vo.setInitialPassword(pwd);
+        vo.setMustChangePwd(true);
+        return Result.ok(vo);
+    }
+}
