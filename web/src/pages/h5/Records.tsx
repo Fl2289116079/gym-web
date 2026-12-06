@@ -1,0 +1,60 @@
+/** H5 我的消课记录（PRD FR-12）：时间、课时变化、教练、项目 */
+import { useEffect, useState } from 'react'
+import { Card, List, Skeleton, Button } from 'antd'
+import { meApi } from '@/api/system'
+import { fmtDateTime } from '@/utils/format'
+import type { Consumption } from '@/types'
+
+export default function H5Records() {
+  const [rows, setRows] = useState<Consumption[]>([])
+  const [total, setTotal] = useState(0)
+  const [pageNum, setPageNum] = useState(1)
+  const [loading, setLoading] = useState(false)
+  const [hasMore, setHasMore] = useState(true)
+
+  const loadMore = async () => {
+    setLoading(true)
+    try {
+      const data = await meApi.consumptions(pageNum, 20)
+      setRows((prev) => (pageNum === 1 ? data.list : [...prev, ...data.list]))
+      setTotal(data.total)
+      setHasMore(pageNum * 20 < data.total)
+      setPageNum((p) => p + 1)
+    } catch {
+      setHasMore(false)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    void loadMore()
+  }, [])
+
+  return (
+    <div style={{ padding: 16 }}>
+      <Card title={`我的消课记录（${total} 条）`} styles={{ body: { paddingTop: 8 } }}>
+        <Skeleton loading={loading && rows.length === 0} active>
+          <List
+            size="small"
+            dataSource={rows}
+            locale={{ emptyText: '暂无消课记录' }}
+            renderItem={(c) => (
+              <List.Item>
+                <List.Item.Meta
+                  title={`${fmtDateTime(c.consumeTime)} ｜ ${c.project}`}
+                  description={`课时变化：${c.beforeCount} → ${c.afterCount}${c.coachName ? ` ｜ 教练：${c.coachName}` : ''}`}
+                />
+              </List.Item>
+            )}
+          />
+        </Skeleton>
+        {hasMore && (
+          <Button block style={{ marginTop: 8 }} loading={loading} onClick={loadMore}>
+            加载更多
+          </Button>
+        )}
+      </Card>
+    </div>
+  )
+}

@@ -134,8 +134,45 @@ gym-web/                     # 项目根（git 仓库）
 ## 8. 环境要求
 
 - JDK 17（OpenJDK）、Maven 3.9+、Node ≥ 18、MySQL 8（本地开发可 Docker 或本机实例）。
+- 前端启动：`cd web && npm install && npm run dev`（http://localhost:5173；dev 代理 `/api` → 127.0.0.1:8080）；生产构建 `npm run build`（tsc 严格检查 + vite build）。
+- 后端启动：`server/` 工程建立后回填（M0 T0.1）。
 - 本地配置不入库：`application-local.yml`、`.env` 均已被 `.gitignore` 忽略；数据库连接等敏感信息绝不硬编码进代码。
-- 具体启动/部署命令在 M0 脚手架建立后回填本节（保持本节常新）。
+
+### 8.1 当前开发机实际可用命令（2026-12-06 回填）
+
+本机（macOS arm64）未全局安装 JDK/Maven，使用 `taiquandao/.temp/` 下便携版工具链（`.temp/` 不入库，仅本机开发用）：
+
+```bash
+# 编译 / 单元测试（单测用 H2 内存库，无需本机 MySQL）
+cd gym-web/server
+JAVA_HOME=/Users/anhe/Desktop/taiquandao/.temp/jdk/jdk-17.0.21.1+2/Contents/Home \
+  /Users/anhe/Desktop/taiquandao/.temp/maven/apache-maven-3.9.9/bin/mvn test \
+  -Dmaven.repo.local=/Users/anhe/Desktop/taiquandao/.temp/m2repo
+
+# 本地启动（需先准备 MySQL，见下）
+JAVA_HOME=<同上> .../mvn spring-boot:run -Dmaven.repo.local=<同上>
+```
+
+### 8.2 本地 MySQL 准备（运行应用时需要；跑单测不需要）
+
+```bash
+mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS gym_lesson DEFAULT CHARSET utf8mb4;"
+mysql -uroot -p gym_lesson < src/main/resources/db/migration/V1__init.sql
+
+# 启动（连接信息走环境变量，默认 127.0.0.1:3306 / root / root123 / gym_lesson）
+DB_PASSWORD=你的密码 JAVA_HOME=... mvn spring-boot:run ...
+```
+
+首次启动时 `InitDataRunner` 幂等写入分馆/字典/阈值与初始账号（生产环境务必用环境变量覆盖默认值并首登改密）：
+
+| 账号 | 用户名 | 默认密码 | 说明 |
+| --- | --- | --- | --- |
+| 超级管理员 | `GYM_SUPER_USERNAME`（默认 13800000000） | `GYM_SUPER_PASSWORD`（默认 admin123） | 首登强制改密 |
+| 演示分管长 | `GYM_ADMIN_USERNAME`（默认 13900000000） | `GYM_ADMIN_PASSWORD`（默认 admin123） | 首登强制改密 |
+
+### 8.3 接口自测（Swagger）
+
+启动后访问 `http://127.0.0.1:8080/swagger-ui/index.html` 在线调试；或看 PROGRESS.md 中 curl 示例。
 
 ## 9. 禁止事项（红线）
 

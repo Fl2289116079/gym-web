@@ -1,0 +1,132 @@
+/** 学员详情抽屉（PRD 4.3 学员详情）：基本信息 + 续费历史 + 消课历史 + 调整留痕 */
+import { useEffect, useState } from 'react'
+import { Descriptions, Divider, Drawer, Spin, Table, Tag, Typography } from 'antd'
+import type { ColumnsType } from 'antd/es/table'
+import { studentApi } from '@/api/students'
+import { getAlerts, alertTags, currentThreshold } from '@/utils/alert'
+import { fmtDate, fmtDateTime, fmtMoney } from '@/utils/format'
+import type { AdjustLog, Consumption, Renewal, Student } from '@/types'
+
+const { Text } = Typography
+
+export default function StudentDetailDrawer(props: { student: Student; onClose: () => void; onSaved: () => void }) {
+  const { student } = props
+  const [renewals, setRenewals] = useState<Renewal[]>([])
+  const [consumptions, setConsumptions] = useState<Consumption[]>([])
+  const [adjustLogs, setAdjustLogs] = useState<AdjustLog[]>([])
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    setLoading(true)
+    Promise.all([
+      studentApi.renewals(student.id),
+      studentApi.consumptions(student.id),
+      studentApi.adjustLogs(student.id),
+    ])
+      .then(([r, c, a]) => {
+        if (!alive) return
+        setRenewals(r)
+        setConsumptions(c)
+        setAdjustLogs(a)
+      })
+      .catch(() => undefined)
+      .finally(() => alive && setLoading(false))
+    return () => { alive = false }
+  }, [student.id])
+
+  const threshold = currentThreshold()
+  const flags = getAlerts(student.lessonCount, student.expireDate, threshold)
+  const tags = alertTags(flags, student.lessonCount)
+  const totalRenewPrice = renewals.reduce((s, r) => s + r.price, 0)
+  const totalRenewLessons = renewals.reduce((s, r) => s + r.lessonCount, 0)
+
+  const renewColumns: ColumnsType<Renewal> = [
+    { title: '续费时间', dataIndex: 'renewTime', width: 150, render: fmtDateTime },
+    { title: '续费价格', dataIndex: 'price', width: 100, render: fmtMoney },
+    { title: '续费课时', dataIndex: 'lessonCount', width: 90, render: (v: number) => `+${v} 课时` },
+    { title: '新到期时间', dataIndex: 'expireDate', width: 110, render: (v: string | null) => (v ? fmtDate(v) : '-') },
+    { title: '操作人', dataIndex: 'operatorName', width: 90 },
+    { title: '备注', dataIndex: 'remark', ellipsis: true },
+  ]
+
+  const consumeColumns: ColumnsType<Consumption> = [
+    { title: '消课时间', dataIndex: 'consumeTime', width: 150, render: fmtDateTime },
+    { title: '前课时', dataIndex: 'beforeCount', width: 70 },
+    { title: '后课时', dataIndex: 'afterCount', width: 70 },
+    { title: '课时类型', dataIndex: 'lessonType', width: 90 },
+    { title: '项目', dataIndex: 'project', width: 85 },
+    { title: '教练', dataIndex: 'coachName', width: 85, render: (v: string | null) => v ?? '-' },
+    { title: '来源', dataIndex: 'source', width: 85 },
+  ]
+
+  const adjustColumns: ColumnsType<AdjustLog> = [
+    { title: '时间', dataIndex: 'createdAt', width: 150, render: fmtDateTime },
+    { title: '调整量', dataIndex: 'delta', width: 80, render: (v: number) => <Text type={v > 0 ? 'success' : 'danger'}>{v > 0 ? `+${v}` : v}</Text> },
+    { title: '前→后', key: 'ba', width: 90, render: (_, r) => `${r.beforeCount} → ${r.afterCount}` },
+    { title: '原因', dataIndex: 'reason', ellipsis: true },
+    { title: '操作人', dataIndex: 'operatorName', width: 90 },
+  ]
+
+  return (
+    <Drawer
+      open
+      width={720}
+      title={`学员详情 - ${student.name}`}
+      onClose={props.onClose}
+      destroyOnClose
+    >
+      <Spin spinning={loading}>
+        <Descriptions
+          bordered
+          size="small"
+          column={2}
+          title="基本信息"
+          items={[
+            { key: 'name', label: '姓名', children: student.name },
+            { key: 'birth', label: '出生年月', children: fmtDate(student.birthDate) },
+            { key: 'phone', label: '家长电话', children: student.parentPhone },
+            { key: 'project', label: '学习项目', children: student.project },
+            { key: 'lessonCount', label: '剩余课时', children: <Text strong>{student.lessonCount} 课时</Text> },
+            { key: 'expire', label: '到期时间', children: fmtDate(student.expireDate) },
+            { key: 'price', label: '报名价格', children: fmtMoney(student.registrationPrice) },
+            { key: 'type', label: '课时类型', children: student.lessonType },
+            { key: 'coach', label: '所属教练', children: student.coachName ?? '未分配' },
+            { key: 'created', label: '报名时间', children: fmtDateTime(student.createdAt) },
+            { key: 'alert', label: '预警状态', children: tags.length ? tags.map((t) => <Tag key={t} color="orange">{t}</Tag>) : '正常' },
+            { key: 'remark', label: '备注', children: student.remark || '-' },
+          ]}
+        />
+
+        <Divider orientation="left">续费历史</Divider>
+        {renewals.length === 0 ? (
+          <Text type="secondary">暂无续费记录</Text>
+        ) : (
+          <>
+            <Table rowKey="id" size="small" columns={renewColumns} dataSource={renewals} pagination={false} />
+            <Text type="secondary" style={{ marginTop: 4, display: 'inline-block' }}>
+              共续费 {renewals.length} 次 ｜ 累计 {fmtMoney(totalRenewPrice)} ｜ 累计 +{totalRenewLessons} 课时
+            </Text>
+          </>
+        )}
+
+        <Divider orientation="left">消课历史（最近 20 条）</Divider>
+        <Table
+          rowKey="id"
+          size="small"
+          columns={consumeColumns}
+          dataSource={consumptions.slice(0, 20)}
+          pagination={false}
+          locale={{ emptyText: '暂无消课记录' }}
+        />
+
+        {adjustLogs.length > 0 && (
+          <>
+            <Divider orientation="left">课时调整留痕</Divider>
+            <Table rowKey="id" size="small" columns={adjustColumns} dataSource={adjustLogs} pagination={false} />
+          </>
+        )}
+      </Spin>
+    </Drawer>
+  )
+}

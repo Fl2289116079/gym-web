@@ -1,0 +1,15 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  font-family: -apple-system, 'SF Pro Display', 'SF Pro Text', 'Segoe UI',
+    'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+}
+
+/* H5 学员端：手机竖屏优先（PRD 4.11） */
+@media (max-width: 480px) {
+  body {
+    font-size: 14px;
+  }
+}
