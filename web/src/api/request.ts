@@ -38,6 +38,8 @@ request.interceptors.response.use(
       return Promise.reject(new ApiError(401, resp.msg))
     }
     if (resp.code !== 0) {
+      // 业务错误也是 HTTP 200 + body code 返回，这条成功分支同样要提示（各页面的 catch 都依赖这里）
+      message.error(resp.msg || '操作失败')
       return Promise.reject(new ApiError(resp.code, resp.msg))
     }
     // 返回改造：将响应体替换为解包后的结构，供 get/post 泛型读取
