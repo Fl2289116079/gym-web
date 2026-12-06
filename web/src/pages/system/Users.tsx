@@ -1,13 +1,15 @@
 /** 账号管理（PRD FR-13 / 4.12）：超管管分管长；分管长管教练/学员账号 + 重置密码 */
 import { useCallback, useEffect, useState } from 'react'
 import {
-  Button, Card, Form, Input, Modal, Popconfirm, Radio, Select, Space, Table, Tag, Typography, message,
+  Button, Form, Input, Modal, Popconfirm, Radio, Select, Space, Table, Tag, Typography, message,
 } from 'antd'
 import type { ColumnsType, TablePaginationConfig } from 'antd/es/table'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import { accountApi } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
 import { fmtDateTime } from '@/utils/format'
+import { mobileColumns, useIsMobile } from '@/utils/responsive'
+import PageCard from '@/components/PageCard'
 import { ROLE_LABEL, type Account, type Role } from '@/types'
 
 const { Text } = Typography
@@ -30,6 +32,7 @@ export default function SystemUsers() {
   const [keyword, setKeyword] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [form] = Form.useForm<AccountForm>()
+  const isMobile = useIsMobile()
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -132,10 +135,10 @@ export default function SystemUsers() {
   }
 
   return (
-    <Card
+    <PageCard
       title="账号管理"
-      extra={
-        <Space>
+      tools={
+        <>
           <Select
             size="small"
             style={{ width: 110 }}
@@ -149,10 +152,19 @@ export default function SystemUsers() {
           <Input.Search size="small" style={{ width: 150 }} placeholder="姓名/手机号" allowClear onSearch={(v) => { setKeyword(v); setPageNum(1) }} />
           <Button size="small" icon={<ReloadOutlined />} onClick={load}>刷新</Button>
           <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建账号</Button>
-        </Space>
+        </>
       }
     >
-      <Table rowKey="userId" size="middle" loading={loading} columns={columns} dataSource={rows} pagination={pagination} />
+      <Table
+        rowKey="userId"
+        size="middle"
+        loading={loading}
+        columns={isMobile ? mobileColumns(columns) : columns}
+        dataSource={rows}
+        pagination={pagination}
+        // 手机窄屏才横向滚动，桌面保持列宽自适应
+        scroll={isMobile ? { x: 920 } : undefined}
+      />
       <Text type="secondary" style={{ display: 'block', marginTop: 8 }}>
         {isSuper
           ? '超级管理员可创建与管理分管长账号（PRD 3.2）；日常业务一般不使用超管账号'
@@ -190,6 +202,6 @@ export default function SystemUsers() {
           </Form.Item>
         </Form>
       </Modal>
-    </Card>
+    </PageCard>
   )
 }

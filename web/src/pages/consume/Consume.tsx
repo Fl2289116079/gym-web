@@ -10,12 +10,15 @@ import { consumptionApi, studentApi } from '@/api/students'
 import { useDictStore } from '@/stores/dict'
 import { getAlerts, alertTags, alertRowStyle, currentThreshold } from '@/utils/alert'
 import { fmtDate } from '@/utils/format'
+import { useIsMobile } from '@/utils/responsive'
+import PageCard from '@/components/PageCard'
 import type { ConsumeResult, Student } from '@/types'
 
 const { Text } = Typography
 
 export default function Consume() {
   const dict = useDictStore()
+  const isMobile = useIsMobile()
   const [students, setStudents] = useState<Student[]>([])
   const [selected, setSelected] = useState<Student[]>([])
   const [todayCount, setTodayCount] = useState(0)
@@ -115,14 +118,14 @@ export default function Consume() {
   ]
 
   return (
-    <div>
+    <div style={isMobile ? { paddingBottom: 64 } : undefined}>
       <Row gutter={16}>
         {/* 左侧：学员列表（多选），对齐单机版左区 */}
         <Col xs={24} lg={14}>
-          <Card
+          <PageCard
             title="学员列表"
-            extra={
-              <Space>
+            tools={
+              <>
                 <Select
                   size="small"
                   style={{ width: 110 }}
@@ -140,7 +143,7 @@ export default function Consume() {
                   onSearch={(v) => { setKeyword(v); setSelected([]) }}
                 />
                 <Button size="small" icon={<ReloadOutlined />} onClick={load}>刷新</Button>
-              </Space>
+              </>
             }
             styles={{ body: { padding: 0 } }}
           >
@@ -158,6 +161,7 @@ export default function Consume() {
               onRow={(r) => ({
                 style: alertRowStyle(getAlerts(r.lessonCount, r.expireDate, threshold), r.lessonCount),
               })}
+              scroll={isMobile ? { x: 560 } : undefined}
             />
             <Space style={{ padding: 8 }}>
               <Button size="small" type="text" onClick={() => setSelected(students.filter((s) => s.lessonCount > 0))}>全选</Button>
@@ -170,7 +174,7 @@ export default function Consume() {
               </Button>
               <Text type="secondary" style={{ fontSize: 12 }}>多选批量消课</Text>
             </Space>
-          </Card>
+          </PageCard>
         </Col>
 
         {/* 右侧：选中清单 + 操作说明 + 今日统计（对齐单机版右区） */}
@@ -211,18 +215,43 @@ export default function Consume() {
               style={{ marginTop: 12 }}
               message={`今日已消课：${todayCount} 次`}
             />
-            <Button
-              type="primary"
-              size="large"
-              block
-              style={{ marginTop: 16, height: 48, fontSize: 16, fontWeight: 600 }}
-              onClick={openConfirm}
-            >
-              批量消课
-            </Button>
+            {/* 手机窄屏的「批量消课」按钮改为底部常驻操作条（见下方），这里不再重复 */}
+            {!isMobile && (
+              <Button
+                type="primary"
+                size="large"
+                block
+                style={{ marginTop: 16, height: 48, fontSize: 16, fontWeight: 600 }}
+                onClick={openConfirm}
+              >
+                批量消课
+              </Button>
+            )}
           </Card>
         </Col>
       </Row>
+
+      {/* 手机窄屏：选中清单排在整页学员列表下方，勾选后要滑过整页才够得着按钮 → 底部常驻操作条 */}
+      {isMobile && selected.length > 0 && (
+        <div
+          style={{
+            position: 'fixed',
+            left: 0,
+            right: 0,
+            bottom: 0,
+            zIndex: 10,
+            padding: '8px 12px calc(8px + env(safe-area-inset-bottom))',
+            background: '#fff',
+            borderTop: '1px solid #f0f0f0',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+          }}
+        >
+          <Text strong style={{ flex: 1 }}>已选 {selected.length} 人</Text>
+          <Button type="primary" onClick={openConfirm}>批量消课</Button>
+        </div>
+      )}
 
       {/* 确认弹窗：名单摘要 + 当日重复提示（PRD 4.7.1 规则 3/4） */}
       <Modal

@@ -10,12 +10,14 @@ import { sessionApi } from '@/api/system'
 import { consumptionApi, studentApi } from '@/api/students'
 import { useDictStore } from '@/stores/dict'
 import { fmtDateTime } from '@/utils/format'
+import { useIsMobile } from '@/utils/responsive'
 import type { LessonSession, Student } from '@/types'
 
 const { Text } = Typography
 
 export default function ScanSession() {
   const dict = useDictStore()
+  const isMobile = useIsMobile()
   const [project, setProject] = useState<string | undefined>()
   const [session, setSession] = useState<LessonSession | null>(null)
   const [starting, setStarting] = useState(false)
@@ -83,7 +85,8 @@ export default function ScanSession() {
           <Text type="secondary">
             教练上课前发起课堂签到，生成当节课二维码；学员到店扫码确认，自动扣减 1 课时（PRD 4.7.2）。
           </Text>
-          <Space>
+          {/* wrap：手机窄屏下下拉框与按钮分两行，不撑破卡片 */}
+          <Space wrap>
             <Select
               style={{ width: 160 }}
               placeholder="选择项目（可空=全部）"
@@ -138,7 +141,7 @@ export default function ScanSession() {
                 dataSource={session.checkedIn}
                 pagination={false}
                 locale={{ emptyText: '暂无人签到，学员扫码后此处实时更新（10 秒轮询）' }}
-                scroll={{ y: 300 }}
+                scroll={isMobile ? { x: 380, y: 300 } : { y: 300 }}
               />
               <Alert
                 style={{ marginTop: 12 }}

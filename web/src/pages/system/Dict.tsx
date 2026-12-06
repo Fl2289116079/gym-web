@@ -5,12 +5,14 @@ import type { ColumnsType } from 'antd/es/table'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import { systemApi } from '@/api/system'
 import { useDictStore } from '@/stores/dict'
+import { useIsMobile } from '@/utils/responsive'
 import type { DictItem } from '@/types'
 
 const { Text } = Typography
 
 export default function SystemDict() {
   const dict = useDictStore()
+  const isMobile = useIsMobile()
   const [type, setType] = useState<'PROJECT' | 'LESSON_TYPE'>('PROJECT')
   const [rows, setRows] = useState<DictItem[]>([])
   const [loading, setLoading] = useState(false)
@@ -103,7 +105,7 @@ export default function SystemDict() {
                   <Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => setAddOpen(true)}>新增项目</Button>
                   <Button size="small" icon={<ReloadOutlined />} onClick={load}>刷新</Button>
                 </Space>
-                <Table rowKey="id" size="small" loading={loading} columns={columns} dataSource={rows} pagination={false} />
+                <Table rowKey="id" size="small" loading={loading} columns={columns} dataSource={rows} pagination={false} scroll={isMobile ? { x: 460 } : undefined} />
                 <Text type="secondary" style={{ display: 'block', marginTop: 8 }}>
                   初始 10 项来自单机版（跆拳道、跳绳、中考体育、体适能、篮球、足球、羽毛球、舞蹈、美术、音乐，PRD 4.3）
                 </Text>
@@ -119,7 +121,7 @@ export default function SystemDict() {
                   <Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => setAddOpen(true)}>新增课时类型</Button>
                   <Button size="small" icon={<ReloadOutlined />} onClick={load}>刷新</Button>
                 </Space>
-                <Table rowKey="id" size="small" loading={loading} columns={columns} dataSource={rows} pagination={false} />
+                <Table rowKey="id" size="small" loading={loading} columns={columns} dataSource={rows} pagination={false} scroll={isMobile ? { x: 460 } : undefined} />
                 <Text type="secondary" style={{ display: 'block', marginTop: 8 }}>
                   初始 2 项：1小时/次、1.5小时/次（PRD 4.3）
                 </Text>

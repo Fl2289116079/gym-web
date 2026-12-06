@@ -1,11 +1,13 @@
 /** 汇总报表（PRD FR-10 / 4.9）：消课汇总 / 续费汇总 / 学员活跃度 / 预警名单 */
 import { useState } from 'react'
-import { Button, Card, DatePicker, Radio, Space, Table, Tabs, Typography } from 'antd'
+import { Button, DatePicker, Radio, Space, Table, Tabs, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs, { Dayjs } from 'dayjs'
 import { reportApi } from '@/api/system'
 import { studentApi } from '@/api/students'
 import { fmtMoney } from '@/utils/format'
+import { useIsMobile } from '@/utils/responsive'
+import PageCard from '@/components/PageCard'
 import type {
   ActiveStudentRow, ConsumptionReportRow, RenewalReportRow, Student,
 } from '@/types'
@@ -21,6 +23,9 @@ export default function Reports() {
   const [activeRows, setActiveRows] = useState<ActiveStudentRow[]>([])
   const [alertStudents, setAlertStudents] = useState<Student[]>([])
   const [loading, setLoading] = useState(false)
+  // 手机窄屏收窄日期选择器：起止日期加「至」能排进一行，不会折成「至」孤悬行尾
+  const isMobile = useIsMobile()
+  const datePickerStyle = isMobile ? { width: 128 } : undefined
 
   const load = async () => {    setLoading(true)
     const s = start.format('YYYY-MM-DD')
@@ -44,12 +49,13 @@ export default function Reports() {
   }
 
 
+  // 日期区间：宽屏放卡片标题右侧，手机窄屏换到标题下方（由 PageCard 切换）
   const rangePicker = (
-    <Space>
-      <DatePicker value={start} onChange={(v) => v && setStart(v)} format="YYYY-MM-DD" />
+    <>
+      <DatePicker style={datePickerStyle} value={start} onChange={(v) => v && setStart(v)} format="YYYY-MM-DD" />
       <Text>至</Text>
-      <DatePicker value={end} onChange={(v) => v && setEnd(v)} format="YYYY-MM-DD" />
-    </Space>
+      <DatePicker style={datePickerStyle} value={end} onChange={(v) => v && setEnd(v)} format="YYYY-MM-DD" />
+    </>
   )
 
   const consumeColumns: ColumnsType<ConsumptionReportRow> = [
@@ -80,7 +86,7 @@ export default function Reports() {
   ]
 
   return (
-    <Card title="汇总报表" extra={rangePicker}>
+    <PageCard title="汇总报表" tools={rangePicker}>
       <Tabs
         defaultActiveKey="consume"
         items={[
@@ -125,6 +131,6 @@ export default function Reports() {
       <Button type="primary" style={{ marginTop: 12 }} loading={loading} onClick={load}>
         查询当前区间
       </Button>
-    </Card>
+    </PageCard>
   )
 }

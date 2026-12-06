@@ -50,15 +50,16 @@ export default function Login() {
 
   return (
     <div
+      className="fill-viewport"
       style={{
-        minHeight: '100vh',
+        padding: 16,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         background: 'linear-gradient(135deg, #F5F5F7 0%, #E8F2FF 100%)',
       }}
     >
-      <Card style={{ width: 380, borderRadius: 12 }} title={null}>
+      <Card style={{ width: 380, maxWidth: '100%', borderRadius: 12 }} title={null}>
         <div style={{ textAlign: 'center', marginBottom: 24 }}>
           <div style={{ fontSize: 20, fontWeight: 700, color: '#1D1D1F' }}>
             跆拳道馆销课签到管理系统

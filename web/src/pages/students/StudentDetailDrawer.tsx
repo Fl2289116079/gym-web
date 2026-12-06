@@ -80,7 +80,8 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
         <Descriptions
           bordered
           size="small"
-          column={2}
+          // 手机窄屏单列，否则标签与值挤在一起看不清
+          column={{ xs: 1, sm: 2 }}
           title="基本信息"
           items={[
             { key: 'name', label: '姓名', children: student.name },
@@ -102,7 +103,7 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
           <Text type="secondary">暂无续费记录</Text>
         ) : (
           <>
-            <Table rowKey="id" size="small" columns={renewColumns} dataSource={renewals} pagination={false} />
+            <Table rowKey="id" size="small" columns={renewColumns} dataSource={renewals} pagination={false} scroll={{ x: 640 }} />
             <Text type="secondary" style={{ marginTop: 4, display: 'inline-block' }}>
               共续费 {renewals.length} 次 ｜ 累计 {fmtMoney(totalRenewPrice)} ｜ 累计 +{totalRenewLessons} 课时
             </Text>
@@ -117,12 +118,13 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
           dataSource={consumptions.slice(0, 20)}
           pagination={false}
           locale={{ emptyText: '暂无消课记录' }}
+          scroll={{ x: 640 }}
         />
 
         {adjustLogs.length > 0 && (
           <>
             <Divider orientation="left">课时调整留痕</Divider>
-            <Table rowKey="id" size="small" columns={adjustColumns} dataSource={adjustLogs} pagination={false} />
+            <Table rowKey="id" size="small" columns={adjustColumns} dataSource={adjustLogs} pagination={false} scroll={{ x: 600 }} />
           </>
         )}
       </Spin>

@@ -10,6 +10,7 @@ import { useDictStore } from '@/stores/dict'
 import { useAuthStore } from '@/stores/auth'
 import { getAlerts, alertRowStyle, currentThreshold } from '@/utils/alert'
 import { fmtDate } from '@/utils/format'
+import { mobileColumns, useIsMobile } from '@/utils/responsive'
 import type { Coach, Student } from '@/types'
 import StudentFormModal from './StudentFormModal'
 import StudentDetailDrawer from './StudentDetailDrawer'
@@ -27,6 +28,7 @@ export default function Students() {
   const role = useAuthStore((s) => s.user?.role)
   const writable = canWrite(role)
   const dict = useDictStore()
+  const isMobile = useIsMobile()
 
   const [rows, setRows] = useState<Student[]>([])
   const [total, setTotal] = useState(0)
@@ -103,10 +105,11 @@ export default function Students() {
     },
     { title: '备注', dataIndex: 'remark', ellipsis: true },
     {
-      title: '操作', key: 'op', width: 250, fixed: 'right',
+      // 手机窄屏：按钮折成两行、列宽收窄，五个操作一屏内全部可见（mobileColumns 会取消右侧固定）
+      title: '操作', key: 'op', width: isMobile ? (writable ? 160 : 60) : 250, fixed: 'right',
       render: (_, r) => (
         /* e.stopPropagation()：防止操作按钮点击冒泡到整行 onClick 误开详情抽屉 */
-        <Space size={4}>
+        <Space size={4} wrap={isMobile}>
           <Button type="link" size="small" onClick={(e) => { e.stopPropagation(); setDetail(r) }}>详情</Button>
           {writable && (
             <>
@@ -186,7 +189,7 @@ export default function Students() {
         rowKey="id"
         size="middle"
         loading={loading}
-        columns={columns}
+        columns={isMobile ? mobileColumns(columns) : columns}
         dataSource={rows}
         pagination={pagination}
         rowSelection={writable ? {

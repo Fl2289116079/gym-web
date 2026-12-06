@@ -8,6 +8,7 @@ import {
 } from '@ant-design/icons'
 import { dashboardApi } from '@/api/system'
 import { fmtMoney } from '@/utils/format'
+import { useIsMobile } from '@/utils/responsive'
 import { useAuthStore } from '@/stores/auth'
 import type { DashboardSummary } from '@/types'
 
@@ -16,6 +17,7 @@ const { Text } = Typography
 export default function Dashboard() {
   const role = useAuthStore((s) => s.user?.role)
   const isStaff = role === 'SUPER_ADMIN' || role === 'BRANCH_ADMIN'
+  const isMobile = useIsMobile()
   const [data, setData] = useState<DashboardSummary | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -106,7 +108,8 @@ export default function Dashboard() {
                 columns={expireColumns}
                 dataSource={data?.expiringList ?? []}
                 pagination={false}
-                scroll={{ y: 240 }}
+                // 手机窄屏才横向滚动：桌面下卡片宽度也够用，加横向滚动反而多出一条滚动条
+                scroll={isMobile ? { x: 470, y: 240 } : { y: 240 }}
                 locale={{ emptyText: '暂无到期预警' }}
               />
               <Text type="secondary" style={{ fontSize: 12 }}>数据每 30 秒自动刷新</Text>

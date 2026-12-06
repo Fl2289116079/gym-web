@@ -1,15 +1,17 @@
-/** 管理端布局：侧边菜单按角色生成（PRD 附录 C 菜单规则） */
-import { useMemo } from 'react'
-import { Layout, Menu, Dropdown, Button, Space } from 'antd'
+/** 管理端布局：侧边菜单按角色生成（PRD 附录 C 菜单规则）；
+ *  手机窄屏侧边栏收进抽屉，由顶栏菜单按钮唤出（PRD NFR-09 手机浏览器可用） */
+import { useMemo, useState } from 'react'
+import { Button, Drawer, Dropdown, Layout, Menu, Space } from 'antd'
 import {
   DashboardOutlined, TeamOutlined, UserOutlined, CheckSquareOutlined,
   FileSearchOutlined, ExportOutlined, SettingOutlined, LineChartOutlined,
-  UsergroupDeleteOutlined, LogoutOutlined, KeyOutlined,
+  UsergroupDeleteOutlined, LogoutOutlined, KeyOutlined, MenuOutlined,
 } from '@ant-design/icons'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth'
 import { authApi } from '@/api/auth'
 import { ROLE_LABEL } from '@/types'
+import { useIsMobile } from '@/utils/responsive'
 
 const { Sider, Header, Content } = Layout
 
@@ -50,6 +52,8 @@ export default function AdminLayout() {
   const navigate = useNavigate()
   const location = useLocation()
   const items = useMenuItems()
+  const isMobile = useIsMobile()
+  const [menuOpen, setMenuOpen] = useState(false)
 
   const selectedKey = location.pathname
   // 系统管理子路由统一高亮
@@ -64,31 +68,66 @@ export default function AdminLayout() {
     }
   }
 
+  /** 选中菜单后跳转；手机抽屉菜单跳转后自动收起 */
+  const goTo = (key: string) => {
+    navigate(key)
+    setMenuOpen(false)
+  }
+
+  const menu = (
+    <Menu
+      mode="inline"
+      selectedKeys={[selectedKey]}
+      defaultOpenKeys={openKeys}
+      items={items}
+      onClick={({ key }) => goTo(key)}
+    />
+  )
+
   return (
-    <Layout style={{ minHeight: '100vh' }}>
-      <Sider theme="light" width={200} style={{ borderRight: '1px solid #f0f0f0' }}>
-        <div style={{ padding: '20px 16px', fontSize: 16, fontWeight: 700, color: '#1D1D1F' }}>
-          跆拳道馆销课签到系统
-        </div>
-        <Menu
-          mode="inline"
-          selectedKeys={[selectedKey]}
-          defaultOpenKeys={openKeys}
-          items={items}
-          onClick={({ key }) => navigate(key)}
-        />
-      </Sider>
+    <Layout className="fill-viewport">
+      {isMobile ? (
+        // 每次打开重新挂载菜单，defaultOpenKeys 才会跟随当前路由
+        <Drawer
+          placement="left"
+          open={menuOpen}
+          width={256}
+          title="跆拳道馆销课签到系统"
+          onClose={() => setMenuOpen(false)}
+          destroyOnHidden
+          styles={{ body: { padding: 0 } }}
+        >
+          {menu}
+        </Drawer>
+      ) : (
+        <Sider theme="light" width={200} style={{ borderRight: '1px solid #f0f0f0' }}>
+          <div style={{ padding: '20px 16px', fontSize: 16, fontWeight: 700, color: '#1D1D1F' }}>
+            跆拳道馆销课签到系统
+          </div>
+          {menu}
+        </Sider>
+      )}
       <Layout>
         <Header
           style={{
             background: '#fff',
             borderBottom: '1px solid #f0f0f0',
             display: 'flex',
-            justifyContent: 'flex-end',
+            justifyContent: isMobile ? 'space-between' : 'flex-end',
             alignItems: 'center',
-            padding: '0 24px',
+            padding: isMobile ? '0 8px 0 4px' : '0 24px',
+            height: isMobile ? 56 : undefined,
+            lineHeight: isMobile ? '56px' : undefined,
           }}
         >
+          {isMobile && (
+            <Button
+              type="text"
+              aria-label="打开菜单"
+              icon={<MenuOutlined style={{ fontSize: 18 }} />}
+              onClick={() => setMenuOpen(true)}
+            />
+          )}
           <Space>
             <KeyOutlined
               title="修改密码"
@@ -113,7 +152,7 @@ export default function AdminLayout() {
             </Dropdown>
           </Space>
         </Header>
-        <Content style={{ padding: 24, background: '#F5F5F7', overflow: 'auto' }}>
+        <Content style={{ padding: isMobile ? 12 : 24, background: '#F5F5F7', overflow: 'auto' }}>
           <Outlet />
         </Content>
       </Layout>

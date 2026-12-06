@@ -7,6 +7,12 @@ body,
     'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
 }
 
+/* 撑满视口（管理端布局、登录页）：手机浏览器地址栏会伸缩，100vh 会比可视区高出一截，支持 dvh 时优先用 dvh */
+.fill-viewport {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
 /* H5 学员端：手机竖屏优先（PRD 4.11） */
 @media (max-width: 480px) {
   body {

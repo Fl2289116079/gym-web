@@ -33,15 +33,16 @@ export default function ChangePassword() {
 
   return (
     <div
+      className="fill-viewport"
       style={{
-        minHeight: '100vh',
+        padding: 16,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         background: '#F5F5F7',
       }}
     >
-      <Card style={{ width: 380 }} title="修改密码">
+      <Card style={{ width: 380, maxWidth: '100%' }} title="修改密码">
         <Form<PwdForm> layout="vertical" onFinish={onFinish}>
           <Form.Item name="oldPassword" label="原密码" rules={[{ required: true, message: '请输入原密码' }]}>
             <Input.Password />

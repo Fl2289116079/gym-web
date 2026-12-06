@@ -1,8 +1,9 @@
 /** 数据导出（PRD FR-11 / 4.10）：三项导出，浏览器直接下载 */
 import { useState } from 'react'
-import { Button, Card, DatePicker, Radio, Space, Typography, message } from 'antd'
+import { Button, Card, DatePicker, Flex, Radio, Space, Typography, message } from 'antd'
 import dayjs, { Dayjs } from 'dayjs'
 import { exportApi } from '@/api/system'
+import { useIsMobile } from '@/utils/responsive'
 
 const { Text, Title } = Typography
 
@@ -11,6 +12,8 @@ export default function Export() {
   const [start, setStart] = useState<Dayjs>(dayjs().add(-1, 'year'))
   const [end, setEnd] = useState<Dayjs>(dayjs())
   const [busy, setBusy] = useState(false)
+  // 手机窄屏收窄日期选择器（120px：360 宽的手机上起止日期加「至」也能排进一行，不会折成「至」孤悬行尾）
+  const datePickerStyle = useIsMobile() ? { width: 120 } : undefined
 
   const guard = async (fn: () => Promise<void>) => {
     setBusy(true)
@@ -53,11 +56,12 @@ export default function Export() {
         <Card size="small">
           <Title level={5}>消课记录（{format === 'csv' ? 'CSV' : 'Excel'}）</Title>
           <Text type="secondary">按日期区间导出消课明细（默认最近 1 年，对齐单机版）</Text>
-          <div style={{ marginTop: 12 }}>
-            <DatePicker value={start} onChange={(v) => v && setStart(v)} format="YYYY-MM-DD" />
-            <span style={{ margin: '0 8px' }}>至</span>
-            <DatePicker value={end} onChange={(v) => v && setEnd(v)} format="YYYY-MM-DD" />
-          </div>
+          {/* 块级折行容器（Flex 而非 Space）：手机窄屏下起止日期分两行不撑破卡片，桌面下按钮仍另起一行 */}
+          <Flex wrap gap={8} align="center" style={{ marginTop: 12 }}>
+            <DatePicker style={datePickerStyle} value={start} onChange={(v) => v && setStart(v)} format="YYYY-MM-DD" />
+            <span>至</span>
+            <DatePicker style={datePickerStyle} value={end} onChange={(v) => v && setEnd(v)} format="YYYY-MM-DD" />
+          </Flex>
           <Button
             type="primary" style={{ marginTop: 12 }} loading={busy}
             onClick={() => guard(() => exportApi.records(format, start.format('YYYY-MM-DD'), end.format('YYYY-MM-DD')))}
