@@ -15,7 +15,6 @@ import com.gym.lesson.security.RoleConst;
 import com.gym.lesson.vo.ConsumeResultVO;
 import com.gym.lesson.vo.ConsumptionVO;
 import com.gym.lesson.vo.PrecheckItemVO;
-import com.gym.lesson.vo.TodayVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -161,19 +160,13 @@ public class ConsumptionService {
     }
 
     /** 今日已消课人次（教练视角=本人所带；管理侧=全馆） */
-    public TodayVO todayCount(LoginUser op) {
+    public long todayCount(LoginUser op) {
         RecordQueryDTO q = new RecordQueryDTO();
         applyScope(q, op);
-        long count;
         if (q.getScopeCoachId() != null || q.getStudentId() != null) {
-            List<ConsumptionVO> list = consumptionMapper.listQuery(q);
-            count = list.size();
-        } else {
-            count = consumptionMapper.countBetween(AlertUtil.todayStart(), AlertUtil.tomorrowStart());
+            return consumptionMapper.listQuery(q).size();
         }
-        TodayVO vo = new TodayVO();
-        vo.setCount(count);
-        return vo;
+        return consumptionMapper.countBetween(AlertUtil.todayStart(), AlertUtil.tomorrowStart());
     }
 
     private void applyScope(RecordQueryDTO q, LoginUser op) {

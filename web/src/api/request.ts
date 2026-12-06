@@ -18,6 +18,13 @@ request.interceptors.request.use((config) => {
   return config
 })
 
+/** 会话过期统一处理：后端 401 以 HTTP 200 + body code 401 返回（全局异常处理器），两个分支都要清态并跳登录页 */
+function forceLogout(): void {
+  useAuthStore.getState().clear()
+  message.warning('登录已过期，请重新登录')
+  window.location.href = '/login'
+}
+
 // 响应拦截：统一解包 + 错误处理
 request.interceptors.response.use(
   (response) => {
@@ -26,6 +33,10 @@ request.interceptors.response.use(
       return response
     }
     const resp = response.data as ApiResp<unknown>
+    if (resp.code === 401) {
+      forceLogout()
+      return Promise.reject(new ApiError(401, resp.msg))
+    }
     if (resp.code !== 0) {
       return Promise.reject(new ApiError(resp.code, resp.msg))
     }
@@ -38,9 +49,7 @@ request.interceptors.response.use(
     const resp = error.response?.data as ApiResp<unknown> | undefined
     if (resp) {
       if (resp.code === 401) {
-        useAuthStore.getState().clear()
-        message.warning('登录已过期，请重新登录')
-        window.location.href = '/login'
+        forceLogout()
         return Promise.reject(new ApiError(401, resp.msg))
       }
       // 4xx 业务错误：msg 可直接展示给用户（PRD 6.4）

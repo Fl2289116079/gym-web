@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.gym.lesson.common.BusinessException;
 import com.gym.lesson.entity.SysConfig;
 import com.gym.lesson.mapper.SysConfigMapper;
+import com.gym.lesson.vo.ConfigVO;
 import com.gym.lesson.security.LoginUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -29,9 +30,22 @@ public class ConfigService {
         return intConfig(SysConfig.KEY_NEAR_EXPIRE_DAYS, 7);
     }
 
-    public List<SysConfig> list() {
-        return configMapper.selectList(new LambdaQueryWrapper<SysConfig>()
-                .orderByAsc(SysConfig::getConfigKey));
+    /** 前端阈值表单用聚合对象（与 GET /configs 响应对齐） */
+    public ConfigVO aggregate() {
+        ConfigVO vo = new ConfigVO();
+        vo.setLowLessonThreshold(lowLessonThreshold());
+        vo.setNearExpireDays(nearExpireDays());
+        return vo;
+    }
+
+    /** 前端整表单提交：一次更新两条阈值配置 */
+    public void updateAll(LoginUser op, ConfigVO vo) {
+        if (vo.getLowLessonThreshold() != null) {
+            update(op, SysConfig.KEY_LOW_LESSON_THRESHOLD, String.valueOf(vo.getLowLessonThreshold()));
+        }
+        if (vo.getNearExpireDays() != null) {
+            update(op, SysConfig.KEY_NEAR_EXPIRE_DAYS, String.valueOf(vo.getNearExpireDays()));
+        }
     }
 
     public void update(LoginUser op, String key, String value) {

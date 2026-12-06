@@ -86,8 +86,9 @@ export default function Students() {
     { title: '所属教练', dataIndex: 'coachName', width: 90, render: (v: string | null) => v ?? '未分配' },
     {
       title: '学员账号', dataIndex: 'accountStatus', width: 95,
+      // 后端 non_null 序列化会省略 null 字段 → 前端拿到 undefined，必须用 ==null 同时覆盖 null/undefined
       render: (s: number | null) =>
-        s === null ? <Tag>未开通</Tag> : s === 1 ? <Tag color="green">启用</Tag> : <Tag color="red">停用</Tag>,
+        s == null ? <Tag>未开通</Tag> : s === 1 ? <Tag color="green">启用</Tag> : <Tag color="red">停用</Tag>,
     },
     {
       title: '预警', key: 'alert', width: 120,
@@ -105,13 +106,14 @@ export default function Students() {
     {
       title: '操作', key: 'op', width: 250, fixed: 'right',
       render: (_, r) => (
+        /* e.stopPropagation()：防止操作按钮点击冒泡到整行 onClick 误开详情抽屉 */
         <Space size={4}>
-          <Button type="link" size="small" onClick={() => setDetail(r)}>详情</Button>
+          <Button type="link" size="small" onClick={(e) => { e.stopPropagation(); setDetail(r) }}>详情</Button>
           {writable && (
             <>
-              <Button type="link" size="small" onClick={() => { setEditing(r); setFormOpen(true) }}>编辑</Button>
-              <Button type="link" size="small" onClick={() => setRenewTarget(r)}>续费</Button>
-              <Button type="link" size="small" onClick={() => setAdjustTarget(r)}>调整</Button>
+              <Button type="link" size="small" onClick={(e) => { e.stopPropagation(); setEditing(r); setFormOpen(true) }}>编辑</Button>
+              <Button type="link" size="small" onClick={(e) => { e.stopPropagation(); setRenewTarget(r) }}>续费</Button>
+              <Button type="link" size="small" onClick={(e) => { e.stopPropagation(); setAdjustTarget(r) }}>调整</Button>
               <Popconfirm
                 title="确认归档该学员？"
                 description={`姓名：${r.name}｜项目：${r.project}｜剩余课时：${r.lessonCount}。归档后默认列表不再显示，历史消课与续费记录完整保留（PRD 4.3）。`}
@@ -123,7 +125,7 @@ export default function Students() {
                   load()
                 }}
               >
-                <Button type="link" size="small" danger>删除</Button>
+                <Button type="link" size="small" danger onClick={(e) => e.stopPropagation()}>删除</Button>
               </Popconfirm>
             </>
           )}

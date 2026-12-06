@@ -262,7 +262,7 @@ export default function Consume() {
       >
         <p>本次共消 {result?.length ?? 0} 节课</p>
         {result?.map((r) => (
-          <div key={r.id}>• {r.name}：{r.before} → {r.after} 课时</div>
+          <div key={r.studentId}>• {r.name}：{r.before} → {r.after} 课时</div>
         ))}
       </Modal>
     </div>

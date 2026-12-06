@@ -8,9 +8,9 @@ export const authApi = {
 
   logout: () => post<null>('/auth/logout'),
 
-  /** 修改密码（旧密码 + 新密码） */
-  changePassword: (oldPassword: string, newPassword: string) =>
-    put<null>('/auth/password', { oldPassword, newPassword }),
+  /** 修改密码（旧密码 + 新密码 + 确认，与后端 ChangePasswordDTO 对齐） */
+  changePassword: (oldPassword: string, newPassword: string, confirmPassword: string) =>
+    put<null>('/auth/password', { oldPassword, newPassword, confirmPassword }),
 }
 
 export const accountApi = {
@@ -25,7 +25,7 @@ export const accountApi = {
   /** 启用/停用 */
   setStatus: (userId: number, status: number) => put<Account>(`/admin/users/${userId}`, { status }),
 
-  /** 重置密码（分管长重置教练/学员密码，PRD 3.3） */
+  /** 重置密码（分管长重置教练/学员密码，PRD 3.3；对齐后端 POST /admin/users/{id}/reset-password） */
   resetPassword: (userId: number, newPassword: string) =>
-    put<null>(`/admin/users/${userId}/password`, { newPassword }),
+    post<null>(`/admin/users/${userId}/reset-password`, { targetUserId: userId, newPassword }),
 }

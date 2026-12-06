@@ -10,7 +10,6 @@ import com.gym.lesson.service.ConsumptionService;
 import com.gym.lesson.vo.ConsumeResultVO;
 import com.gym.lesson.vo.ConsumptionVO;
 import com.gym.lesson.vo.PrecheckItemVO;
-import com.gym.lesson.vo.TodayVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -51,9 +50,9 @@ public class ConsumptionController {
         return Result.ok(consumptionService.page(query, op));
     }
 
-    /** 今日已消课人次（教练=所带学员；管理侧=全馆） */
+    /** 今日已消课人次（教练=所带学员；管理侧=全馆；前端直接当数字用） */
     @GetMapping("/today")
-    public Result<TodayVO> today() {
+    public Result<Long> today() {
         LoginUser op = auth.current();
         return Result.ok(consumptionService.todayCount(op));
     }

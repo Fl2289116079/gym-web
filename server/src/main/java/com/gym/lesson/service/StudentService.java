@@ -121,8 +121,18 @@ public class StudentService {
         int lowThreshold = configService.lowLessonThreshold();
         int nearExpireDays = configService.nearExpireDays();
         Map<Long, String> coachNames = coachNames(students);
+        Map<Long, Integer> accountStatus = userService.accountStatusByStudentIds(
+                students.stream().map(Student::getId).toList());
         return students.stream()
-                .map(s -> StudentVO.from(s, coachNames.get(s.getCoachId()), lowThreshold, nearExpireDays))
+                .map(s -> StudentVO.from(s,
+                        s.getCoachId() == null ? null : coachNames.get(s.getCoachId()),
+                        lowThreshold, nearExpireDays))
+                .peek(v -> {
+                    // 已开通账号（accountStatus!=null）时用真实账号状态覆盖（默认启用）
+                    if (v.getAccountStatus() != null && v.getId() != null) {
+                        v.setAccountStatus(accountStatus.getOrDefault(v.getId(), 1));
+                    }
+                })
                 .toList();
     }
 

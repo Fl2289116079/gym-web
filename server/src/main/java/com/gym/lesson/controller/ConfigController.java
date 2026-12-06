@@ -1,8 +1,7 @@
 package com.gym.lesson.controller;
 
 import com.gym.lesson.common.Result;
-import com.gym.lesson.dto.ConfigUpsertDTO;
-import com.gym.lesson.entity.SysConfig;
+import com.gym.lesson.vo.ConfigVO;
 import com.gym.lesson.security.Auth;
 import com.gym.lesson.security.LoginUser;
 import com.gym.lesson.service.ConfigService;
@@ -14,8 +13,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
-
 /** 阈值等参数配置（PRD FR-14） */
 @RestController
 @RequestMapping("/api/v1/configs")
@@ -25,16 +22,18 @@ public class ConfigController {
     private final ConfigService configService;
     private final Auth auth;
 
+    /** 阈值配置聚合（前端表单直用：{ lowLessonThreshold, nearExpireDays }） */
     @GetMapping
-    public Result<List<SysConfig>> list() {
+    public Result<ConfigVO> get() {
         auth.requireManager();
-        return Result.ok(configService.list());
+        return Result.ok(configService.aggregate());
     }
 
+    /** 整表单更新两条阈值配置 */
     @PutMapping
-    public Result<Void> update(@Valid @RequestBody ConfigUpsertDTO dto) {
+    public Result<Void> update(@Valid @RequestBody ConfigVO dto) {
         LoginUser op = auth.requireManager();
-        configService.update(op, dto.getConfigKey(), dto.getConfigValue());
+        configService.updateAll(op, dto);
         return Result.ok();
     }
 }

@@ -72,6 +72,18 @@ export interface StudentQuery {
   pageSize: number
 }
 
+/** 学员详情（后端 StudentDetailVO：档案 + 汇总 + 三类历史） */
+export interface StudentDetail {
+  student: Student
+  renewals: Renewal[]
+  renewalCount: number
+  renewalTotalPrice: string
+  renewalTotalLessons: number
+  recentRecords: Consumption[]
+  adjustLogs: AdjustLog[]
+  todayConsumedCount: number
+}
+
 /** 新增/编辑学员入参 */
 export interface StudentSave {
   name: string
@@ -155,10 +167,21 @@ export interface ConsumptionQuery {
 
 /** 批量消课结果（PRD 4.7.1：每人前→后） */
 export interface ConsumeResult {
-  id: number
+  studentId: number
   name: string
   before: number
   after: number
+}
+
+/** 续费事务结果（与后端 RenewResultVO 对齐） */
+export interface RenewResult {
+  studentId: number
+  name: string
+  before: number
+  after: number
+  price: number
+  lessonCount: number
+  expireDate: string | null
 }
 
 /** 批量消课确认数据：含当日已消课次数提示（PRD 4.7.1 规则 4） */

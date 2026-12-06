@@ -2,7 +2,10 @@ package com.gym.lesson.service;
 
 import cn.dev33.satoken.secure.BCrypt;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.gym.lesson.common.BusinessException;
+import com.gym.lesson.common.PageResult;
 import com.gym.lesson.entity.Student;
 import com.gym.lesson.entity.SysUser;
 import com.gym.lesson.mapper.StudentMapper;
@@ -15,6 +18,8 @@ import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * 账号管理（PRD FR-13）：超管建分管长；分管长建教练/学员账号；开通、停用、重置密码。
@@ -29,20 +34,25 @@ public class SysUserService {
     private final StudentMapper studentMapper;
     private final OperationLogService logService;
 
-    public List<AccountVO> listAccounts(LoginUser op, String role) {
+    public PageResult<AccountVO> listAccounts(LoginUser op, String role, String keyword,
+                                              long pageNum, long pageSize) {
         // 分管长只能看到本馆教练/学员账号；超管可看全部（分支维度本期单馆）
         LambdaQueryWrapper<SysUser> w = new LambdaQueryWrapper<>();
         if (role != null && !role.isBlank()) {
             w.eq(SysUser::getRole, role);
         }
+        if (keyword != null && !keyword.isBlank()) {
+            w.and(k -> k.like(SysUser::getRealName, keyword.trim())
+                        .or().like(SysUser::getUsername, keyword.trim()));
+        }
         if (!RoleConst.SUPER_ADMIN.equals(op.getRole())) {
             w.in(SysUser::getRole, RoleConst.COACH, RoleConst.STUDENT);
         }
         w.orderByDesc(SysUser::getId);
-        List<SysUser> users = userMapper.selectList(w);
-        return users.stream().map(u -> {
+        IPage<SysUser> page = userMapper.selectPage(Page.of(pageNum, pageSize), w);
+        List<AccountVO> list = page.getRecords().stream().map(u -> {
             AccountVO v = new AccountVO();
-            v.setId(u.getId());
+            v.setUserId(u.getId());
             v.setUsername(u.getUsername());
             v.setRealName(u.getRealName());
             v.setRole(u.getRole());
@@ -59,6 +69,19 @@ public class SysUserService {
             }
             return v;
         }).toList();
+        return PageResult.of(page.getTotal(), list);
+    }
+
+    /** 学员档案 ID → 账号启停状态（开通了账号才有条目） */
+    public Map<Long, Integer> accountStatusByStudentIds(List<Long> studentIds) {
+        if (studentIds == null || studentIds.isEmpty()) {
+            return Map.of();
+        }
+        List<SysUser> users = userMapper.selectList(new LambdaQueryWrapper<SysUser>()
+                .in(SysUser::getStudentId, studentIds)
+                .eq(SysUser::getRole, RoleConst.STUDENT));
+        return users.stream().collect(Collectors.toMap(SysUser::getStudentId,
+                u -> u.getStatus() == null ? 1 : u.getStatus(), (a, b) -> a));
     }
 
     /** 创建分管长账号（超管） */

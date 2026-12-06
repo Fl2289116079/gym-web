@@ -2,14 +2,14 @@
 import { get, post, put, del } from './request'
 import type {
   AdjustLog, Coach, CoachSave, ConsumeResult, Consumption, ConsumptionQuery,
-  PageData, Renewal, RenewInput, Student, StudentQuery, StudentSave,
+  PageData, Renewal, RenewInput, RenewResult, Student, StudentDetail, StudentQuery, StudentSave,
 } from '@/types'
 
 export const studentApi = {
   list: (q: Partial<StudentQuery>) =>
     get<PageData<Student>>('/students', { pageNum: 1, pageSize: 20, ...q }),
 
-  detail: (id: number) => get<Student>(`/students/${id}`),
+  detail: (id: number) => get<StudentDetail>(`/students/${id}`),
 
   create: (data: StudentSave) => post<Student>('/students', data),
 
@@ -25,7 +25,7 @@ export const studentApi = {
   adjustLogs: (id: number) => get<AdjustLog[]>(`/students/${id}/adjust-logs`),
 
   /** 续费（事务：课时累加 + 到期更新 + 留痕，PRD 4.5） */
-  renew: (id: number, data: RenewInput) => post<Renewal>(`/students/${id}/renew`, data),
+  renew: (id: number, data: RenewInput) => post<RenewResult>(`/students/${id}/renew`, data),
 
   /** 课时调整（原因必填 + 留痕，PRD 4.6） */
   adjust: (id: number, delta: number, reason: string) =>

@@ -22,8 +22,8 @@ public class StudentVO {
     private String remark;
     private String createdAt;
     private String updatedAt;
-    /** 学员端账号是否已开通（登录手机号存在） */
-    private Boolean accountEnabled;
+    /** 学员端账号状态：null=未开通，1=启用，0=停用（与前端 accountStatus 对齐） */
+    private Integer accountStatus;
 
     // 三档预警（前端着色规则见 PRD 4.3）
     private Boolean lowLesson;
@@ -50,7 +50,8 @@ public class StudentVO {
         v.setRemark(s.getRemark());
         v.setCreatedAt(s.getCreatedAt() == null ? null : s.getCreatedAt().toString());
         v.setUpdatedAt(s.getUpdatedAt() == null ? null : s.getUpdatedAt().toString());
-        v.setAccountEnabled(s.getAccountPhone() != null && !s.getAccountPhone().isBlank());
+        v.setAccountStatus(s.getAccountPhone() == null || s.getAccountPhone().isBlank()
+                ? null : 1);
 
         com.gym.lesson.common.AlertUtil.Alerts a = com.gym.lesson.common.AlertUtil.of(
                 s.getLessonCount(), s.getExpireDate(), lowLessonThreshold, nearExpireDays);

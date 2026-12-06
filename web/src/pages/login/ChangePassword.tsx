@@ -11,6 +11,8 @@ interface PwdForm {
   confirm: string
 }
 
+/** 后端 ChangePasswordDTO.confirmPassword 字段名 */
+
 export default function ChangePassword() {
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
@@ -19,7 +21,7 @@ export default function ChangePassword() {
   const onFinish = async (values: PwdForm) => {
     setLoading(true)
     try {
-      await authApi.changePassword(values.oldPassword, values.newPassword)
+      await authApi.changePassword(values.oldPassword, values.newPassword, values.confirm)
       message.success('密码修改成功，请重新登录')
       useAuthStore.getState().clear()
       navigate('/login', { replace: true })

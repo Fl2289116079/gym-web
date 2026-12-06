@@ -4,13 +4,16 @@ import com.gym.lesson.common.Result;
 import com.gym.lesson.dto.AdjustDTO;
 import com.gym.lesson.dto.AssignCoachDTO;
 import com.gym.lesson.dto.BindAccountDTO;
+import com.gym.lesson.dto.RecordQueryDTO;
 import com.gym.lesson.dto.RenewDTO;
 import com.gym.lesson.dto.StudentQueryDTO;
 import com.gym.lesson.dto.StudentUpsertDTO;
 import com.gym.lesson.security.Auth;
 import com.gym.lesson.security.LoginUser;
+import com.gym.lesson.service.ConsumptionService;
 import com.gym.lesson.service.StudentService;
 import com.gym.lesson.vo.AdjustResultVO;
+import com.gym.lesson.vo.ConsumptionVO;
 import com.gym.lesson.vo.RenewResultVO;
 import com.gym.lesson.vo.RenewalVO;
 import com.gym.lesson.vo.AdjustLogVO;
@@ -38,6 +41,7 @@ import java.util.List;
 public class StudentController {
 
     private final StudentService studentService;
+    private final ConsumptionService consumptionService;
     private final Auth auth;
 
     /** 分页查询（项目/关键字/仅预警筛选；教练自动限定所带学员） */
@@ -87,6 +91,18 @@ public class StudentController {
     public Result<List<RenewalVO>> renewals(@PathVariable Long id) {
         LoginUser op = auth.current();
         return Result.ok(studentService.renewals(id, op));
+    }
+
+    /** 学员消课记录（详情抽屉用，最近 200 条倒序；数据范围校验同详情） */
+    @GetMapping("/{id}/consumptions")
+    public Result<List<ConsumptionVO>> consumptions(@PathVariable Long id) {
+        LoginUser op = auth.current();
+        consumptionService.scopeCheckedStudent(id, op);
+        RecordQueryDTO q = new RecordQueryDTO();
+        q.setStudentId(id);
+        q.setPageNum(1);
+        q.setPageSize(200);
+        return Result.ok(consumptionService.page(q, op).getList());
     }
 
     /** 课时调整（原因必填、留痕、禁负数） */

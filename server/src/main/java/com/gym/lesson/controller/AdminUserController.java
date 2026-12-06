@@ -1,6 +1,7 @@
 package com.gym.lesson.controller;
 
 import com.gym.lesson.common.BusinessException;
+import com.gym.lesson.common.PageResult;
 import com.gym.lesson.common.Result;
 import com.gym.lesson.dto.CreateAccountDTO;
 import com.gym.lesson.dto.ResetPasswordDTO;
@@ -35,11 +36,14 @@ public class AdminUserController {
     private final AuthService authService;
     private final Auth auth;
 
-    /** 账号列表（分管长只见教练/学员；超管见全部） */
+    /** 账号分页列表（分管长只见教练/学员；keyword 模糊匹配姓名/手机号） */
     @GetMapping
-    public Result<List<AccountVO>> list(@RequestParam(required = false) String role) {
+    public Result<PageResult<AccountVO>> list(@RequestParam(required = false) String role,
+                                               @RequestParam(required = false) String keyword,
+                                               @RequestParam(defaultValue = "1") long pageNum,
+                                               @RequestParam(defaultValue = "20") long pageSize) {
         LoginUser op = auth.requireManager();
-        return Result.ok(userService.listAccounts(op, role));
+        return Result.ok(userService.listAccounts(op, role, keyword, pageNum, pageSize));
     }
 
     /**

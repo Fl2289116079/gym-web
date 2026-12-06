@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -90,6 +91,26 @@ class SmokeBootTest extends ServiceTestBase {
         @SuppressWarnings("unchecked")
         Map<String, Object> page = (Map<String, Object>) students.getBody().get("data");
         assertEquals("0", page.get("total"), "清库后总数为 0");
+    }
+
+    /** 工作台汇总（FR-02）：登录后可访问，趋势为近 30 天 30 个点，清库后指标为 0 */
+    @Test
+    void dashboardSummaryWorks() {
+        String token = loginAsAdmin();
+        HttpHeaders headers = new HttpHeaders();
+        headers.add("satoken", token);
+        HttpEntity<Void> entity = new HttpEntity<>(headers);
+        ResponseEntity<Map> resp = rest.exchange(
+                "/api/v1/dashboard/summary", HttpMethod.GET, entity, Map.class);
+        assertEquals(0, resp.getBody().get("code"), "工作台汇总应成功：" + resp.getBody());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> data = (Map<String, Object>) resp.getBody().get("data");
+        assertEquals(30, ((List<?>) data.get("trend")).size(), "趋势应为 30 个点");
+        // Long 全局序列化为字符串（JacksonConfig），与既有契约一致
+        assertEquals("0", data.get("todayConsumption"), "清库后今日消课为 0");
+        assertEquals("0", data.get("totalStudents"), "清库后在册学员为 0");
+        assertEquals(0, data.get("monthRenewalAmount"), "清库后本月续费金额为 0");
+        assertEquals(0, ((List<?>) data.get("expiringList")).size(), "清库后到期预警名单为空");
     }
 
     @Test

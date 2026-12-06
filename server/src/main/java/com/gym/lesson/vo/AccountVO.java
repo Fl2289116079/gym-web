@@ -8,7 +8,8 @@ import java.time.LocalDateTime;
 @Data
 public class AccountVO {
 
-    private Long id;
+    /** 账号主键（前端 rowKey=userId） */
+    private Long userId;
     private String username;
     private String realName;
     private String role;
