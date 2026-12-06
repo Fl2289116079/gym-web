@@ -82,6 +82,7 @@ export default function Students() {
     { title: '家长电话', dataIndex: 'parentPhone', width: 120 },
     { title: '项目', dataIndex: 'project', width: 90 },
     { title: '剩余课时', dataIndex: 'lessonCount', width: 85, render: (v: number) => <Text strong>{v}</Text> },
+    { title: '积分', dataIndex: 'pointCount', width: 70, render: (v: number) => v ?? 0 },
     { title: '到期时间', dataIndex: 'expireDate', width: 105, render: (v: string, r) => renderExpire(v, r) },
     { title: '课时类型', dataIndex: 'lessonType', width: 95 },
     { title: '所属教练', dataIndex: 'coachName', width: 90, render: (v: string | null) => v ?? '未分配' },
@@ -204,7 +205,7 @@ export default function Students() {
             ...alertRowStyle(getAlerts(r.lessonCount, r.expireDate, threshold), r.lessonCount),
           },
         })}
-        scroll={{ x: 1200 }}
+        scroll={{ x: 1270 }}
       />
 
       {formOpen && (

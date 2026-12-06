@@ -87,6 +87,21 @@ export default function H5Home() {
         </Skeleton>
       </Card>
 
+      {/* 我的积分（PRD FR-15）：余额 + 进入积分记录；profile 未加载时显示占位 */}
+      <Card
+        size="small"
+        style={{ marginTop: 16 }}
+        title="我的积分"
+        extra={<Text type="secondary" style={{ fontSize: 12 }}>积分记录 ›</Text>}
+        onClick={() => navigate('/h5/points')}
+        styles={{ body: { cursor: 'pointer' } }}
+      >
+        <span style={{ fontSize: 32, fontWeight: 700, color: '#D48806', lineHeight: 1 }}>
+          {profile ? profile.pointCount : '—'}
+        </span>
+        <Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>每天第 1 次签到消课 +300</Text>
+      </Card>
+
       <div style={{ marginTop: 16, display: 'flex', gap: 12 }}>
         <Button block icon={<ReloadOutlined />} onClick={() => load()}>刷新</Button>
         <Button block type="primary" onClick={() => navigate('/h5/records')}>查看消课记录</Button>

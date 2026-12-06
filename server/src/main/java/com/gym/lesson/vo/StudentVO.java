@@ -14,6 +14,8 @@ public class StudentVO {
     private String accountPhone;
     private String project;
     private Integer lessonCount;
+    /** 积分余额（PRD FR-15） */
+    private Integer pointCount;
     private String expireDate;
     private String lessonType;
     private String registrationPrice;
@@ -41,6 +43,7 @@ public class StudentVO {
         v.setAccountPhone(s.getAccountPhone());
         v.setProject(s.getProject());
         v.setLessonCount(s.getLessonCount());
+        v.setPointCount(s.getPointCount() == null ? 0 : s.getPointCount());
         v.setExpireDate(s.getExpireDate() == null ? null : s.getExpireDate().toString());
         v.setLessonType(s.getLessonType());
         v.setRegistrationPrice(s.getRegistrationPrice() == null

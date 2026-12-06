@@ -4,6 +4,8 @@ import com.gym.lesson.common.Result;
 import com.gym.lesson.dto.AdjustDTO;
 import com.gym.lesson.dto.AssignCoachDTO;
 import com.gym.lesson.dto.BindAccountDTO;
+import com.gym.lesson.common.PageParam;
+import com.gym.lesson.dto.PointAddDTO;
 import com.gym.lesson.dto.RecordQueryDTO;
 import com.gym.lesson.dto.RenewDTO;
 import com.gym.lesson.dto.StudentQueryDTO;
@@ -11,9 +13,12 @@ import com.gym.lesson.dto.StudentUpsertDTO;
 import com.gym.lesson.security.Auth;
 import com.gym.lesson.security.LoginUser;
 import com.gym.lesson.service.ConsumptionService;
+import com.gym.lesson.service.PointService;
 import com.gym.lesson.service.StudentService;
 import com.gym.lesson.vo.AdjustResultVO;
 import com.gym.lesson.vo.ConsumptionVO;
+import com.gym.lesson.vo.PointLogVO;
+import com.gym.lesson.vo.PointResultVO;
 import com.gym.lesson.vo.RenewResultVO;
 import com.gym.lesson.vo.RenewalVO;
 import com.gym.lesson.vo.AdjustLogVO;
@@ -42,6 +47,7 @@ public class StudentController {
 
     private final StudentService studentService;
     private final ConsumptionService consumptionService;
+    private final PointService pointService;
     private final Auth auth;
 
     /** 分页查询（项目/关键字/仅预警筛选；教练自动限定所带学员） */
@@ -117,6 +123,20 @@ public class StudentController {
     public Result<List<AdjustLogVO>> adjustLogs(@PathVariable Long id) {
         LoginUser op = auth.current();
         return Result.ok(studentService.adjustLogs(id, op));
+    }
+
+    /** 增加积分（PRD FR-15：写流水 + 操作日志；教练仅所带学员，学员 403） */
+    @PostMapping("/{id}/points/add")
+    public Result<PointResultVO> addPoints(@PathVariable Long id, @Valid @RequestBody PointAddDTO dto) {
+        LoginUser op = auth.current();
+        return Result.ok(pointService.addManual(op, id, dto));
+    }
+
+    /** 积分流水（分页倒序；数据范围校验同详情） */
+    @GetMapping("/{id}/point-logs")
+    public Result<PageResult<PointLogVO>> pointLogs(@PathVariable Long id, PageParam query) {
+        LoginUser op = auth.current();
+        return Result.ok(pointService.pageLogs(id, query, op));
     }
 
     /** 批量指派教练 */

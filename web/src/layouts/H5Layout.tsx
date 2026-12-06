@@ -1,6 +1,6 @@
 /** 学员端 H5 布局：手机竖屏优先（PRD 4.11），底部 Tab 导航 */
 import { Tabs } from 'antd'
-import { HomeOutlined, FileTextOutlined, PayCircleOutlined } from '@ant-design/icons'
+import { HomeOutlined, FileTextOutlined, PayCircleOutlined, GiftOutlined } from '@ant-design/icons'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { authApi } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
@@ -18,6 +18,7 @@ export default function H5Layout() {
     { key: '/h5/home', label: '首页', icon: <HomeOutlined /> },
     { key: '/h5/records', label: '消课记录', icon: <FileTextOutlined /> },
     { key: '/h5/renewals', label: '续费记录', icon: <PayCircleOutlined /> },
+    { key: '/h5/points', label: '积分', icon: <GiftOutlined /> },
   ]
 
   const handleLogout = async () => {

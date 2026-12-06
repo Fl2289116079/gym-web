@@ -22,6 +22,7 @@ import SystemLogs from '@/pages/system/Logs'
 import H5Home from '@/pages/h5/Home'
 import H5Records from '@/pages/h5/Records'
 import H5Renewals from '@/pages/h5/Renewals'
+import H5Points from '@/pages/h5/Points'
 import H5Checkin from '@/pages/h5/Checkin'
 
 const router = createBrowserRouter([
@@ -63,6 +64,7 @@ const router = createBrowserRouter([
       { path: '/h5/home', element: <H5Home /> },
       { path: '/h5/records', element: <H5Records /> },
       { path: '/h5/renewals', element: <H5Renewals /> },
+      { path: '/h5/points', element: <H5Points /> },
       { path: '/h5/checkin/:token', element: <H5Checkin /> },
     ],
   },

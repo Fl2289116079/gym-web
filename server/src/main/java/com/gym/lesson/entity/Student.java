@@ -27,6 +27,10 @@ public class Student {
     private String project;
     /** 剩余课时（实时余额，非负） */
     private Integer lessonCount;
+    /** 积分余额（实时，PRD FR-15） */
+    private Integer pointCount;
+    /** 最近一次发放每日上课积分的日期（同一天只发一次，PRD 6.5.7） */
+    private LocalDate lastPointRewardDate;
     /** 课时到期时间 */
     private LocalDate expireDate;
     /** 课时类型（字典 LESSON_TYPE） */

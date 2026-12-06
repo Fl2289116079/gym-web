@@ -41,6 +41,7 @@ public class ConsumptionService {
     private final ConsumptionRecordMapper consumptionMapper;
     private final ConfigService configService;
     private final OperationLogService logService;
+    private final PointService pointService;
 
     // ==================== 预检（确认弹窗数据） ====================
 
@@ -64,6 +65,7 @@ public class ConsumptionService {
             v.setLessonCount(s.getLessonCount());
             v.setTodayCount(consumptionMapper.countBetweenForStudent(
                     s.getId(), AlertUtil.todayStart(), AlertUtil.tomorrowStart()));
+            v.setPointReward(pointService.dailyRewardPreview(s));
             v.setSufficient(s.getLessonCount() != null && s.getLessonCount() > 0);
             AlertUtil.Alerts a = AlertUtil.of(s.getLessonCount(), s.getExpireDate(), low, near);
             v.setLowLesson(a.lowLesson);
@@ -127,12 +129,16 @@ public class ConsumptionService {
             r.setOperatorId(op.getId());
             r.setSource("BATCH");
             consumptionMapper.insert(r);
+            // 每日上课积分与消课同一事务：每自然日首次消课 +300，当天再次消课不重复（PRD 4.13 规则 2）。
+            // 此时已持有学员行锁，满足发放入口的前置条件（PRD 6.5.7）；整批回滚时积分一并回滚。
+            int points = pointService.awardDaily(s, r.getId(), op);
 
             ConsumeResultVO vo = new ConsumeResultVO();
             vo.setStudentId(s.getId());
             vo.setName(s.getName());
             vo.setBefore(before);
             vo.setAfter(before - 1);
+            vo.setPointDelta(points);
             results.add(vo);
         }
 

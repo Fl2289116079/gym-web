@@ -1,4 +1,4 @@
-/** 学员详情抽屉（PRD 4.3 学员详情）：基本信息 + 续费历史 + 消课历史 + 调整留痕 */
+/** 学员详情抽屉（PRD 4.3 学员详情）：基本信息 + 续费历史 + 消课历史 + 调整留痕 + 积分记录 */
 import { useEffect, useState } from 'react'
 import { Descriptions, Divider, Drawer, Spin, Table, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
@@ -6,6 +6,7 @@ import { studentApi } from '@/api/students'
 import { getAlerts, alertTags, currentThreshold } from '@/utils/alert'
 import { fmtDate, fmtDateTime, fmtMoney } from '@/utils/format'
 import type { AdjustLog, Consumption, Renewal, Student } from '@/types'
+import PointSection from './PointSection'
 
 const { Text } = Typography
 
@@ -15,6 +16,8 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
   const [consumptions, setConsumptions] = useState<Consumption[]>([])
   const [adjustLogs, setAdjustLogs] = useState<AdjustLog[]>([])
   const [loading, setLoading] = useState(false)
+  // 积分余额单独持有：抽屉内增加积分后要立刻反映，而 props.student 是打开时的列表行快照
+  const [pointCount, setPointCount] = useState(student.pointCount ?? 0)
 
   useEffect(() => {
     let alive = true
@@ -88,6 +91,7 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
             { key: 'phone', label: '家长电话', children: student.parentPhone },
             { key: 'project', label: '学习项目', children: student.project },
             { key: 'lessonCount', label: '剩余课时', children: <Text strong>{student.lessonCount} 课时</Text> },
+            { key: 'points', label: '积分余额', children: <Text strong style={{ color: '#D48806' }}>{pointCount} 分</Text> },
             { key: 'expire', label: '到期时间', children: fmtDate(student.expireDate) },
             { key: 'price', label: '报名价格', children: fmtMoney(student.registrationPrice) },
             { key: 'type', label: '课时类型', children: student.lessonType },
@@ -127,6 +131,17 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
             <Table rowKey="id" size="small" columns={adjustColumns} dataSource={adjustLogs} pagination={false} scroll={{ x: 600 }} />
           </>
         )}
+
+        <Divider orientation="left" plain>积分记录</Divider>
+        <PointSection
+          student={student}
+          pointCount={pointCount}
+          onAdded={(after) => {
+            setPointCount(after)
+            // 列表里的「积分」列同步刷新
+            props.onSaved()
+          }}
+        />
       </Spin>
     </Drawer>
   )

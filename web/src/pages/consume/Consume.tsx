@@ -26,7 +26,7 @@ export default function Consume() {
   const [project, setProject] = useState<string>('')
   const [keyword, setKeyword] = useState('')
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const [precheck, setPrecheck] = useState<{ name: string; lessonCount: number; todayCount: number }[]>([])
+  const [precheck, setPrecheck] = useState<{ name: string; lessonCount: number; todayCount: number; pointReward: number }[]>([])
   const [consuming, setConsuming] = useState(false)
   const [result, setResult] = useState<ConsumeResult[] | null>(null)
 
@@ -206,6 +206,7 @@ export default function Consume() {
               <Text type="secondary" style={{ fontSize: 12 }}>
                 • 选中多个学员一次性消 1 节课<br />
                 • 预警学员会用颜色提示<br />
+                • 每天第一次消课的学员自动获得上课积分<br />
                 • 当日重复消课时将给出二次确认提示
               </Text>
             </div>
@@ -268,6 +269,9 @@ export default function Consume() {
           {precheck.map((p) => (
             <div key={p.name}>
               • {p.name}：剩余 {p.lessonCount} 课时
+              {p.pointReward > 0 && (
+                <Tag color="gold" style={{ marginLeft: 8 }}>+{p.pointReward} 积分</Tag>
+              )}
               {p.todayCount > 0 && (
                 <Tag color="orange" style={{ marginLeft: 8 }}>今日已消课 {p.todayCount} 次</Tag>
               )}
@@ -291,8 +295,19 @@ export default function Consume() {
       >
         <p>本次共消 {result?.length ?? 0} 节课</p>
         {result?.map((r) => (
-          <div key={r.studentId}>• {r.name}：{r.before} → {r.after} 课时</div>
+          <div key={r.studentId}>
+            • {r.name}：{r.before} → {r.after} 课时
+            {r.pointDelta > 0 && <Tag color="gold" style={{ marginLeft: 8 }}>+{r.pointDelta} 积分</Tag>}
+          </div>
         ))}
+        {/* 每日上课积分：每自然日首次消课发放（PRD 4.13 规则 2） */}
+        {result && result.some((r) => r.pointDelta > 0) && (
+          <p style={{ marginTop: 8 }}>
+            <Text type="secondary">
+              今日首次消课的 {result.filter((r) => r.pointDelta > 0).length} 人已获得上课积分；当天再次消课不重复获得。
+            </Text>
+          </p>
+        )}
       </Modal>
     </div>
   )

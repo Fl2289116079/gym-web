@@ -50,6 +50,8 @@ CREATE TABLE IF NOT EXISTS student (
   account_phone       VARCHAR(20)  NULL,
   project             VARCHAR(20)  NOT NULL,
   lesson_count        INT          NOT NULL DEFAULT 0,
+  point_count         INT          NOT NULL DEFAULT 0,
+  last_point_reward_date DATE      NULL,
   expire_date         DATE         NOT NULL,
   lesson_type         VARCHAR(20)  NOT NULL,
   registration_price  DECIMAL(10,2) NOT NULL DEFAULT 0,
@@ -107,6 +109,23 @@ CREATE TABLE IF NOT EXISTS lesson_adjust_log (
   created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_adjust_student ON lesson_adjust_log (student_id);
+
+CREATE TABLE IF NOT EXISTS point_log (
+  id            BIGINT PRIMARY KEY AUTO_INCREMENT,
+  student_id    BIGINT NOT NULL,
+  delta         INT NOT NULL,
+  before_count  INT NOT NULL,
+  after_count   INT NOT NULL,
+  type          VARCHAR(20) NOT NULL,
+  remark        VARCHAR(255) DEFAULT '',
+  operator_id   BIGINT NULL,
+  record_id     BIGINT NULL,
+  reward_date   DATE NULL,
+  created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT uk_point_daily_reward UNIQUE (student_id, reward_date)
+);
+CREATE INDEX IF NOT EXISTS idx_point_log_student ON point_log (student_id);
+CREATE INDEX IF NOT EXISTS idx_point_log_time ON point_log (created_at);
 
 CREATE TABLE IF NOT EXISTS lesson_session (
   id         BIGINT PRIMARY KEY AUTO_INCREMENT,

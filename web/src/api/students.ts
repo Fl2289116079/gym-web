@@ -2,7 +2,7 @@
 import { get, post, put, del } from './request'
 import type {
   AdjustLog, Coach, CoachSave, ConsumeResult, Consumption, ConsumptionQuery,
-  PageData, Renewal, RenewInput, RenewResult, Student, StudentDetail, StudentQuery, StudentSave,
+  PageData, PointAddResult, PointLog, Renewal, RenewInput, RenewResult, Student, StudentDetail, StudentQuery, StudentSave,
 } from '@/types'
 
 export const studentApi = {
@@ -31,6 +31,14 @@ export const studentApi = {
   adjust: (id: number, delta: number, reason: string) =>
     post<{ beforeCount: number; afterCount: number }>(`/students/${id}/adjust`, { delta, reason }),
 
+  /** 增加积分（PRD FR-15：写流水；教练仅所带学员） */
+  addPoints: (id: number, points: number, remark: string) =>
+    post<PointAddResult>(`/students/${id}/points/add`, { points, remark }),
+
+  /** 积分流水（倒序分页） */
+  pointLogs: (id: number, pageNum = 1, pageSize = 20) =>
+    get<PageData<PointLog>>(`/students/${id}/point-logs`, { pageNum, pageSize }),
+
   /** 批量指派教练（PRD 4.4） */
   assignCoach: (studentIds: number[], coachId: number | null) =>
     post<null>('/students/assign-coach', { studentIds, coachId }),
@@ -49,9 +57,9 @@ export const coachApi = {
 
 /** 批量消课相关（PRD 附录 A：/consumptions） */
 export const consumptionApi = {
-  /** 批量消课前预检：当日已消课提示数据（PRD 4.7.1 规则 4） */
+  /** 批量消课前预检：当日已消课提示数据 + 本次可获得的每日上课积分（PRD 4.7.1 规则 4、4.13 规则 2） */
   precheck: (studentIds: number[]) =>
-    post<{ name: string; lessonCount: number; todayCount: number }[]>('/consumptions/precheck', { studentIds }),
+    post<{ name: string; lessonCount: number; todayCount: number; pointReward: number }[]>('/consumptions/precheck', { studentIds }),
 
   /** 批量消课：任一失败整批回滚（PRD 6.5.1） */
   batchConsume: (studentIds: number[]) =>

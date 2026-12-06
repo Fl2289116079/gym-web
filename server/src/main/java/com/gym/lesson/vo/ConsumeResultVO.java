@@ -10,4 +10,6 @@ public class ConsumeResultVO {
     private String name;
     private Integer before;
     private Integer after;
+    /** 本次发放的每日上课积分（0 = 今日已发放，PRD 4.13 规则 2） */
+    private Integer pointDelta;
 }

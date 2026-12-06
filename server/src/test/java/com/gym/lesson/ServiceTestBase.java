@@ -9,6 +9,7 @@ import com.gym.lesson.entity.SysUser;
 import com.gym.lesson.mapper.ConsumptionRecordMapper;
 import com.gym.lesson.mapper.LessonAdjustLogMapper;
 import com.gym.lesson.mapper.OperationLogMapper;
+import com.gym.lesson.mapper.PointLogMapper;
 import com.gym.lesson.mapper.RenewalRecordMapper;
 import com.gym.lesson.mapper.StudentMapper;
 import com.gym.lesson.mapper.SysUserMapper;
@@ -40,10 +41,13 @@ abstract class ServiceTestBase {
     @Autowired
     protected OperationLogMapper logMapper;
     @Autowired
+    protected PointLogMapper pointLogMapper;
+    @Autowired
     protected SysUserMapper userMapper;
 
     @BeforeEach
     void cleanBusinessTables() {
+        pointLogMapper.delete(null);
         consumptionMapper.delete(null);
         renewalMapper.delete(null);
         adjustMapper.delete(null);

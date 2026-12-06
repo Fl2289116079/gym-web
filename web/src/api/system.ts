@@ -3,7 +3,7 @@ import { get, post, put, download } from './request'
 import type {
   ActiveStudentRow, ConsumptionReportRow, DashboardSummary, DictItem,
   LessonSession, MeProfile, OperationLog, PageData, Consumption,
-  Renewal, RenewalReportRow, SysConfig,
+  PointLog, Renewal, RenewalReportRow, SysConfig,
 } from '@/types'
 
 export const dashboardApi = {
@@ -68,6 +68,9 @@ export const meApi = {
   consumptions: (pageNum = 1, pageSize = 20) =>
     get<PageData<Consumption>>('/me/consumptions', { pageNum, pageSize }),
   renewals: () => get<Renewal[]>('/me/renewals'),
+  /** 本人积分流水（PRD FR-15） */
+  pointLogs: (pageNum = 1, pageSize = 20) =>
+    get<PageData<PointLog>>('/me/point-logs', { pageNum, pageSize }),
 }
 
 function today(): string {

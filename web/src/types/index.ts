@@ -49,6 +49,8 @@ export interface Student {
   accountPhone: string | null // 学员端登录手机号（可空=未开通）
   project: string
   lessonCount: number
+  /** 积分余额（PRD FR-15） */
+  pointCount: number
   expireDate: string // yyyy-MM-dd
   lessonType: string
   registrationPrice: number
@@ -168,6 +170,41 @@ export interface ConsumeResult {
   name: string
   before: number
   after: number
+  /** 本次发放的每日上课积分（0 = 今日已发放，PRD 4.13） */
+  pointDelta: number
+}
+
+// ---------- 积分（PRD 4.13 FR-15 / point_log 表） ----------
+export type PointType = 'DAILY_REWARD' | 'MANUAL'
+
+export const POINT_TYPE_LABEL: Record<PointType, string> = {
+  DAILY_REWARD: '上课奖励',
+  MANUAL: '手工增加',
+}
+
+export interface PointLog {
+  id: number
+  studentId: number
+  /** 积分变动：正=增加，负=消耗 */
+  delta: number
+  beforeCount: number
+  afterCount: number
+  type: PointType
+  remark: string
+  operatorId: number | null
+  /** 为空表示系统发放（non_null 序列化下可能拿到 undefined） */
+  operatorName?: string | null
+  recordId: number | null
+  createdAt: string
+}
+
+/** 增加积分结果（与后端 PointResultVO 对齐） */
+export interface PointAddResult {
+  studentId: number
+  name: string
+  before: number
+  after: number
+  delta: number
 }
 
 /** 续费事务结果（与后端 RenewResultVO 对齐） */
@@ -305,4 +342,6 @@ export interface MeProfile {
   lowLesson: boolean
   nearExpire: boolean
   expired: boolean
+  /** 积分余额（PRD FR-15） */
+  pointCount: number
 }

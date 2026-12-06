@@ -12,6 +12,8 @@ public class PrecheckItemVO {
     private Integer lessonCount;
     /** 该学员当日已消课次数 */
     private Long todayCount;
+    /** 本次消课可获得的每日上课积分（0 = 今日已发放，PRD 4.13 规则 2） */
+    private Integer pointReward;
     /** 是否满足消课条件（课时 > 0） */
     private Boolean sufficient;
     private Boolean lowLesson;
