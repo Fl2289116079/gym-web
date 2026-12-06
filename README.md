@@ -15,7 +15,7 @@
 | `AGENTS.md` | 开发规范（所有开发者/开发代理必读，接手先看这个） |
 | `docs/PRD.md` | 产品需求与技术方案（需求权威来源） |
 | `PROGRESS.md` | 开发进度与任务清单（当前做到哪了） |
-| `CHANGELOG.md` | 迭代记录（每轮做了什么） |
+| `CHANGELOG.md` | 版本记录（每个分支版本做了什么） |
 | `docs/QA-CHECKLIST.md` | 自测与验收清单 |
 | `deploy/README.md` | 部署手册（首次部署、日常发布与回滚、备份恢复、域名 HTTPS） |
 

@@ -19,7 +19,7 @@
 | `AGENTS.md`（本文件） | 开发规范与协作规则 | 接手时通读一遍 |
 | `docs/PRD.md` | 产品需求 + 技术方案**唯一权威来源**（表结构见附录 B、接口清单见附录 A、验收要点在各 FR 节） | 开发任何功能前读对应章节 |
 | `PROGRESS.md` | 开发进度、任务清单、需求完成度跟踪 | 每次开工前必读（确认该做什么） |
-| `CHANGELOG.md` | 迭代记录：每轮做了什么 | 了解历史；每次交付后追加 |
+| `CHANGELOG.md` | 版本记录：每个分支版本做了什么 | 了解历史；每次交付后在当前分支版本小节追加 |
 | `docs/QA-CHECKLIST.md` | 自测与验收清单 | 每次提交前 + 里程碑完成时 |
 
 仓库根目录的 `跆拳道馆销课签到系统网页版-技术方案与产品需求文档V1.0.docx` 是 PRD 的 Word 交付快照（2026-12-06 用户决定入库版本化留档，仅作参考），**仓库内 `docs/PRD.md` 仍为唯一权威源**；`../跆拳道馆销课签到系统需求与上线成本说明.docx` 留在仓库外，是最初的原始需求。
@@ -49,7 +49,7 @@
 gym-web/                     # 项目根（git 仓库）
 ├── AGENTS.md                # 开发总规范（本文件）
 ├── PROGRESS.md              # 进度与任务跟踪
-├── CHANGELOG.md             # 迭代记录
+├── CHANGELOG.md             # 版本记录（按分支版本分节）
 ├── README.md                # 项目简介（人类入口）
 ├── .gitignore
 ├── docs/
@@ -119,21 +119,23 @@ gym-web/                     # 项目根（git 仓库）
 
 ## 5. Git 工作流
 
-1. **分支**：`main`（始终保持可运行）+ 功能分支 `feature/FR编号-简述`（如 `feature/FR-03-students`）；修 bug 用 `fix/描述`。
-2. **提交信息**：Conventional Commits 格式 `type(scope): 中文描述`，type 取 `feat/fix/docs/test/chore/refactor`。示例：`feat(server): 学员分页查询接口`、`docs: 更新进度与迭代记录`。
-3. 里程碑完成在 main 打 tag：`v0.1.0-m1`、`v0.2.0-m2`…。
-4. **禁止**：force push main；提交 `.env`、密钥、`node_modules/`、构建产物（`dist/`、`target/`）；一次提交混入多个不相关功能。
-5. 数据库结构变更：版本化 SQL 脚本入库（`server/src/main/resources/db/migration/` 或明确命名 `Vxx__desc.sql`），禁止线上手工改表；发布流程见 PRD 7.5。
+1. **分支**：`main`（始终保持可运行）+ 版本分支 `vX.Y.Z`（如 `v1.0.0`、`v1.1.0`，一个版本一条）+ 功能分支 `feature/FR编号-简述`（如 `feature/FR-03-students`）；修 bug 用 `fix/描述`。
+2. **当前分支版本**（版本号的唯一来源）：分支名就是版本号——在版本分支上即其分支名；在 `main`、`feature/*`、`fix/*` 等名字不含版本号的分支上，取其所属版本分支的版本号（从哪个 `vX.Y.Z` 切出、要合回哪个）。判断不了时先在 `PROGRESS.md` 登记并向用户确认（§9 第 6 条），不得臆测。
+3. **提交信息**：Conventional Commits 格式 `type(scope): [分支版本] 中文描述`，**必须带当前分支版本**，type 取 `feat/fix/docs/test/chore/refactor`。示例：`feat(server): [v1.1.0] 学员分页查询接口`、`docs: [v1.1.0] 更新进度与版本记录`。已推送的历史提交不为补版本号而改写。
+4. **版本记录**：`CHANGELOG.md` 按分支版本分节，条目只记在当前分支版本的小节下（细则见 §6 第 2 条）。
+5. **tag**：版本/里程碑验收后在 main 打 tag，tag 名 = 验收时的分支版本（`v1.0.0`、`v1.1.0`…），不再使用 `v0.1.0-m1` 这类里程碑式命名。git 中分支与 tag 同名会报 refname 歧义告警，打 tag 前先与用户确认同名版本分支的去留。
+6. **禁止**：force push main；提交 `.env`、密钥、`node_modules/`、构建产物（`dist/`、`target/`）；一次提交混入多个不相关功能。
+7. 数据库结构变更：版本化 SQL 脚本入库（`server/src/main/resources/db/migration/` 或明确命名 `Vxx__desc.sql`），禁止线上手工改表；发布流程见 PRD 7.5。
 
 ## 6. 文档维护闭环（最重要的规则）
 
 **代码改动必须同步文档；文档不同步 = 任务未完成。** 这是本仓库区别于普通项目的核心纪律：
 
 1. **完成任务** → `PROGRESS.md`：勾选任务 checkbox、更新「当前迭代焦点」、更新需求完成度表状态、在「进度更新日志」加一行。
-2. **用户可见变化**（新功能/修复/行为变更）→ `CHANGELOG.md` 的 `Unreleased` 节追加条目（Added/Changed/Fixed/Removed 分类）。
+2. **用户可见变化**（新功能/修复/行为变更）→ `CHANGELOG.md` **当前分支版本**的小节（如 `## [v1.1.0]`）追加条目（Added/Changed/Fixed/Removed 分类）；不设 `Unreleased`。开新版本分支时，在该文件顶部新建版本小节，并把上一版本小节标为归档（细则见 CHANGELOG 末尾「维护约定」）。
 3. **需求变更**（用户口头改需求）→ 先更新 `docs/PRD.md` 对应章节并在 CHANGELOG 记录，再写代码；PRD 与实现永不许脱节。
 4. **决策与坑**：开发中做出的技术决策、踩到的坑 → 记入 `PROGRESS.md`「阻塞与风险」，让下一个代理看懂来龙去脉。
-5. 里程碑交付：QA-CHECKLIST 全量跑完、结果回填，才能打 tag 声明完成。
+5. 版本/里程碑交付：QA-CHECKLIST 全量跑完、结果回填，才能打 tag（§5 第 5 条）声明完成，并在 CHANGELOG 对应版本小节写明验收日期与结论。
 
 ## 7. 测试与自测
 
