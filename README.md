@@ -20,18 +20,28 @@
 
 ## 当前状态
 
-**前端已完成**（M0 T0.2 + M1/M2 全部 18 个页面，TS 零报错、构建通过）；后端待启动。详细进度见 `PROGRESS.md`。
+**M1 前后端均已完成**（后端 89 个源码文件、19 项单测全绿；前端 18 个页面、TS 零报错构建通过），待整体联调；M2 后端接口（看板/扫码签到/报表/学员端 me）待开发。详细进度见 `PROGRESS.md`。
 
-## 快速开始（前端）
+## 快速开始
 
 ```bash
+# ── 前端 ──
 cd web
 npm install        # 安装依赖
 npm run dev        # 开发服务器 http://localhost:5173（/api 代理到 127.0.0.1:8080）
 npm run build      # 生产构建（tsc 严格检查 + vite build → dist/）
+
+# ── 后端（需 MySQL 8）──
+mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS gym_lesson DEFAULT CHARSET utf8mb4;"
+mysql -uroot -p gym_lesson < server/src/main/resources/db/migration/V1__init.sql
+cd server
+DB_PASSWORD=你的密码 mvn spring-boot:run   # 首启自动写入字典/阈值/初始账号
+
+# 单元测试（H2 内存库，无需 MySQL）
+cd server && mvn test
 ```
 
-后端启动命令（M0 T0.1 建立 `server/` 后回填）。
+初始账号（首登强制改密，生产环境用环境变量覆盖）：超级管理员 `13800000000 / admin123`，演示分管长 `13900000000 / admin123`。完整命令见 `AGENTS.md` §8。
 
 ## 页面一览
 

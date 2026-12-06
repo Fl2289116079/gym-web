@@ -6,6 +6,7 @@
 
 ### Added
 
+- 2026-12-06 后端工程（M0 T0.1/T0.3 + M1 全部后端）：Spring Boot 3.2 + MyBatis-Plus + Sa-Token + EasyExcel；11 表建库脚本 V1__init.sql + 幂等 InitDataRunner（分馆/字典/阈值/初始账号）；统一响应体/全局异常/401 拦截；登录认证（BCrypt、连续 5 次失败锁定 15 分钟、首登强制改密）、账号管理（建号/停用/重置，初始密码一次性下发）、学员 CRUD/归档/详情、续费事务（行锁+留痕）、课时调整（原因必填+留痕+教练限+1）、批量消课（整批事务 + FOR UPDATE + 条件更新防超扣 + precheck 当日重复提示）、消课记录多维查询、CSV/Excel 导出（UTF-8 BOM、双 Sheet）；19 项单元与 Web 冒烟测试全绿（含 6 线程并发恰好 5 次成功不超扣、越权 403、事务整批回滚、登录锁定）。
 - 2026-12-06 项目初始化：建立开发文档体系（AGENTS.md 开发总规范、PROGRESS.md 进度跟踪、CHANGELOG.md 迭代记录、docs/PRD.md 需求与技术方案、docs/QA-CHECKLIST.md 自测清单）并初始化 Git 仓库（初始提交）。
 - 2026-12-06 需求基线：产品需求文档 V1.0 入库（docs/PRD.md），含 14 个功能需求（FR-01~14）、非功能需求、技术选型、数据库 DDL、接口清单、部署方案、10 周迭代计划。
 - 2026-12-06 前端工程（M0 T0.2）：Vite 5 + React 18 + TypeScript(strict) + Ant Design 5 脚手架；axios 统一封装（satoken 注入、401 跳登录、4xx 中文提示、blob 下载）；Zustand 登录态（localStorage 持久化）与字典缓存；路由守卫（学员强制 /h5 分区）与按角色侧边菜单；主题对齐单机版色系。
