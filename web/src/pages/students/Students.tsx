@@ -77,7 +77,6 @@ export default function Students() {
 
   const columns: ColumnsType<Student> = [
     { title: '姓名', dataIndex: 'name', width: 90, render: (v: string) => <Text strong>{v}</Text> },
-    { title: '出生年月', dataIndex: 'birthDate', width: 100, render: fmtDate },
     { title: '家长电话', dataIndex: 'parentPhone', width: 120 },
     { title: '项目', dataIndex: 'project', width: 90 },
     { title: '剩余课时', dataIndex: 'lessonCount', width: 85, render: (v: number) => <Text strong>{v}</Text> },

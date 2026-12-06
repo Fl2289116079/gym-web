@@ -1,4 +1,4 @@
-/** 修改密码页（PRD 3.3 规则 2 / FR-01 规则 4） */
+/** 修改密码页（PRD 3.3 规则 2 / FR-01 规则 4：用户自行发起，系统不强制） */
 import { useState } from 'react'
 import { Button, Card, Form, Input, message } from 'antd'
 import { useNavigate } from 'react-router-dom'
@@ -16,7 +16,6 @@ interface PwdForm {
 export default function ChangePassword() {
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
-  const { user } = useAuthStore()
 
   const onFinish = async (values: PwdForm) => {
     setLoading(true)
@@ -42,7 +41,7 @@ export default function ChangePassword() {
         background: '#F5F5F7',
       }}
     >
-      <Card style={{ width: 380 }} title={user?.mustChangePwd ? '首次登录：请修改初始密码' : '修改密码'}>
+      <Card style={{ width: 380 }} title="修改密码">
         <Form<PwdForm> layout="vertical" onFinish={onFinish}>
           <Form.Item name="oldPassword" label="原密码" rules={[{ required: true, message: '请输入原密码' }]}>
             <Input.Password />

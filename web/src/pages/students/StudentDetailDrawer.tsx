@@ -84,7 +84,6 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
           title="基本信息"
           items={[
             { key: 'name', label: '姓名', children: student.name },
-            { key: 'birth', label: '出生年月', children: fmtDate(student.birthDate) },
             { key: 'phone', label: '家长电话', children: student.parentPhone },
             { key: 'project', label: '学习项目', children: student.project },
             { key: 'lessonCount', label: '剩余课时', children: <Text strong>{student.lessonCount} 课时</Text> },

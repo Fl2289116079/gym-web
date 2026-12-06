@@ -34,7 +34,7 @@ public class AuthController {
         return Result.ok();
     }
 
-    /** 修改本人密码（首登强制改密也走此接口） */
+    /** 修改本人密码（用户自行发起，不强制） */
     @PutMapping("/password")
     public Result<Void> changePassword(@Valid @RequestBody ChangePasswordDTO dto) {
         authService.changePassword(dto);

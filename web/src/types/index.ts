@@ -34,7 +34,6 @@ export interface LoginUser {
   role: Role
   /** 学员登录名（手机号） */
   username: string
-  mustChangePwd: boolean
 }
 
 export interface LoginResult extends LoginUser {
@@ -46,7 +45,6 @@ export interface LoginResult extends LoginUser {
 export interface Student {
   id: number
   name: string
-  birthDate: string // yyyy-MM-dd
   parentPhone: string
   accountPhone: string | null // 学员端登录手机号（可空=未开通）
   project: string
@@ -87,7 +85,6 @@ export interface StudentDetail {
 /** 新增/编辑学员入参 */
 export interface StudentSave {
   name: string
-  birthDate: string
   parentPhone: string
   accountPhone?: string | null
   project: string
@@ -269,7 +266,6 @@ export interface Account {
   realName: string
   role: Role
   status: number
-  mustChangePwd: boolean
   lastLoginAt: string | null
   createdAt: string
 }

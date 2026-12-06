@@ -1,4 +1,5 @@
--- H2（MySQL 兼容模式）测试库结构：与 db/migration/V1__init.sql 表结构等价，
+-- H2（MySQL 兼容模式）测试库结构：与 db/migration/ 下全部脚本按序执行后的表结构等价
+-- （V1 建表 + V2 起的增量变更；有新脚本时同步维护本文件），
 -- 去掉 MySQL 专有语法（COMMENT/ON UPDATE/KEY idx）以便 H2 解析。
 -- 基础数据与初始账号由 InitDataRunner 幂等写入。
 
@@ -12,7 +13,6 @@ CREATE TABLE IF NOT EXISTS sys_user (
   coach_id      BIGINT       NULL,
   student_id    BIGINT       NULL,
   status        TINYINT      NOT NULL DEFAULT 1,
-  must_change_pwd TINYINT    NOT NULL DEFAULT 1,
   login_fail_cnt INT         NOT NULL DEFAULT 0,
   locked_until  DATETIME     NULL,
   last_login_at DATETIME    NULL,
@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS student (
   id                  BIGINT PRIMARY KEY AUTO_INCREMENT,
   branch_id           BIGINT       NOT NULL DEFAULT 1,
   name                VARCHAR(50)  NOT NULL,
-  birth_date          DATE         NOT NULL,
+  birth_date          DATE         NULL,
   parent_phone        VARCHAR(20)  NOT NULL,
   account_phone       VARCHAR(20)  NULL,
   project             VARCHAR(20)  NOT NULL,

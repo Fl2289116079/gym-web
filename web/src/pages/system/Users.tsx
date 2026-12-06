@@ -63,7 +63,7 @@ export default function SystemUsers() {
   const onCreate = async (values: AccountForm) => {
     try {
       await accountApi.create(values)
-      message.success(`账号已创建，初始密码：${values.initialPassword}（首次登录强制修改）`)
+      message.success(`账号已创建，初始密码：${values.initialPassword}（请线下告知本人）`)
       setCreateOpen(false)
       load()
     } catch {
@@ -87,7 +87,7 @@ export default function SystemUsers() {
       await accountApi.resetPassword(acc.userId, pwd)
       Modal.success({
         title: '密码已重置',
-        content: `${acc.realName} 的新密码：${pwd}，请线下转告（首次登录强制修改）`,
+        content: `${acc.realName} 的新密码：${pwd}，请线下转告`,
       })
     } catch {
       /* 拦截器已提示 */
@@ -183,7 +183,7 @@ export default function SystemUsers() {
           </Form.Item>
           <Form.Item
             name="initialPassword" label="初始密码 *"
-            extra="首次登录强制修改（PRD 3.3 规则 2）"
+            extra="创建时下发给本人，可直接登录使用（PRD 3.3 规则 2）"
             rules={[{ required: true, message: '初始密码不能为空' }]}
           >
             <Input.Password />

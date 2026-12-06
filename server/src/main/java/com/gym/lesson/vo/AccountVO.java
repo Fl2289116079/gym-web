@@ -19,7 +19,6 @@ public class AccountVO {
     private Long studentId;
     private String studentName;
     private Integer status;
-    private Boolean mustChangePwd;
     private LocalDateTime lastLoginAt;
     private LocalDateTime createdAt;
 }

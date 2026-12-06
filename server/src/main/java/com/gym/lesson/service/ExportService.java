@@ -19,6 +19,7 @@ import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -43,7 +44,8 @@ public class ExportService {
     private Map<Long, String> coachNameMap(List<Student> students) {
         List<Long> ids = students.stream()
                 .map(Student::getCoachId).filter(Objects::nonNull).distinct().toList();
-        if (ids.isEmpty()) return Map.of();
+        // 不能返回 Map.of()：不可变 Map 查 null 键会抛 NPE，而未分配教练的学员正是用 null 来查
+        if (ids.isEmpty()) return Collections.emptyMap();
         return coachMapper.selectBatchIds(ids).stream()
                 .collect(Collectors.toMap(c -> c.getId(), c -> c.getName(), (a, b) -> a));
     }
@@ -128,8 +130,9 @@ public class ExportService {
 
     // ==================== 表头与行组装（中文表头与单机版对齐） ====================
 
+    /** 学员名单表头与单机版对齐，仅去掉已下线的「出生年月」列（PRD V1.2 / 4.3 注） */
     private List<String> studentHeaders() {
-        return List.of("ID", "姓名", "出生年月", "家长联系方式", "学习项目",
+        return List.of("ID", "姓名", "家长联系方式", "学习项目",
                 "剩余课时", "到期时间", "课时类型", "报名价格", "所属教练",
                 "账号状态", "备注", "创建时间", "更新时间");
     }
@@ -138,7 +141,6 @@ public class ExportService {
         return List.of(
                 String.valueOf(s.getId()),
                 s.getName(),
-                s.getBirthDate() == null ? "" : s.getBirthDate().toString(),
                 s.getParentPhone() == null ? "" : s.getParentPhone(),
                 s.getProject() == null ? "" : s.getProject(),
                 String.valueOf(s.getLessonCount() == null ? 0 : s.getLessonCount()),

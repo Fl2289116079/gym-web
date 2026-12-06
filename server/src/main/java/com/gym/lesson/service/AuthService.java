@@ -21,7 +21,7 @@ import java.time.LocalDateTime;
 
 /**
  * 登录与认证（PRD FR-01）：
- * 连续失败 5 次锁定 15 分钟；首登强制改密；BCrypt 存储。
+ * 连续失败 5 次锁定 15 分钟；BCrypt 存储。
  */
 @Slf4j
 @Service
@@ -68,7 +68,6 @@ public class AuthService {
         vo.setRole(u.getRole());
         vo.setRealName(u.getRealName());
         vo.setUserId(u.getId());
-        vo.setMustChangePwd(u.getMustChangePwd() != null && u.getMustChangePwd() == 1);
         return vo;
     }
 
@@ -96,7 +95,7 @@ public class AuthService {
         StpUtil.logout();
     }
 
-    /** 修改本人密码：校验旧密码，完成后取消强制改密标记 */
+    /** 修改本人密码：校验旧密码后写入新密码 */
     public void changePassword(ChangePasswordDTO dto) {
         LoginUser lu = auth.current();
         if (!dto.getNewPassword().equals(dto.getConfirmPassword())) {
@@ -106,18 +105,17 @@ public class AuthService {
         if (u == null || !BCrypt.checkpw(dto.getOldPassword(), u.getPassword())) {
             throw BusinessException.bad("原密码不正确");
         }
-        applyPassword(u, dto.getNewPassword(), false);
+        applyPassword(u, dto.getNewPassword());
     }
 
-    /** 写入新密码（encode + 取消/设置强制改密标记） */
-    public void applyPassword(SysUser u, String newPwd, boolean mustChangeAfter) {
+    /** 写入新密码（BCrypt 加密） */
+    public void applyPassword(SysUser u, String newPwd) {
         if (newPwd == null || newPwd.length() < 6) {
             throw BusinessException.bad("密码长度至少 6 位");
         }
         SysUser patch = new SysUser();
         patch.setId(u.getId());
         patch.setPassword(BCrypt.hashpw(newPwd, BCrypt.gensalt()));
-        patch.setMustChangePwd(mustChangeAfter ? 1 : 0);
         userMapper.updateById(patch);
     }
 
@@ -134,7 +132,7 @@ public class AuthService {
         if (!opSuper && targetAdmin) {
             throw BusinessException.forbidden("仅超级管理员可重置分管长密码");
         }
-        applyPassword(target, newPassword, true);
+        applyPassword(target, newPassword);
         logService.record(operator, "RESET_PASSWORD", target.getRealName(),
                 "重置账号密码：" + target.getUsername());
     }

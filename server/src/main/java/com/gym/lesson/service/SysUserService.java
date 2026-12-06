@@ -60,7 +60,6 @@ public class SysUserService {
             v.setCoachId(u.getCoachId());
             v.setStudentId(u.getStudentId());
             v.setStatus(u.getStatus());
-            v.setMustChangePwd(u.getMustChangePwd() != null && u.getMustChangePwd() == 1);
             v.setLastLoginAt(u.getLastLoginAt());
             v.setCreatedAt(u.getCreatedAt());
             if (u.getStudentId() != null) {
@@ -128,7 +127,6 @@ public class SysUserService {
         u.setStudentId(studentId);
         u.setBranchId(op.getBranchId() == null ? 1L : op.getBranchId());
         u.setStatus(1);
-        u.setMustChangePwd(1);
         u.setLoginFailCnt(0);
         u.setPassword(BCrypt.hashpw(pwd, BCrypt.gensalt()));
         userMapper.insert(u);

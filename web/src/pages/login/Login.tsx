@@ -38,14 +38,7 @@ export default function Login() {
         realName: result.realName,
         role: result.role,
         username: result.username,
-        mustChangePwd: result.mustChangePwd,
       })
-      // 首次登录强制修改初始密码（PRD 3.3 规则 2）
-      if (result.mustChangePwd) {
-        message.info('首次登录请先修改初始密码')
-        navigate('/password', { replace: true })
-        return
-      }
       message.success(`欢迎，${result.realName}`)
       navigate(homeOf(result.role), { replace: true })
     } catch {

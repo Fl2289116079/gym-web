@@ -8,7 +8,6 @@ import type { Coach, Student, StudentSave } from '@/types'
 
 interface FormValues {
   name: string
-  birthDate: Dayjs
   parentPhone: string
   accountPhone?: string
   project: string
@@ -37,7 +36,6 @@ export default function StudentFormModal(props: {
     if (student) {
       form.setFieldsValue({
         name: student.name,
-        birthDate: dayjs(student.birthDate),
         parentPhone: student.parentPhone,
         accountPhone: student.accountPhone ?? undefined,
         project: student.project,
@@ -54,7 +52,6 @@ export default function StudentFormModal(props: {
       form.setFieldsValue({
         lessonCount: 10,
         registrationPrice: 0,
-        birthDate: dayjs('2015-01-01'),
         expireDate: dayjs().add(3, 'month'),
         project: dict.projects[0]?.label,
         lessonType: dict.lessonTypes[0]?.label,
@@ -65,7 +62,6 @@ export default function StudentFormModal(props: {
   const onFinish = async (values: FormValues) => {
     const data: StudentSave = {
       name: values.name.trim(),
-      birthDate: values.birthDate.format('YYYY-MM-DD'),
       parentPhone: values.parentPhone.trim(),
       accountPhone: values.accountPhone?.trim() || null,
       project: values.project,
@@ -102,9 +98,6 @@ export default function StudentFormModal(props: {
       <Form form={form} layout="vertical" onFinish={onFinish}>
         <Form.Item name="name" label="姓名 *" rules={[{ required: true, message: '姓名不能为空' }]}>
           <Input maxLength={50} placeholder="必填" />
-        </Form.Item>
-        <Form.Item name="birthDate" label="出生年月 *" rules={[{ required: true, message: '出生年月不能为空' }]}>
-          <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" />
         </Form.Item>
         <Form.Item
           name="parentPhone" label="家长联系方式 *"

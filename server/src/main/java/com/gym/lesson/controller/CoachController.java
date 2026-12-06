@@ -47,7 +47,6 @@ public class CoachController {
         vo.setRealName(dto.getName());
         vo.setRole("COACH");
         vo.setInitialPassword(pwd);
-        vo.setMustChangePwd(true);
         return Result.ok(vo);
     }
 

@@ -56,7 +56,7 @@ export default function Coaches() {
   const onCreate = async (values: CoachForm) => {
     try {
       await coachApi.create({ ...values, name: values.name.trim(), phone: values.phone.trim() })
-      message.success(`教练已创建，初始密码：${values.initialPassword}（请线下告知教练，首登强制改密）`)
+      message.success(`教练已创建，初始密码：${values.initialPassword}（请线下告知教练）`)
       setFormOpen(false)
       load()
     } catch {
@@ -147,7 +147,7 @@ export default function Coaches() {
     >
       <Table rowKey="id" size="middle" loading={loading} columns={columns} dataSource={rows} pagination={false} />
       <Text type="secondary" style={{ marginTop: 8, display: 'inline-block' }}>
-        教练账号创建后下发初始密码，首次登录强制修改；教练登录仅能查看所带学员（数据范围隔离，PRD 3.2）
+        教练账号创建后下发初始密码，可直接登录使用；教练登录仅能查看所带学员（数据范围隔离，PRD 3.2）
       </Text>
 
       <Modal
@@ -169,7 +169,7 @@ export default function Coaches() {
           </Form.Item>
           <Form.Item
             name="initialPassword" label="初始密码 *"
-            extra="创建时下发，教练首次登录强制修改（PRD 3.3 规则 2）"
+            extra="创建时下发给教练，可直接登录使用（PRD 3.3 规则 2）"
             rules={[{ required: true, message: '初始密码不能为空' }]}
           >
             <Input.Password />

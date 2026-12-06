@@ -91,8 +91,8 @@ export default function AdminLayout() {
         >
           <Space>
             <KeyOutlined
-              title={user?.mustChangePwd ? '请先修改初始密码' : undefined}
-              style={{ color: user?.mustChangePwd ? '#faad14' : undefined, cursor: 'pointer' }}
+              title="修改密码"
+              style={{ cursor: 'pointer' }}
               onClick={() => navigate('/password')}
             />
             <Dropdown

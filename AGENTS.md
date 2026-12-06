@@ -171,18 +171,18 @@ JAVA_HOME=<同上> .../mvn spring-boot:run -Dmaven.repo.local=<同上>
 
 ```bash
 mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS gym_lesson DEFAULT CHARSET utf8mb4;"
-mysql -uroot -p gym_lesson < src/main/resources/db/migration/V1__init.sql
+cat src/main/resources/db/migration/V*.sql | mysql -uroot -p gym_lesson   # 新库按序执行全部迁移脚本；已建过的库只补跑未执行过的增量脚本
 
 # 启动（连接信息走环境变量，默认 127.0.0.1:3306 / root / root123 / gym_lesson）
 DB_PASSWORD=你的密码 JAVA_HOME=... mvn spring-boot:run ...
 ```
 
-首次启动时 `InitDataRunner` 幂等写入分馆/字典/阈值与初始账号（生产环境务必用环境变量覆盖默认值并首登改密）：
+首次启动时 `InitDataRunner` 幂等写入分馆/字典/阈值与初始账号（生产环境务必用环境变量覆盖默认值，并提醒馆方登录后尽快修改密码；系统不强制首登改密）：
 
 | 账号 | 用户名 | 默认密码 | 说明 |
 | --- | --- | --- | --- |
-| 超级管理员 | `GYM_SUPER_USERNAME`（默认 13800000000） | `GYM_SUPER_PASSWORD`（默认 admin123） | 首登强制改密 |
-| 演示分管长 | `GYM_ADMIN_USERNAME`（默认 13900000000） | `GYM_ADMIN_PASSWORD`（默认 admin123） | 首登强制改密 |
+| 超级管理员 | `GYM_SUPER_USERNAME`（默认 13800000000） | `GYM_SUPER_PASSWORD`（默认 admin123） | 不强制改密，可登录后自行修改 |
+| 演示分管长 | `GYM_ADMIN_USERNAME`（默认 13900000000） | `GYM_ADMIN_PASSWORD`（默认 admin123） | 不强制改密，可登录后自行修改 |
 
 ### 8.3 接口自测（Swagger）
 

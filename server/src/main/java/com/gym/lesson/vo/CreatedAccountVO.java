@@ -12,5 +12,4 @@ public class CreatedAccountVO {
     private String role;
     /** 初始密码：仅此一次返回，请当场抄录/转发 */
     private String initialPassword;
-    private Boolean mustChangePwd;
 }

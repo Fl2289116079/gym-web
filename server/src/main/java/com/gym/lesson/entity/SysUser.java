@@ -28,8 +28,6 @@ public class SysUser {
     private Long studentId;
     /** 1 启用 0 停用 */
     private Integer status;
-    /** 首次登录强制改密 */
-    private Integer mustChangePwd;
     private Integer loginFailCnt;
     private LocalDateTime lockedUntil;
     private LocalDateTime lastLoginAt;

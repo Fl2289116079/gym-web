@@ -102,11 +102,14 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON \`$DB_NAME\`.* TO '$DB_USER'@'localhost'
 GRANT SELECT, INSERT, UPDATE, DELETE ON \`$DB_NAME\`.* TO '$DB_USER'@'127.0.0.1';
 SQL
 
-# V1__init.sql 末尾带非幂等的初始数据（分馆/字典/阈值），只能对空库执行
+# 迁移脚本按版本顺序执行：V1 建表，V2 起为增量变更。
+# V1 末尾带非幂等的初始数据（分馆/字典/阈值），所以整组脚本只能对空库执行
 table_count=$(mysql -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '$DB_NAME'")
 if [ "$table_count" -eq 0 ]; then
-  mysql --default-character-set=utf8mb4 "$DB_NAME" < "$DEPLOY_DIR/db/V1__init.sql"
-  echo "空库：已执行建表脚本 V1__init.sql"
+  for sql in "$DEPLOY_DIR"/db/V*.sql; do
+    mysql --default-character-set=utf8mb4 "$DB_NAME" < "$sql"
+    echo "空库：已执行 $(basename "$sql")"
+  done
 else
   echo "库内已有 $table_count 张表：跳过建表（后续增量脚本按 PRD 7.5 在发布时手工执行）"
 fi

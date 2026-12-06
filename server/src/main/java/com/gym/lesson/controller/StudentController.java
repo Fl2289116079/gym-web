@@ -137,7 +137,6 @@ public class StudentController {
         vo.setUsername(dto.getUsername());
         vo.setRole("STUDENT");
         vo.setInitialPassword(pwd);
-        vo.setMustChangePwd(true);
         return Result.ok(vo);
     }
 }

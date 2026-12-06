@@ -34,7 +34,7 @@ npm run build      # 生产构建（tsc 严格检查 + vite build → dist/）
 
 # ── 后端（需 MySQL 8）──
 mysql -uroot -p -e "CREATE DATABASE IF NOT EXISTS gym_lesson DEFAULT CHARSET utf8mb4;"
-mysql -uroot -p gym_lesson < server/src/main/resources/db/migration/V1__init.sql
+cat server/src/main/resources/db/migration/V*.sql | mysql -uroot -p gym_lesson   # 新库按序执行全部迁移脚本；已建过的库只补跑未执行过的增量脚本
 cd server
 DB_PASSWORD=你的密码 mvn spring-boot:run   # 首启自动写入字典/阈值/初始账号
 
@@ -42,7 +42,7 @@ DB_PASSWORD=你的密码 mvn spring-boot:run   # 首启自动写入字典/阈值
 cd server && mvn test
 ```
 
-初始账号（首登强制改密，生产环境用环境变量覆盖）：超级管理员 `13800000000 / admin123`，演示分管长 `13900000000 / admin123`。完整命令见 `AGENTS.md` §8。
+初始账号（生产环境用环境变量覆盖；系统不强制首登改密，可登录后点右上角钥匙图标自行修改）：超级管理员 `13800000000 / admin123`，演示分管长 `13900000000 / admin123`。完整命令见 `AGENTS.md` §8。
 
 ## 页面一览
 

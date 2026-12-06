@@ -1,6 +1,7 @@
 package com.gym.lesson;
 
 import cn.dev33.satoken.secure.BCrypt;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.gym.lesson.entity.SysUser;
 import com.gym.lesson.security.RoleConst;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
@@ -46,19 +48,63 @@ class SmokeBootTest extends ServiceTestBase {
         u.setRole(RoleConst.BRANCH_ADMIN);
         u.setBranchId(1L);
         u.setStatus(1);
-        u.setMustChangePwd(1);
         u.setLoginFailCnt(0);
         userMapper.insert(u);
 
-        Map<String, Object> body = Map.of("username", ADMIN_PHONE, "password", ADMIN_PWD);
-        @SuppressWarnings("unchecked")
-        Map<String, Object> resp = rest.postForEntity("/api/v1/auth/login", body, Map.class).getBody();
-        assertEquals(0, resp.get("code"), "登录应成功：" + resp);
-        @SuppressWarnings("unchecked")
-        Map<String, Object> data = (Map<String, Object>) resp.get("data");
+        Map<String, Object> data = loginData(ADMIN_PHONE, ADMIN_PWD);
         assertEquals(RoleConst.BRANCH_ADMIN, data.get("role"));
-        assertEquals(Boolean.TRUE, data.get("mustChangePwd"));
         return (String) data.get("token");
+    }
+
+    /** 登录并返回响应 data（同时断言登录成功） */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> loginData(String username, String password) {
+        Map<String, Object> body = Map.of("username", username, "password", password);
+        ResponseEntity<Map> resp = rest.postForEntity("/api/v1/auth/login", body, Map.class);
+        assertEquals(0, resp.getBody().get("code"), "登录应成功：" + resp.getBody());
+        return (Map<String, Object>) resp.getBody().get("data");
+    }
+
+    /** 带 token 调接口，返回统一响应体 */
+    private Map<String, Object> call(String token, HttpMethod method, String url, Object body) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.add("satoken", token);
+        return rest.exchange(url, method, new HttpEntity<>(body, headers), Map.class).getBody();
+    }
+
+    /**
+     * 不强制改密（PRD 3.3 规则 2 / 4.1 规则 4）：新建账号的初始密码、管理员重置后的新密码都可直接登录使用，
+     * 登录响应不再携带强制改密标记。
+     */
+    @Test
+    void passwordWorksDirectlyAfterCreateAndReset() {
+        String adminToken = loginAsAdmin();
+        String coachPhone = "13700002222";
+
+        // 新建教练：初始密码由系统生成，仅在创建响应里返回一次
+        @SuppressWarnings("unchecked")
+        Map<String, Object> created = (Map<String, Object>) call(adminToken, HttpMethod.POST,
+                "/api/v1/coaches", Map.of("name", "张教练", "phone", coachPhone)).get("data");
+        String initialPwd = (String) created.get("initialPassword");
+        assertNotNull(initialPwd, "创建响应应返回初始密码");
+
+        Map<String, Object> firstLogin = loginData(coachPhone, initialPwd);
+        assertEquals(RoleConst.COACH, firstLogin.get("role"));
+        assertFalse(firstLogin.containsKey("mustChangePwd"), "登录响应不应再带强制改密标记");
+        assertEquals(0, call((String) firstLogin.get("token"), HttpMethod.GET,
+                "/api/v1/students?pageNum=1&pageSize=10", null).get("code"), "新账号无需改密即可访问业务接口");
+
+        // 管理员重置密码：新密码直接可用，旧密码失效
+        SysUser coach = userMapper.selectOne(
+                new LambdaQueryWrapper<SysUser>().eq(SysUser::getUsername, coachPhone));
+        assertEquals(0, call(adminToken, HttpMethod.POST,
+                "/api/v1/admin/users/" + coach.getId() + "/reset-password",
+                Map.of("targetUserId", coach.getId(), "newPassword", "reset-pwd-6")).get("code"), "重置密码应成功");
+        assertFalse(loginData(coachPhone, "reset-pwd-6").containsKey("mustChangePwd"), "重置后登录不应带强制改密标记");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> stale = rest.postForEntity("/api/v1/auth/login",
+                Map.of("username", coachPhone, "password", initialPwd), Map.class).getBody();
+        assertEquals(400, stale.get("code"), "重置后旧密码应失效");
     }
 
     @Test
@@ -123,7 +169,6 @@ class SmokeBootTest extends ServiceTestBase {
         u.setRole(RoleConst.COACH);
         u.setBranchId(1L);
         u.setStatus(1);
-        u.setMustChangePwd(1);
         u.setLoginFailCnt(0);
         userMapper.insert(u);
 

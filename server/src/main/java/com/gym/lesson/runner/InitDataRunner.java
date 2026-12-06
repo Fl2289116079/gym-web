@@ -25,7 +25,7 @@ import java.util.List;
  * 首次启动初始化（幂等，重复启动不重复写入）：
  * 分馆、字典（10 项目 + 2 课时类型）、阈值配置、初始账号。
  *
- * 初始账号（生产环境务必用环境变量覆盖并首登改密）：
+ * 初始账号（生产环境务必用环境变量覆盖默认值；系统不强制改密，移交时请提醒馆方登录后尽快修改）：
  * - 超级管理员：GYM_SUPER_USERNAME（默认 13800000000）/ GYM_SUPER_PASSWORD（默认 admin123）
  * - 演示分管长：GYM_ADMIN_USERNAME（默认 13900000000）/ GYM_ADMIN_PASSWORD（默认 admin123）
  */
@@ -139,7 +139,6 @@ public class InitDataRunner implements ApplicationRunner {
         u.setRole(role);
         u.setBranchId(1L);
         u.setStatus(1);
-        u.setMustChangePwd(1);
         u.setLoginFailCnt(0);
         userMapper.insert(u);
     }

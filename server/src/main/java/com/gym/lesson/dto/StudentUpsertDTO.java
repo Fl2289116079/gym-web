@@ -16,7 +16,7 @@ public class StudentUpsertDTO {
     @NotBlank(message = "姓名不能为空")
     private String name;
 
-    @NotNull(message = "出生年月不能为空")
+    /** 出生年月（选填）：页面已不录入（PRD V1.2 / 4.3 注）；编辑时不传则保留库内原值 */
     private LocalDate birthDate;
 
     @NotBlank(message = "家长联系方式不能为空")

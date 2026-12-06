@@ -69,7 +69,6 @@ public class AdminUserController {
         vo.setRealName(dto.getRealName());
         vo.setRole(dto.getRole());
         vo.setInitialPassword(pwd);
-        vo.setMustChangePwd(true);
         return Result.ok(vo);
     }
 
