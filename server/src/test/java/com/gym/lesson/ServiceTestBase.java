@@ -56,13 +56,13 @@ abstract class ServiceTestBase {
         userMapper.delete(null);
     }
 
-    /** 管理侧操作者（分管长） */
+    /** 管理侧操作者（分馆长） */
     protected LoginUser manager() {
         LoginUser u = new LoginUser();
         u.setId(999L);
         u.setRole(RoleConst.BRANCH_ADMIN);
         u.setBranchId(1L);
-        u.setRealName("测试分管长");
+        u.setRealName("测试分馆长");
         u.setUsername("13900000000");
         return u;
     }

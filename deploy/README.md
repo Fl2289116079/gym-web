@@ -62,7 +62,7 @@ deploy/release.sh --init
 完成后：
 
 - 浏览器打开 `http://<服务器公网IP>`。
-- 初始账号密码查看：`ssh gym-server cat /opt/gym/gym-server.env`（超管 `GYM_SUPER_*`、分管长 `GYM_ADMIN_*`）。系统不强制首登改密，移交时请提醒馆方登录后尽快修改（右上角钥匙图标）。密码不经过聊天工具传递。
+- 初始账号密码查看：`ssh gym-server cat /opt/gym/gym-server.env`（超管 `GYM_SUPER_*`、分馆长 `GYM_ADMIN_*`）。系统不强制首登改密，移交时请提醒馆方登录后尽快修改（右上角钥匙图标）。密码不经过聊天工具传递。
 - 初始账号只在库内没有该角色账号时创建；此后改环境变量里的这些项不再生效。
 
 ## 5. 日常发布与回滚

@@ -27,7 +27,7 @@ import java.util.List;
  *
  * 初始账号（生产环境务必用环境变量覆盖默认值；系统不强制改密，移交时请提醒馆方登录后尽快修改）：
  * - 超级管理员：GYM_SUPER_USERNAME（默认 13800000000）/ GYM_SUPER_PASSWORD（默认 admin123）
- * - 演示分管长：GYM_ADMIN_USERNAME（默认 13900000000）/ GYM_ADMIN_PASSWORD（默认 admin123）
+ * - 演示分馆长：GYM_ADMIN_USERNAME（默认 13900000000）/ GYM_ADMIN_PASSWORD（默认 admin123）
  */
 @Slf4j
 @Component
@@ -126,8 +126,8 @@ public class InitDataRunner implements ApplicationRunner {
     private void initBranchAdmin() {
         if (userMapper.selectCount(new LambdaQueryWrapper<SysUser>()
                 .eq(SysUser::getRole, RoleConst.BRANCH_ADMIN)) == 0) {
-            insertUser(adminUsername, adminPassword, "演示分管长", RoleConst.BRANCH_ADMIN);
-            log.warn("已创建演示分管长账号 {}（生产环境请通过环境变量覆盖并立即改密/停用）", adminUsername);
+            insertUser(adminUsername, adminPassword, "演示分馆长", RoleConst.BRANCH_ADMIN);
+            log.warn("已创建演示分馆长账号 {}（生产环境请通过环境变量覆盖并立即改密/停用）", adminUsername);
         }
     }
 

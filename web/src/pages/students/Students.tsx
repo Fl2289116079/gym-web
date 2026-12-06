@@ -19,7 +19,7 @@ import AdjustModal from './AdjustModal'
 
 const { Text } = Typography
 
-/** 写权限：学员档案增删改仅分管长/超管（PRD 3.2 权限矩阵） */
+/** 写权限：学员档案增删改仅分馆长/超管（PRD 3.2 权限矩阵） */
 function canWrite(role?: string): boolean {
   return role === 'SUPER_ADMIN' || role === 'BRANCH_ADMIN'
 }

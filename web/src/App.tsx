@@ -29,7 +29,7 @@ const router = createBrowserRouter([
   { path: '/login', element: <Login /> },
   { path: '/password', element: <ChangePassword /> },
 
-  // 管理端（超管/分管长/教练）
+  // 管理端（超管/分馆长/教练）
   {
     element: (
       <RequireStaff>

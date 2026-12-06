@@ -245,7 +245,7 @@ public class StudentService {
     private void assertUpsert(LoginUser op, StudentUpsertDTO dto, Long editingId) {
         // 基础档案修改仅管理侧（PRD 权限矩阵：教练不能修改基础档案）
         if (!RoleConst.isManager(op.getRole())) {
-            throw BusinessException.forbidden("仅分管长/超管可维护学员档案");
+            throw BusinessException.forbidden("仅分馆长/超管可维护学员档案");
         }
         dictService.assertValid(com.gym.lesson.entity.DictItem.TYPE_PROJECT, dto.getProject());
         dictService.assertValid(com.gym.lesson.entity.DictItem.TYPE_LESSON_TYPE, dto.getLessonType());
@@ -286,7 +286,7 @@ public class StudentService {
     public void archive(LoginUser op, Long id) {
         Student s = mustExist(id);
         if (!RoleConst.isManager(op.getRole())) {
-            throw BusinessException.forbidden("仅分管长/超管可删除学员");
+            throw BusinessException.forbidden("仅分馆长/超管可删除学员");
         }
         studentMapper.update(null, new LambdaUpdateWrapper<Student>()
                 .eq(Student::getId, id)
@@ -304,7 +304,7 @@ public class StudentService {
     public RenewResultVO renew(LoginUser op, Long id, RenewDTO dto) {
         Student s = scopeChecked(id, op);
         if (!RoleConst.isManager(op.getRole())) {
-            throw BusinessException.forbidden("仅分管长/超管可办理续费");
+            throw BusinessException.forbidden("仅分馆长/超管可办理续费");
         }
         // 行锁读取，保证并发续费/消课下余额精确
         Student locked = studentMapper.selectByIdForUpdate(id);
@@ -355,7 +355,7 @@ public class StudentService {
 
     /**
      * 课时调整：原因必填、结果非负、全程留痕。
-     * 教练仅可调整所带学员且单次 +1 以内（超权限由分管长操作，PRD 4.6 规则 4）。
+     * 教练仅可调整所带学员且单次 +1 以内（超权限由分馆长操作，PRD 4.6 规则 4）。
      */
     @Transactional(rollbackFor = Exception.class)
     public AdjustResultVO adjust(LoginUser op, Long id, AdjustDTO dto) {
@@ -415,7 +415,7 @@ public class StudentService {
 
     public void assignCoach(LoginUser op, List<Long> studentIds, Long coachId) {
         if (!RoleConst.isManager(op.getRole())) {
-            throw BusinessException.forbidden("仅分管长/超管可指派学员");
+            throw BusinessException.forbidden("仅分馆长/超管可指派学员");
         }
         Coach c = coachMapper.selectById(coachId);
         if (c == null || c.getStatus() != 1) {
@@ -438,7 +438,7 @@ public class StudentService {
 
     public String bindAccount(LoginUser op, Long id, String username) {
         if (!RoleConst.isManager(op.getRole())) {
-            throw BusinessException.forbidden("仅分管长/超管可开通学员账号");
+            throw BusinessException.forbidden("仅分馆长/超管可开通学员账号");
         }
         return userService.createStudentAccount(op, id, username);
     }

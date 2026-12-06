@@ -120,7 +120,7 @@ public class AuthService {
     }
 
     /**
-     * 重置他人密码（PRD 权限矩阵）：超管可重置分管长/教练/学员；分管长可重置教练/学员。
+     * 重置他人密码（PRD 权限矩阵）：超管可重置分馆长/教练/学员；分馆长可重置教练/学员。
      */
     public void resetPassword(Long targetUserId, String newPassword, LoginUser operator) {
         SysUser target = userMapper.selectById(targetUserId);
@@ -130,7 +130,7 @@ public class AuthService {
         boolean opSuper = RoleConst.SUPER_ADMIN.equals(operator.getRole());
         boolean targetAdmin = RoleConst.BRANCH_ADMIN.equals(target.getRole());
         if (!opSuper && targetAdmin) {
-            throw BusinessException.forbidden("仅超级管理员可重置分管长密码");
+            throw BusinessException.forbidden("仅超级管理员可重置分馆长密码");
         }
         applyPassword(target, newPassword);
         logService.record(operator, "RESET_PASSWORD", target.getRealName(),

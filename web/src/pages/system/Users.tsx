@@ -1,4 +1,4 @@
-/** 账号管理（PRD FR-13 / 4.12）：超管管分管长；分管长管教练/学员账号 + 重置密码 */
+/** 账号管理（PRD FR-13 / 4.12）：超管管分馆长；分馆长管教练/学员账号 + 重置密码 */
 import { useCallback, useEffect, useState } from 'react'
 import {
   Button, Form, Input, Modal, Popconfirm, Radio, Select, Space, Table, Tag, Typography, message,
@@ -51,7 +51,7 @@ export default function SystemUsers() {
     load()
   }, [load])
 
-  /** 新建角色选项：超管可建分管长；分管长建教练/学员（PRD 3.2） */
+  /** 新建角色选项：超管可建分馆长；分馆长建教练/学员（PRD 3.2） */
   const creatableRoles: Role[] = isSuper ? ['BRANCH_ADMIN', 'COACH', 'STUDENT'] : ['COACH', 'STUDENT']
 
   const openCreate = () => {
@@ -168,8 +168,8 @@ export default function SystemUsers() {
       />
       <Text type="secondary" style={{ display: 'block', marginTop: 8 }}>
         {isSuper
-          ? '超级管理员可创建与管理分管长账号（PRD 3.2）；日常业务一般不使用超管账号'
-          : '分管长可管理本馆教练员与学员账号的开通、停用与密码重置'}
+          ? '超级管理员可创建与管理分馆长账号（PRD 3.2）；日常业务一般不使用超管账号'
+          : '分馆长可管理本馆教练员与学员账号的开通、停用与密码重置'}
       </Text>
 
       <Modal

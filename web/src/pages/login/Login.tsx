@@ -12,7 +12,7 @@ interface LoginForm {
   password: string
 }
 
-/** 按角色跳转（PRD 4.1 规则 1）：分管长/超管→看板；教练→消课签到；学员→H5 首页 */
+/** 按角色跳转（PRD 4.1 规则 1）：分馆长/超管→看板；教练→消课签到；学员→H5 首页 */
 function homeOf(role: Role): string {
   switch (role) {
     case 'STUDENT':
@@ -62,7 +62,7 @@ export default function Login() {
       <Card style={{ width: 380, maxWidth: '100%', borderRadius: 12 }} title={null}>
         <div style={{ textAlign: 'center', marginBottom: 24 }}>
           <div style={{ fontSize: 20, fontWeight: 700, color: '#1D1D1F' }}>
-            跆拳道馆销课签到管理系统
+            教务系统
           </div>
           <div style={{ fontSize: 13, color: '#86868B', marginTop: 6 }}>
             馆长 / 教练 / 学员统一登录入口
@@ -88,7 +88,7 @@ export default function Login() {
           </Form.Item>
         </Form>
         <div style={{ fontSize: 12, color: '#86868B', textAlign: 'center' }}>
-          连续 5 次失败将锁定 15 分钟；忘记密码请联系分管长重置
+          连续 5 次失败将锁定 15 分钟；忘记密码请联系分馆长重置
         </div>
       </Card>
     </div>

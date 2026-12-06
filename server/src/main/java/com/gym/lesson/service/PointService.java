@@ -71,7 +71,7 @@ public class PointService {
     }
 
     /**
-     * 手工增加积分（教练仅所带学员 / 分管长 / 超管）：余额累加 + 流水 + 操作日志，同一事务。
+     * 手工增加积分（教练仅所带学员 / 分馆长 / 超管）：余额累加 + 流水 + 操作日志，同一事务。
      * 本期只增不减（PRD 4.13 规则 3）。
      */
     @Transactional(rollbackFor = Exception.class)

@@ -5,7 +5,7 @@ export type Role = 'SUPER_ADMIN' | 'BRANCH_ADMIN' | 'COACH' | 'STUDENT'
 
 export const ROLE_LABEL: Record<Role, string> = {
   SUPER_ADMIN: '超级管理员',
-  BRANCH_ADMIN: '分管长',
+  BRANCH_ADMIN: '分馆长',
   COACH: '教练员',
   STUDENT: '学员',
 }

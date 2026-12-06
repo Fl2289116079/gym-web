@@ -39,13 +39,13 @@ class ExportFormatTest extends ServiceTestBase {
     @Autowired
     private TestRestTemplate rest;
 
-    /** 种入分管长并登录，返回带 token 的请求头；每个用例只调用一次（@BeforeEach 已清空账号表） */
+    /** 种入分馆长并登录，返回带 token 的请求头；每个用例只调用一次（@BeforeEach 已清空账号表） */
     @SuppressWarnings("unchecked")
     private HttpHeaders adminHeaders() {
         SysUser u = new SysUser();
         u.setUsername("13900000000");
         u.setPassword(BCrypt.hashpw("admin123", BCrypt.gensalt()));
-        u.setRealName("分管长");
+        u.setRealName("分馆长");
         u.setRole(RoleConst.BRANCH_ADMIN);
         u.setBranchId(1L);
         u.setStatus(1);

@@ -7,14 +7,14 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
- * 创建账号（超管建分管长；分管长建学员账号；教练账号由 /coaches 创建，不走此接口）。
+ * 创建账号（超管建分馆长；分馆长建学员账号；教练账号由 /coaches 创建，不走此接口）。
  */
 @Data
 public class CreateAccountDTO {
 
     /** BRANCH_ADMIN 或 STUDENT */
     @NotBlank(message = "缺少角色")
-    @Pattern(regexp = "BRANCH_ADMIN|STUDENT", message = "仅支持创建分管长或学员账号")
+    @Pattern(regexp = "BRANCH_ADMIN|STUDENT", message = "仅支持创建分馆长或学员账号")
     private String role;
 
     @NotBlank(message = "请输入姓名")

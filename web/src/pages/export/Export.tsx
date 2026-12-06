@@ -84,7 +84,7 @@ export default function Export() {
       </Space>
 
       <Text type="secondary" style={{ display: 'block', marginTop: 16 }}>
-        文件命名规则：学员名单_日期.xlsx、消课记录_起止日期.xlsx、综合报表_日期.xlsx（选 CSV 时后缀为 .csv）；导出权限：分管长/超管（PRD 4.10）
+        文件命名规则：学员名单_日期.xlsx、消课记录_起止日期.xlsx、综合报表_日期.xlsx（选 CSV 时后缀为 .csv）；导出权限：分馆长/超管（PRD 4.10）
       </Text>
     </Card>
   )

@@ -15,7 +15,7 @@ import { useIsMobile } from '@/utils/responsive'
 
 const { Sider, Header, Content } = Layout
 
-/** 按角色的菜单项（PRD 附录 C：教练=工作台/消课签到/学员/记录；分管长=全部业务+系统管理） */
+/** 按角色的菜单项（PRD 附录 C：教练=工作台/消课签到/学员/记录；分馆长=全部业务+系统管理） */
 function useMenuItems() {
   const { user } = useAuthStore()
   const role = user?.role
@@ -92,7 +92,7 @@ export default function AdminLayout() {
           placement="left"
           open={menuOpen}
           width={256}
-          title="跆拳道馆销课签到系统"
+          title="教务系统"
           onClose={() => setMenuOpen(false)}
           destroyOnHidden
           styles={{ body: { padding: 0 } }}
@@ -102,7 +102,7 @@ export default function AdminLayout() {
       ) : (
         <Sider theme="light" width={200} style={{ borderRight: '1px solid #f0f0f0' }}>
           <div style={{ padding: '20px 16px', fontSize: 16, fontWeight: 700, color: '#1D1D1F' }}>
-            跆拳道馆销课签到系统
+            教务系统
           </div>
           {menu}
         </Sider>

@@ -39,12 +39,12 @@ class SmokeBootTest extends ServiceTestBase {
     @Autowired
     private TestRestTemplate rest;
 
-    /** 登录前自行种入分管长账号（@BeforeEach 已清空业务表） */
+    /** 登录前自行种入分馆长账号（@BeforeEach 已清空业务表） */
     private String loginAsAdmin() {
         SysUser u = new SysUser();
         u.setUsername(ADMIN_PHONE);
         u.setPassword(BCrypt.hashpw(ADMIN_PWD, BCrypt.gensalt()));
-        u.setRealName("分管长");
+        u.setRealName("分馆长");
         u.setRole(RoleConst.BRANCH_ADMIN);
         u.setBranchId(1L);
         u.setStatus(1);

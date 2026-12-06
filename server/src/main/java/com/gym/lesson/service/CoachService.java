@@ -38,7 +38,7 @@ public class CoachService {
     /** 教练列表（含账号状态与名下学员数） */
     public List<CoachVO> list(LoginUser op) {
         if (!RoleConst.isManager(op.getRole())) {
-            throw BusinessException.forbidden("仅分管长/超管可查看教练管理");
+            throw BusinessException.forbidden("仅分馆长/超管可查看教练管理");
         }
         List<Coach> coaches = coachMapper.selectList(new LambdaQueryWrapper<Coach>()
                 .orderByAsc(Coach::getStatus).orderByDesc(Coach::getId));
@@ -77,7 +77,7 @@ public class CoachService {
     @Transactional(rollbackFor = Exception.class)
     public String create(LoginUser op, CoachUpsertDTO dto) {
         if (!RoleConst.isManager(op.getRole())) {
-            throw BusinessException.forbidden("仅分管长/超管可创建教练");
+            throw BusinessException.forbidden("仅分馆长/超管可创建教练");
         }
         Coach c = new Coach();
         c.setBranchId(1L);
@@ -96,7 +96,7 @@ public class CoachService {
     @Transactional(rollbackFor = Exception.class)
     public void update(LoginUser op, Long id, CoachUpsertDTO dto, Integer status) {
         if (!RoleConst.isManager(op.getRole())) {
-            throw BusinessException.forbidden("仅分管长/超管可编辑教练");
+            throw BusinessException.forbidden("仅分馆长/超管可编辑教练");
         }
         Coach c = coachMapper.selectById(id);
         if (c == null) {

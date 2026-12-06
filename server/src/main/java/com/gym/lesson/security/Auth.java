@@ -57,7 +57,7 @@ public class Auth {
         return lu;
     }
 
-    /** 要求管理侧角色（分管长/超管），否则 403 */
+    /** 要求管理侧角色（分馆长/超管），否则 403 */
     public LoginUser requireManager() {
         LoginUser u = current();
         if (!RoleConst.isManager(u.getRole())) {

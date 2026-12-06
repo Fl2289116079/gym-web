@@ -5,7 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
-/** 重置指定账号密码（分管长/超管） */
+/** 重置指定账号密码（分馆长/超管） */
 @Data
 public class ResetPasswordDTO {
 

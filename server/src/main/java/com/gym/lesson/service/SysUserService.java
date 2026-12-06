@@ -21,7 +21,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * 账号管理（PRD FR-13）：超管建分管长；分管长建教练/学员账号；开通、停用、重置密码。
+ * 账号管理（PRD FR-13）：超管建分馆长；分馆长建教练/学员账号；开通、停用、重置密码。
  */
 @Service
 @RequiredArgsConstructor
@@ -36,7 +36,7 @@ public class SysUserService {
 
     public PageResult<AccountVO> listAccounts(LoginUser op, String role, String keyword,
                                               long pageNum, long pageSize) {
-        // 分管长只能看到本馆教练/学员账号；超管可看全部（分支维度本期单馆）
+        // 分馆长只能看到本馆教练/学员账号；超管可看全部（分支维度本期单馆）
         LambdaQueryWrapper<SysUser> w = new LambdaQueryWrapper<>();
         if (role != null && !role.isBlank()) {
             w.eq(SysUser::getRole, role);
@@ -83,13 +83,13 @@ public class SysUserService {
                 u -> u.getStatus() == null ? 1 : u.getStatus(), (a, b) -> a));
     }
 
-    /** 创建分管长账号（超管） */
+    /** 创建分馆长账号（超管） */
     public String createBranchAdmin(LoginUser op, String username, String realName,
                                    String password) {
         return createUser(op, username, realName, RoleConst.BRANCH_ADMIN, null, null, password);
     }
 
-    /** 创建学员账号（分管长/超管），绑定学员档案并回填档案登录手机号 */
+    /** 创建学员账号（分馆长/超管），绑定学员档案并回填档案登录手机号 */
     public String createStudentAccount(LoginUser op, Long studentId, String username) {
         Student s = studentMapper.selectById(studentId);
         if (s == null || s.getIsArchived() == 1) {
@@ -188,7 +188,7 @@ public class SysUserService {
         }
     }
 
-    /** 权限矩阵：分管长不可改分管长/超管账号 */
+    /** 权限矩阵：分馆长不可改分馆长/超管账号 */
     private void assertUpdatePermission(LoginUser op, SysUser target) {
         if (RoleConst.SUPER_ADMIN.equals(op.getRole())) {
             return;
@@ -202,7 +202,7 @@ public class SysUserService {
     private String roleName(String role) {
         return switch (role) {
             case RoleConst.SUPER_ADMIN -> "超级管理员";
-            case RoleConst.BRANCH_ADMIN -> "分管长";
+            case RoleConst.BRANCH_ADMIN -> "分馆长";
             case RoleConst.COACH -> "教练";
             default -> "学员";
         };

@@ -4,7 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 
-/** 学员档案绑定学员端账号（分管长操作） */
+/** 学员档案绑定学员端账号（分馆长操作） */
 @Data
 public class BindAccountDTO {
 

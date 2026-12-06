@@ -41,7 +41,7 @@ public class AuthController {
         return Result.ok();
     }
 
-    /** 重置他人密码（超管/分管长，权限矩阵见 AuthService#resetPassword） */
+    /** 重置他人密码（超管/分馆长，权限矩阵见 AuthService#resetPassword） */
     @PostMapping("/reset-password")
     public Result<Void> resetPassword(@Valid @RequestBody ResetPasswordDTO dto) {
         authService.resetPassword(dto.getTargetUserId(), dto.getNewPassword(), auth.current());
