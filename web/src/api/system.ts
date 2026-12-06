@@ -18,14 +18,17 @@ export const reportApi = {
   alertList: () => get<PageData<never>>('/students', { alertOnly: true, pageNum: 1, pageSize: 100 }),
 }
 
-export const exportApi = {
-  /** 学员名单 CSV/Excel（PRD 4.10：UTF-8 BOM，Excel 不乱码） */
-  students: (format: 'csv' | 'excel') =>
-    download('/export/students', { format }, `学员名单_${today()}.${format === 'csv' ? 'csv' : 'xlsx'}`),
+/** 导出格式：取值即接口 format 参数与文件后缀，默认 Excel（PRD 4.10） */
+export type ExportFormat = 'xlsx' | 'csv'
 
-  /** 消课记录 CSV/Excel（跟随当前筛选） */
-  records: (format: 'csv' | 'excel', start?: string, end?: string) =>
-    download('/export/records', { format, start, end }, `消课记录_${start ?? ''}_${end ?? ''}.${format === 'csv' ? 'csv' : 'xlsx'}`),
+export const exportApi = {
+  /** 学员名单 Excel/CSV（PRD 4.10：CSV 带 UTF-8 BOM，Excel 不乱码） */
+  students: (format: ExportFormat) =>
+    download('/export/students', { format }, `学员名单_${today()}.${format}`),
+
+  /** 消课记录 Excel/CSV（跟随当前筛选） */
+  records: (format: ExportFormat, start?: string, end?: string) =>
+    download('/export/records', { format, start, end }, `消课记录_${start ?? ''}_${end ?? ''}.${format}`),
 
   /** 综合报表 Excel 双 Sheet（PRD 4.10：默认最近 1 年） */
   report: () => download('/export/report', undefined, `综合报表_${today()}.xlsx`),

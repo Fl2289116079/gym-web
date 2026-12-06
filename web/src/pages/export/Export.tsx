@@ -2,13 +2,14 @@
 import { useState } from 'react'
 import { Button, Card, DatePicker, Flex, Radio, Space, Typography, message } from 'antd'
 import dayjs, { Dayjs } from 'dayjs'
-import { exportApi } from '@/api/system'
+import { exportApi, type ExportFormat } from '@/api/system'
 import { useIsMobile } from '@/utils/responsive'
 
 const { Text, Title } = Typography
 
 export default function Export() {
-  const [format, setFormat] = useState<'csv' | 'excel'>('csv')
+  // 默认导出 Excel；取值 xlsx/csv 即接口 format 参数与文件后缀（PRD 4.10 规则 1）
+  const [format, setFormat] = useState<ExportFormat>('xlsx')
   const [start, setStart] = useState<Dayjs>(dayjs().add(-1, 'year'))
   const [end, setEnd] = useState<Dayjs>(dayjs())
   const [busy, setBusy] = useState(false)
@@ -30,7 +31,7 @@ export default function Export() {
   return (
     <Card title="数据导出与备份">
       <Text type="secondary" style={{ display: 'block', marginBottom: 20 }}>
-        可将学员名单、消课记录导出为 CSV（Excel 兼容）或 Excel 综合报表，便于备份或上报（PRD 4.10）。
+        可将学员名单、消课记录导出为 Excel（默认）或 CSV（Excel 兼容），另有 Excel 综合报表，便于备份或上报（PRD 4.10）。
         CSV 采用 UTF-8 BOM 编码，Excel 直接打开不乱码。
       </Text>
 
@@ -41,8 +42,8 @@ export default function Export() {
           <div style={{ marginTop: 12 }}>
             <Radio.Group
               value={format}
-              onChange={(e) => setFormat(e.target.value as 'csv' | 'excel')}
-              options={[{ label: 'CSV', value: 'csv' }, { label: 'Excel', value: 'excel' }]}
+              onChange={(e) => setFormat(e.target.value as ExportFormat)}
+              options={[{ label: 'Excel', value: 'xlsx' }, { label: 'CSV', value: 'csv' }]}
             />
           </div>
           <Button
@@ -83,7 +84,7 @@ export default function Export() {
       </Space>
 
       <Text type="secondary" style={{ display: 'block', marginTop: 16 }}>
-        文件命名规则：学员名单_日期.csv、消课记录_起止日期.csv、综合报表_日期.xlsx；导出权限：分管长/超管（PRD 4.10）
+        文件命名规则：学员名单_日期.xlsx、消课记录_起止日期.xlsx、综合报表_日期.xlsx（选 CSV 时后缀为 .csv）；导出权限：分管长/超管（PRD 4.10）
       </Text>
     </Card>
   )
