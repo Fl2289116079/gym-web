@@ -30,3 +30,8 @@ application-local.yml
 data/
 .temp/
 uploads/
+
+# tsc 增量构建中间产物
+*.tsbuildinfo
+web/vite.config.d.ts
+web/vite.config.js
