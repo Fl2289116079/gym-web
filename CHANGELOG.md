@@ -22,10 +22,12 @@
 
 ### Removed
 
+- 2026-12-06 **学员「出生年月」下线**（用户需求变更，PRD 升至 V1.2）：新增/编辑表单不再录入，学员列表与详情不再展示，学员名单 CSV/Excel 与综合报表的学员名单 Sheet 不再含「出生年月」列；后端不再校验该字段必填，接口入参 `birthDate` 可选（编辑时不传则保留库内原值）；数据库列 `student.birth_date` 保留并改为可空（增量脚本 `V3__student_birth_date_nullable.sql`，可在发布前后任一时机执行），存量数据不清。
 - 2026-12-06 **取消「首次登录强制修改密码」**（用户需求变更，PRD 升至 V1.1）：新账号的首次登录（初始账号、分管长/教练/学员账号）以及管理员重置密码之后，都不再被强制跳转到修改密码页，而是直接进入各自角色首页；「修改密码」保留为用户自愿使用的功能（右上角钥匙图标）。实现上整体移除 `sys_user.must_change_pwd` 标记——后端不再置位、读取与回传（登录、账号列表、建号响应均无 `mustChangePwd` 字段），前端去掉登录后跳转、橙色提醒与相关文案，H2 测试库结构同步，新增增量脚本 `V2__remove_must_change_pwd.sql` 删列（**须在发布新版之后执行**，旧版代码登录时仍读该列）。新增回归单测 `passwordWorksDirectlyAfterCreateAndReset`（后端测试累计 21 项全绿）。
 
 ### Fixed
 
+- 2026-12-06 导出学员名单/综合报表：导出范围内没有已分配教练的学员时抛空指针、提示「系统异常」（`Map.of()` 查 null 键）——改为返回 `Collections.emptyMap()`，新增单测 `BirthDateOptionalTest` 回归通过。
 - 2026-12-06 联调修复约 15 处前后端契约/缺陷：① 后端补 GET /students/{id}/consumptions、账号列表改分页+keyword、重置密码改 POST /admin/users/{id}/reset-password（含 targetUserId）、today 返回数字（删 TodayVO）、config 聚合 VO {lowLessonThreshold, nearExpireDays}（删 ConfigUpsertDTO）、改密补 confirmPassword、ConsumeResultVO 用 studentId、AccountVO 用 userId、StudentVO 用 accountStatus、toVOs 修 Map.of().get(null) NPE；② JDBC 时区（url 加 connectionTimeZone=%2B08:00&forceConnectionTimeZoneToSession，修复新数据时间戳偏 8 小时）；③ 会话过期 401（HTTP 200 + body code 401）走 axios 成功分支不跳登录页——响应拦截成功分支补 401 判定并抽 forceLogout；④ 学员列表「学员账号」列因 non_null 省略字段拿到 undefined 误显「停用」——改 `== null` 宽松判空显示「未开通」；⑤ 学员行操作按钮点击冒泡误开详情抽屉——操作列 onClick stopPropagation；⑥ 工作台 /dashboard/summary 后端缺失导致前端静默吞 500 显示全 0——补齐接口（见 Added）。
 
 ## [v1.0.0] —— 2026-12-06
