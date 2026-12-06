@@ -170,5 +170,6 @@ curl -H "satoken: <token>" 'http://127.0.0.1:8080/api/v1/students?pageNum=1&page
 | 2026-12-06 | TeleAgent | 前端待办移交：后端 T0.1 启动后按 PRD 附录 A 接口联调；QA §1 冒烟已过 S1/S2/S4/S6，S3/S5 待后端 |
 | 2026-12-06 | TeleAgent | 前后端会师：后端 M1 全部接口与 19 项单测全绿（另一并行会话完成前端 18 页面）；调和 PROGRESS/CHANGELOG/README 至真实状态；前后端分提交合入 main；**待整体联调（T0.5）与 M2 后端接口** |
 | 2026-12-06 | TeleAgent | **前后端整体联调核心链路通过**：本地起 MySQL/后端 8080/前端 5173 同机联调，浏览器实测登录→工作台→学员→消课→记录→归档全链路；修复约 15 处问题（契约错配 10 处 + JDBC 时区 + 401 跳转 + 账号列 undefined + 按钮冒泡 + **补齐缺失的工作台后端接口**）；后端 20 项单测全绿（新增 dashboardSummaryWorks）、前端构建通过；QA §1 冒烟 S1–S6 回填；待 QA §2 全量与 M2 其余后端接口 |
+| 2026-12-06 | TeleAgent | 用户将 PRD Word 交付快照复制入库根目录并要求提交：docx 版本化留档（与 ../原件 MD5 一致），同步修订 AGENTS.md「仓库外文件」条款 + CHANGELOG/PROGRESS；docs/PRD.md 仍为唯一权威源 |
 
 > AI生成
