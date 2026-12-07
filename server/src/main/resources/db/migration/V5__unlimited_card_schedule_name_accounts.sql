@@ -53,6 +53,9 @@ SET status = 1,
 WHERE dict_type = 'PROJECT'
   AND label IN ('跆拳道', '跆拳道私教', '空手道', '空手道私教');
 
+-- 停用的旧项目排到在用四项之后：字典页勾选「显示已停用项」时顺序不打架
+UPDATE dict_item SET sort = sort + 10 WHERE dict_type = 'PROJECT' AND status = 0;
+
 -- 5) 排课（教练工作台「今日/明日上课提醒」：课程类型、时间、学员数）
 CREATE TABLE course_schedule (
   id          BIGINT PRIMARY KEY AUTO_INCREMENT,
