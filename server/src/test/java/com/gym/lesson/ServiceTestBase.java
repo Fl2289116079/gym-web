@@ -1,12 +1,16 @@
 package com.gym.lesson;
 
 import com.gym.lesson.entity.ConsumptionRecord;
+import com.gym.lesson.entity.Coach;
 import com.gym.lesson.entity.LessonAdjustLog;
 import com.gym.lesson.entity.OperationLog;
 import com.gym.lesson.entity.RenewalRecord;
 import com.gym.lesson.entity.Student;
 import com.gym.lesson.entity.SysUser;
+import com.gym.lesson.mapper.CoachMapper;
 import com.gym.lesson.mapper.ConsumptionRecordMapper;
+import com.gym.lesson.mapper.CourseScheduleMapper;
+import com.gym.lesson.mapper.CourseScheduleStudentMapper;
 import com.gym.lesson.mapper.LessonAdjustLogMapper;
 import com.gym.lesson.mapper.OperationLogMapper;
 import com.gym.lesson.mapper.PointLogMapper;
@@ -20,7 +24,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 服务层测试基类：H2 内存库 + 每用例前清空业务数据，保证用例独立。
@@ -44,9 +50,20 @@ abstract class ServiceTestBase {
     protected PointLogMapper pointLogMapper;
     @Autowired
     protected SysUserMapper userMapper;
+    @Autowired
+    protected CoachMapper coachMapper;
+    @Autowired
+    protected CourseScheduleMapper scheduleMapper;
+    @Autowired
+    protected CourseScheduleStudentMapper scheduleStudentMapper;
+
+    /** 教练联系电话序号：coach.phone 没有唯一约束，编号只为排查方便 */
+    private final AtomicInteger coachSeq = new AtomicInteger();
 
     @BeforeEach
     void cleanBusinessTables() {
+        scheduleStudentMapper.delete(null);
+        scheduleMapper.delete(null);
         pointLogMapper.delete(null);
         consumptionMapper.delete(null);
         renewalMapper.delete(null);
@@ -54,6 +71,18 @@ abstract class ServiceTestBase {
         logMapper.delete(null);
         studentMapper.delete(null);
         userMapper.delete(null);
+        coachMapper.delete(null);
+    }
+
+    /** 超级管理员操作者 */
+    protected LoginUser superAdmin() {
+        LoginUser u = new LoginUser();
+        u.setId(996L);
+        u.setRole(RoleConst.SUPER_ADMIN);
+        u.setBranchId(1L);
+        u.setRealName("测试超管");
+        u.setUsername("13800000000");
+        return u;
     }
 
     /** 管理侧操作者（分馆长） */
@@ -91,7 +120,19 @@ abstract class ServiceTestBase {
         return u;
     }
 
-    /** 直插入一条学员（绕过表单校验，聚焦被测逻辑） */
+    /** 直插入一名在职教练（新增学员时「所属教练必填」，服务层会校验教练存在且在职） */
+    protected Coach insertCoach(String name) {
+        Coach c = new Coach();
+        c.setBranchId(1L);
+        c.setName(name);
+        c.setPhone("1370" + String.format("%07d", coachSeq.incrementAndGet()));
+        c.setStatus(1);
+        c.setRemark("");
+        coachMapper.insert(c);
+        return c;
+    }
+
+    /** 直插入一条学员（绕过表单校验，聚焦被测逻辑）；普通课时卡，不开通账号 */
     protected Student insertStudent(String name, int lessonCount, Long coachId) {
         Student s = new Student();
         s.setBranchId(1L);
@@ -100,13 +141,37 @@ abstract class ServiceTestBase {
         s.setParentPhone("13800000000");
         s.setProject("跆拳道");
         s.setLessonCount(lessonCount);
+        s.setUnlimited(0);
         s.setExpireDate(LocalDate.now().plusMonths(6));
         s.setLessonType("1小时/次");
-        s.setRegistrationPrice(new java.math.BigDecimal("1000.00"));
+        s.setRegistrationPrice(new BigDecimal("1000.00"));
         s.setCoachId(coachId);
         s.setRemark("");
         s.setIsArchived(0);
         studentMapper.insert(s);
         return s;
+    }
+
+    /** 直插入一条不限次卡学员（课时余额恒为 0） */
+    protected Student insertUnlimitedStudent(String name, Long coachId) {
+        Student s = insertStudent(name, 0, coachId);
+        studentMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<Student>()
+                .eq(Student::getId, s.getId()).set(Student::getUnlimited, 1));
+        s.setUnlimited(1);
+        return s;
+    }
+
+    /** 直插入一条消课记录（默认本次消课 1 节；列默认值即 1，这里显式写出便于阅读） */
+    protected ConsumptionRecord insertRecord(Long studentId, int before, int after) {
+        ConsumptionRecord r = new ConsumptionRecord();
+        r.setStudentId(studentId);
+        r.setBeforeCount(before);
+        r.setAfterCount(after);
+        r.setLessonCount(Math.max(before - after, 1));
+        r.setLessonType("1小时/次");
+        r.setProject("跆拳道");
+        r.setSource("BATCH");
+        consumptionMapper.insert(r);
+        return r;
     }
 }

@@ -17,6 +17,8 @@ public class PointLog {
     public static final String TYPE_DAILY_REWARD = "DAILY_REWARD";
     /** 手工增加 */
     public static final String TYPE_MANUAL = "MANUAL";
+    /** 手工扣减（v1.2.0：积分可增可减） */
+    public static final String TYPE_MANUAL_DEDUCT = "MANUAL_DEDUCT";
 
     @TableId(type = IdType.AUTO)
     private Long id;

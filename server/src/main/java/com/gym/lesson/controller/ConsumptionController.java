@@ -29,28 +29,28 @@ public class ConsumptionController {
     private final ConsumptionService consumptionService;
     private final Auth auth;
 
-    /** 消课前预检（确认弹窗数据：当日已消课次数、预警标记、是否可消） */
+    /** 消课前预检（确认弹窗数据：当日已消课次数、预警标记、是否可消、是否不限次） */
     @PostMapping("/precheck")
     public Result<List<PrecheckItemVO>> precheck(@Valid @RequestBody BatchConsumeDTO dto) {
         LoginUser op = auth.current();
-        return Result.ok(consumptionService.precheck(dto.getStudentIds(), op));
+        return Result.ok(consumptionService.precheck(dto.resolveIds(), op));
     }
 
-    /** 批量消课（整批事务，任一不足全部回滚） */
+    /** 批量消课（整批事务，任一不足全部回滚；items 可逐人指定本次消课数，缺省每人 1 节） */
     @PostMapping("/batch")
     public Result<List<ConsumeResultVO>> batch(@Valid @RequestBody BatchConsumeDTO dto) {
         LoginUser op = auth.current();
         return Result.ok(consumptionService.consumeBatch(dto, op));
     }
 
-    /** 消课记录分页查询（学员/日期/教练/项目/来源筛选；教练限所带学员） */
+    /** 消课记录分页查询（学员/姓名/日期/教练/项目/来源筛选；教练限所带学员） */
     @GetMapping
     public Result<PageResult<ConsumptionVO>> page(RecordQueryDTO query) {
         LoginUser op = auth.current();
         return Result.ok(consumptionService.page(query, op));
     }
 
-    /** 今日已消课人次（教练=所带学员；管理侧=全馆；前端直接当数字用） */
+    /** 今日已消课人次（一次签到计 1 人次；教练=所带学员；管理侧=全馆；前端直接当数字用） */
     @GetMapping("/today")
     public Result<Long> today() {
         LoginUser op = auth.current();

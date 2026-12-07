@@ -1,6 +1,7 @@
 package com.gym.lesson;
 
 import cn.dev33.satoken.secure.BCrypt;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.gym.lesson.dto.StudentQueryDTO;
 import com.gym.lesson.entity.Student;
 import com.gym.lesson.entity.SysUser;
@@ -65,18 +66,18 @@ class BirthDateOptionalTest extends ServiceTestBase {
         return headers;
     }
 
-    /** 新前端的新增/编辑表单入参（不含 birthDate） */
-    private static Map<String, Object> formBody(String name) {
+    /** 新前端的新增/编辑表单入参（不含 birthDate；v1.2.0 起所属教练必填、不再录入登录手机号） */
+    private Map<String, Object> formBody(String name) {
         Map<String, Object> m = new HashMap<>();
         m.put("name", name);
         m.put("parentPhone", "13811112222");
-        m.put("accountPhone", null);
         m.put("project", "跆拳道");
         m.put("lessonCount", 5);
+        m.put("unlimited", false);
         m.put("expireDate", LocalDate.now().plusMonths(3).toString());
         m.put("lessonType", "1小时/次");
         m.put("registrationPrice", 2000);
-        m.put("coachId", null);
+        m.put("coachId", insertCoach("导出测试教练").getId());
         m.put("remark", "");
         return m;
     }
@@ -92,6 +93,13 @@ class BirthDateOptionalTest extends ServiceTestBase {
         assertNotNull(saved);
         assertEquals("免出生年月学员", saved.getName());
         assertNull(saved.getBirthDate(), "库内 birth_date 应为空");
+
+        // v1.2.0：新增学员即自动开通学员端账号——账号=姓名、初始密码 123（PRD 3.3 规则 1）
+        SysUser account = userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
+                .eq(SysUser::getRole, RoleConst.STUDENT).eq(SysUser::getStudentId, id));
+        assertNotNull(account, "新增学员应自动开通账号");
+        assertEquals("免出生年月学员", account.getUsername(), "学员账号应为姓名");
+        assertTrue(BCrypt.checkpw("123", account.getPassword()), "学员账号初始密码应为 123");
     }
 
     @Test
@@ -105,6 +113,12 @@ class BirthDateOptionalTest extends ServiceTestBase {
         Student after = studentMapper.selectById(s.getId());
         assertEquals("存量学员改名", after.getName());
         assertEquals(s.getBirthDate(), after.getBirthDate(), "未传 birthDate 时保留库内原值，存量数据不丢");
+
+        // 存量学员原本没有账号：编辑保存后补开，账号跟随新姓名
+        SysUser account = userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
+                .eq(SysUser::getRole, RoleConst.STUDENT).eq(SysUser::getStudentId, s.getId()));
+        assertNotNull(account, "存量学员编辑后应补开账号");
+        assertEquals("存量学员改名", account.getUsername());
     }
 
     @Test

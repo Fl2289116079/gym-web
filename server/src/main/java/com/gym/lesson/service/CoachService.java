@@ -86,7 +86,8 @@ public class CoachService {
         c.setRemark(dto.getRemark());
         c.setStatus(1);
         coachMapper.insert(c);
-        String pwd = userService.createCoachAccount(op, dto.getPhone().trim(), dto.getName().trim(), c.getId());
+        String pwd = userService.createCoachAccount(op, dto.getPhone().trim(), dto.getName().trim(), c.getId(),
+                dto.getInitialPassword());
         logService.record(op, "COACH_CREATE", c.getName(),
                 "新建教练 " + c.getName() + "（登录手机号 " + c.getPhone() + "）");
         return pwd;

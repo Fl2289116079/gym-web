@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 操作日志查询（PRD FR-14，管理侧） */
+/** 操作日志查询（PRD FR-14）：v1.2.0 起仅超级管理员可查（分馆长菜单同步移除） */
 @RestController
 @RequestMapping("/api/v1/logs")
 @RequiredArgsConstructor
@@ -22,7 +22,7 @@ public class LogController {
 
     @GetMapping
     public Result<PageResult<OperationLogVO>> page(LogQueryDTO query) {
-        auth.requireManager();
+        auth.requireSuper();
         return Result.ok(logService.page(query));
     }
 }

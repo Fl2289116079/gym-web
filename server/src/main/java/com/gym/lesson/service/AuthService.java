@@ -43,7 +43,7 @@ public class AuthService {
             if (u != null) {
                 recordFail(u);
             }
-            throw BusinessException.bad("手机号或密码错误");
+            throw BusinessException.bad("账号或密码错误");
         }
         if (u.getStatus() == 0) {
             throw BusinessException.bad("账号已停用，请联系馆长");
@@ -108,9 +108,12 @@ public class AuthService {
         applyPassword(u, dto.getNewPassword());
     }
 
-    /** 写入新密码（BCrypt 加密） */
+    /**
+     * 写入新密码（BCrypt 加密）。长度规则见 SysUserService#isPasswordAcceptable：
+     * 学员账号可用统一密码 123（管理员重置时），其余情况至少 6 位。
+     */
     public void applyPassword(SysUser u, String newPwd) {
-        if (newPwd == null || newPwd.length() < 6) {
+        if (!SysUserService.isPasswordAcceptable(u.getRole(), newPwd)) {
             throw BusinessException.bad("密码长度至少 6 位");
         }
         SysUser patch = new SysUser();

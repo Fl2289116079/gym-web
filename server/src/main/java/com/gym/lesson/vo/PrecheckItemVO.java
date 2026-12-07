@@ -10,11 +10,13 @@ public class PrecheckItemVO {
     private String name;
     private String project;
     private Integer lessonCount;
+    /** 不限次卡：签到只记出勤、不扣课时，弹窗里不出现「本次消课数」 */
+    private Boolean unlimited;
     /** 该学员当日已消课次数 */
     private Long todayCount;
     /** 本次消课可获得的每日上课积分（0 = 今日已发放，PRD 4.13 规则 2） */
     private Integer pointReward;
-    /** 是否满足消课条件（课时 > 0） */
+    /** 是否满足消课条件（不限次，或课时 > 0） */
     private Boolean sufficient;
     private Boolean lowLesson;
     private Boolean nearExpire;

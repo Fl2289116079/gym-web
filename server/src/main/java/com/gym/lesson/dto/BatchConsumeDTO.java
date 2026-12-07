@@ -1,14 +1,44 @@
 package com.gym.lesson.dto;
 
-import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
 import java.util.List;
 
-/** 批量消课请求（PRD 4.7.1） */
+/**
+ * 批量消课请求（PRD 4.7.1）。两种传法二选一：
+ * - items：每名学员带本次消课数（v1.2.0 起，确认弹窗里可逐人选择）；
+ * - studentIds：只传 ID，每人消 1 节（兼容旧调用与单测）。
+ * 两者都传时以 items 为准。
+ */
 @Data
 public class BatchConsumeDTO {
 
-    @NotEmpty(message = "未选择任何学员")
     private List<Long> studentIds;
+
+    @Valid
+    private List<ConsumeItem> items;
+
+    @Data
+    public static class ConsumeItem {
+
+        @NotNull(message = "缺少学员 ID")
+        private Long studentId;
+
+        /** 本次消课数，缺省为 1 */
+        @Min(value = 1, message = "本次消课数至少为 1")
+        @Max(value = 99, message = "单次消课数不能超过 99")
+        private Integer count = 1;
+    }
+
+    /** 本次要消课的学员 ID（去重，保持传入顺序）；没选任何人返回空列表 */
+    public List<Long> resolveIds() {
+        List<Long> ids = items != null && !items.isEmpty()
+                ? items.stream().map(ConsumeItem::getStudentId).toList()
+                : studentIds;
+        return ids == null ? List.of() : ids.stream().distinct().toList();
+    }
 }

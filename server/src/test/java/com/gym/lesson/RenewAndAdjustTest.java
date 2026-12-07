@@ -1,6 +1,7 @@
 package com.gym.lesson;
 
 import com.gym.lesson.common.BusinessException;
+import com.gym.lesson.entity.Coach;
 import com.gym.lesson.entity.LessonAdjustLog;
 import com.gym.lesson.dto.AdjustDTO;
 import com.gym.lesson.dto.RenewDTO;
@@ -30,7 +31,7 @@ class RenewAndAdjustTest extends ServiceTestBase {
     @Autowired
     private StudentService studentService;
 
-    private StudentUpsertDTO validDto(String name) {
+    private StudentUpsertDTO validDto(String name, Long coachId) {
         StudentUpsertDTO d = new StudentUpsertDTO();
         d.setName(name);
         d.setBirthDate(LocalDate.of(2016, 6, 1));
@@ -41,19 +42,23 @@ class RenewAndAdjustTest extends ServiceTestBase {
         d.setExpireDate(LocalDate.now().plusMonths(3));
         d.setLessonType("1小时/次");
         d.setRemark("备注");
+        // 所属教练必填（v1.2.0），且须是在职教练
+        d.setCoachId(coachId);
         return d;
     }
 
     @Test
     void createStudentViaServiceValidatesDict() {
-        Long id = studentService.create(manager(), validDto("表单学员"));
+        Coach c = insertCoach("王教练");
+        Long id = studentService.create(manager(), validDto("表单学员", c.getId()));
         assertNotNull(id);
         assertEquals(5, studentMapper.selectById(id).getLessonCount());
 
         // 项目不在字典 → 拦截
-        StudentUpsertDTO bad = validDto("非法项目");
+        StudentUpsertDTO bad = validDto("非法项目", c.getId());
         bad.setProject("不存在项目");
         assertThrows(BusinessException.class, () -> studentService.create(manager(), bad));
+        assertEquals(1L, studentMapper.selectCount(null), "被拦截的新增不落库");
     }
 
     @Test

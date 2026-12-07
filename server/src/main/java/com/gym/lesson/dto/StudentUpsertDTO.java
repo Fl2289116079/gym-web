@@ -9,7 +9,11 @@ import lombok.Data;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-/** 学员新增/编辑表单（必填项与 PRD 4.3 字段表一致） */
+/**
+ * 学员新增/编辑表单（必填项与 PRD 4.3 字段表一致）。
+ * v1.2.0：所属教练必填；新增「不限次卡」——勾选后不填课时数量，签到只记出勤；
+ * 学员账号不再手工录入，新增学员时自动开通（账号=姓名，初始密码 123）。
+ */
 @Data
 public class StudentUpsertDTO {
 
@@ -22,15 +26,15 @@ public class StudentUpsertDTO {
     @NotBlank(message = "家长联系方式不能为空")
     private String parentPhone;
 
-    /** 学员端登录手机号（留空则不开通学员端） */
-    private String accountPhone;
-
     @NotBlank(message = "学习项目不能为空")
     private String project;
 
-    @NotNull(message = "课时数量不能为空")
+    /** 课时数量：普通课时卡必填（≥0）；不限次卡忽略（服务层按卡类型校验） */
     @Min(value = 0, message = "课时数量不能为负数")
     private Integer lessonCount;
+
+    /** 是否不限次卡（半年卡）：缺省 false */
+    private Boolean unlimited;
 
     @NotNull(message = "报名价格不能为空")
     @DecimalMin(value = "0", message = "报名价格不能为负数")
@@ -42,8 +46,15 @@ public class StudentUpsertDTO {
     @NotBlank(message = "课时类型不能为空")
     private String lessonType;
 
-    /** 所属教练（可为空=未分配） */
+    /**
+     * 所属教练（必填；服务层按最终生效的教练校验是否存在且在职）。
+     * 教练本人新增学员时不传——服务端固定为本人，所以这里不加 @NotNull。
+     */
     private Long coachId;
 
     private String remark;
+
+    public boolean hasUnlimitedCard() {
+        return Boolean.TRUE.equals(unlimited);
+    }
 }

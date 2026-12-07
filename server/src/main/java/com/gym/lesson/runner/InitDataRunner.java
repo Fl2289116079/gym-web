@@ -11,6 +11,7 @@ import com.gym.lesson.mapper.GymBranchMapper;
 import com.gym.lesson.mapper.SysConfigMapper;
 import com.gym.lesson.mapper.SysUserMapper;
 import com.gym.lesson.security.RoleConst;
+import com.gym.lesson.service.SysUserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,21 +24,26 @@ import java.util.List;
 
 /**
  * 首次启动初始化（幂等，重复启动不重复写入）：
- * 分馆、字典（10 项目 + 2 课时类型）、阈值配置、初始账号。
+ * 分馆、字典（4 项目 + 2 课时类型）、阈值配置、初始账号。
  *
  * 初始账号（生产环境务必用环境变量覆盖默认值；系统不强制改密，移交时请提醒馆方登录后尽快修改）：
  * - 超级管理员：GYM_SUPER_USERNAME（默认 13800000000）/ GYM_SUPER_PASSWORD（默认 admin123）
  * - 演示分馆长：GYM_ADMIN_USERNAME（默认 13900000000）/ GYM_ADMIN_PASSWORD（默认 admin123）
+ * 超管与分馆长账号保持手机号登录、密码不变更（v1.2.0 仅学员账号改为姓名登录、统一密码 123）。
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class InitDataRunner implements ApplicationRunner {
 
+    /** 学习项目初始项（v1.2.0 起：跆拳道、跆拳道私教、空手道、空手道私教；已建库由 V5 脚本同步） */
+    static final String[] PROJECTS = {"跆拳道", "跆拳道私教", "空手道", "空手道私教"};
+
     private final GymBranchMapper branchMapper;
     private final DictItemMapper dictMapper;
     private final SysConfigMapper configMapper;
     private final SysUserMapper userMapper;
+    private final SysUserService userService;
 
     @Value("${gym.super-username:13800000000}")
     private String superUsername;
@@ -59,7 +65,22 @@ public class InitDataRunner implements ApplicationRunner {
         initConfig();
         initSuperAdmin();
         initBranchAdmin();
+        alignStudentAccounts();
         log.info("初始数据校验完成（幂等）");
+    }
+
+    /**
+     * v1.2.0 学员账号规则切换（登录名=姓名、密码 123）：首次以新版启动时把存量学员对齐一次。
+     * 用 sys_config 标记保证只执行一次——之后学员自行改过的密码不能在下次重启时被重置。
+     */
+    private void alignStudentAccounts() {
+        if (configMapper.selectById(SysUserService.KEY_STUDENT_ACCOUNT_RULE_ALIGNED) != null) {
+            return;
+        }
+        int aligned = userService.alignStudentAccountsToNameRule();
+        insertConfig(SysUserService.KEY_STUDENT_ACCOUNT_RULE_ALIGNED, "1",
+                "v1.2.0 学员账号规则（登录名=姓名、密码 123）的存量对齐已完成");
+        log.info("学员账号已按新规则对齐（登录名=姓名、密码 123），本次处理 {} 个账号", aligned);
     }
 
     private void initBranch() {
@@ -76,8 +97,7 @@ public class InitDataRunner implements ApplicationRunner {
     private void initDict() {
         if (dictMapper.selectCount(new LambdaQueryWrapper<DictItem>()
                 .eq(DictItem::getDictType, DictItem.TYPE_PROJECT)) == 0) {
-            String[] projects = {"跆拳道", "跳绳", "中考体育", "体适能", "篮球",
-                    "足球", "羽毛球", "舞蹈", "美术", "音乐"};
+            String[] projects = PROJECTS;
             List<DictItem> items = new java.util.ArrayList<>();
             for (int i = 0; i < projects.length; i++) {
                 items.add(dictItem(DictItem.TYPE_PROJECT, projects[i], i + 1));
@@ -85,7 +105,7 @@ public class InitDataRunner implements ApplicationRunner {
             items.add(dictItem(DictItem.TYPE_LESSON_TYPE, "1小时/次", 1));
             items.add(dictItem(DictItem.TYPE_LESSON_TYPE, "1.5小时/次", 2));
             items.forEach(dictMapper::insert);
-            log.info("已写入初始字典（10 项目 + 2 课时类型）");
+            log.info("已写入初始字典（{} 项目 + 2 课时类型）", projects.length);
         }
     }
 

@@ -15,4 +15,6 @@ public class RenewResultVO {
     private BigDecimal price;
     private Integer lessonCount;
     private String expireDate;
+    /** 不限次卡：续费只延长有效期，before/after 与 lessonCount 均为 0 */
+    private Boolean unlimited;
 }

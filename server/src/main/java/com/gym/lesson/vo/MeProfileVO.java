@@ -11,6 +11,8 @@ public class MeProfileVO {
     private String name;
     private String project;
     private Integer lessonCount;
+    /** 不限次卡（半年卡）：学员端课时处显示「半年卡不限次」，不显示数字 */
+    private Boolean unlimited;
     private String expireDate;
     private Boolean lowLesson;
     private Boolean nearExpire;
@@ -25,6 +27,7 @@ public class MeProfileVO {
         m.setName(v.getName());
         m.setProject(v.getProject());
         m.setLessonCount(v.getLessonCount());
+        m.setUnlimited(v.getUnlimited());
         m.setExpireDate(v.getExpireDate());
         m.setLowLesson(v.getLowLesson());
         m.setNearExpire(v.getNearExpire());

@@ -6,6 +6,8 @@
     <sql id="recordWhere">
         WHERE 1=1
         <if test="q.studentId != null">AND cr.student_id = #{q.studentId}</if>
+        <!-- 学员姓名模糊匹配（v1.2.0）：仍受下方 scopeCoachId / studentId 约束，教练检索不到非所带学员 -->
+        <if test="q.studentName != null and q.studentName != ''">AND s.name LIKE CONCAT('%', #{q.studentName}, '%')</if>
         <if test="q.coachId != null">AND cr.coach_id = #{q.coachId}</if>
         <if test="q.project != null and q.project != ''">AND cr.project = #{q.project}</if>
         <if test="q.source != null and q.source != ''">AND cr.source = #{q.source}</if>
@@ -15,10 +17,12 @@
     </sql>
 
     <sql id="recordSelect">
-        SELECT cr.id, cr.student_id, cr.coach_id, cr.before_count, cr.after_count,
+        SELECT cr.id, cr.student_id, cr.coach_id, cr.before_count, cr.after_count, cr.lesson_count,
                cr.lesson_type, cr.project, cr.operator_id, cr.source, cr.session_id,
                cr.consume_time,
                s.name AS student_name, s.project AS student_project,
+               <!-- 学员当前是否不限次卡：别名直接叫 unlimited，才能自动映射到 ConsumptionVO.unlimited -->
+               s.unlimited AS unlimited,
                c.name AS coach_name, u.real_name AS operator_name
         FROM consumption_record cr
         LEFT JOIN student s ON cr.student_id = s.id

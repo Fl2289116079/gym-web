@@ -18,6 +18,6 @@ public class StudentQueryDTO extends PageParam {
     /** 仅显示预警学员（三档任一） */
     private Boolean alertOnly;
 
-    /** 账号状态筛选：null 全部；1 已开通；0 未开通（用学员档案 account_phone 判断） */
+    /** 账号状态筛选：null 全部；1 已开通；0 未开通（以 sys_user 的学员账号为准） */
     private Integer accountStatus;
 }

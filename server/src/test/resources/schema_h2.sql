@@ -5,7 +5,7 @@
 
 CREATE TABLE IF NOT EXISTS sys_user (
   id            BIGINT PRIMARY KEY AUTO_INCREMENT,
-  username      VARCHAR(20)  NOT NULL,
+  username      VARCHAR(50)  NOT NULL,
   password      VARCHAR(100) NOT NULL,
   real_name     VARCHAR(50)  NOT NULL,
   role          VARCHAR(20)  NOT NULL,
@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS student (
   account_phone       VARCHAR(20)  NULL,
   project             VARCHAR(20)  NOT NULL,
   lesson_count        INT          NOT NULL DEFAULT 0,
+  unlimited           TINYINT      NOT NULL DEFAULT 0,
   point_count         INT          NOT NULL DEFAULT 0,
   last_point_reward_date DATE      NULL,
   expire_date         DATE         NOT NULL,
@@ -86,6 +87,7 @@ CREATE TABLE IF NOT EXISTS consumption_record (
   coach_id     BIGINT NULL,
   before_count INT NOT NULL,
   after_count  INT NOT NULL,
+  lesson_count INT NOT NULL DEFAULT 1,
   lesson_type  VARCHAR(20) NOT NULL,
   project      VARCHAR(20) NOT NULL,
   operator_id  BIGINT NULL,
@@ -127,6 +129,7 @@ CREATE TABLE IF NOT EXISTS point_log (
 CREATE INDEX IF NOT EXISTS idx_point_log_student ON point_log (student_id);
 CREATE INDEX IF NOT EXISTS idx_point_log_time ON point_log (created_at);
 
+-- 课堂签到会话：功能已于 v1.2.0 下线，表保留（与迁移脚本执行后的线上结构保持等价），代码不再读写
 CREATE TABLE IF NOT EXISTS lesson_session (
   id         BIGINT PRIMARY KEY AUTO_INCREMENT,
   token      VARCHAR(64) NOT NULL,
@@ -138,9 +141,32 @@ CREATE TABLE IF NOT EXISTS lesson_session (
   CONSTRAINT uk_token UNIQUE (token)
 );
 
+CREATE TABLE IF NOT EXISTS course_schedule (
+  id          BIGINT PRIMARY KEY AUTO_INCREMENT,
+  branch_id   BIGINT NOT NULL DEFAULT 1,
+  coach_id    BIGINT NOT NULL,
+  project     VARCHAR(20) NOT NULL,
+  lesson_date DATE NOT NULL,
+  start_time  TIME NOT NULL,
+  end_time    TIME NULL,
+  operator_id BIGINT NULL,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_schedule_date ON course_schedule (lesson_date);
+CREATE INDEX IF NOT EXISTS idx_schedule_coach ON course_schedule (coach_id);
+
+CREATE TABLE IF NOT EXISTS course_schedule_student (
+  id          BIGINT PRIMARY KEY AUTO_INCREMENT,
+  schedule_id BIGINT NOT NULL,
+  student_id  BIGINT NOT NULL,
+  CONSTRAINT uk_schedule_student UNIQUE (schedule_id, student_id)
+);
+CREATE INDEX IF NOT EXISTS idx_css_student ON course_schedule_student (student_id);
+
 CREATE TABLE IF NOT EXISTS operation_log (
   id          BIGINT PRIMARY KEY AUTO_INCREMENT,
-  operator_id BIGINT NOT NULL,
+  -- 系统自动执行的动作没有登录人，操作人允许为空（V5）
+  operator_id BIGINT NULL,
   real_name   VARCHAR(50) NOT NULL,
   action      VARCHAR(50) NOT NULL,
   target      VARCHAR(100) DEFAULT '',

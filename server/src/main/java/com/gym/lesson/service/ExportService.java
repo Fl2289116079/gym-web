@@ -62,11 +62,12 @@ public class ExportService {
             throw BusinessException.bad("没有学员可导出");
         }
         Map<Long, String> coachNames = coachNameMap(students);
+        Map<Long, String> accountNames = studentService.accountNames(students);
 
         List<String> headers = studentHeaders();
         List<List<String>> rows = new ArrayList<>();
         for (Student s : students) {
-            rows.add(studentRow(s, coachNames.get(s.getCoachId())));
+            rows.add(studentRow(s, coachNames.get(s.getCoachId()), accountNames.get(s.getId())));
         }
         String date = LocalDate.now().toString();
         if ("xlsx".equalsIgnoreCase(format)) {
@@ -116,11 +117,13 @@ public class ExportService {
             throw BusinessException.bad("没有数据可导出");
         }
         Map<Long, String> coachNames = coachNameMap(students);
+        Map<Long, String> accountNames = studentService.accountNames(students);
 
         List<List<String>> studentHead = studentHeaders().stream().map(List::of).toList();
         List<List<String>> recordHead = recordHeaders().stream().map(List::of).toList();
         List<List<String>> studentRows = students.stream()
-                .map(s -> studentRow(s, coachNames.get(s.getCoachId()))).collect(Collectors.toList());
+                .map(s -> studentRow(s, coachNames.get(s.getCoachId()), accountNames.get(s.getId())))
+                .collect(Collectors.toList());
         List<List<String>> recordRows = records.stream().map(this::recordRow).collect(Collectors.toList());
 
         byte[] bytes = excelBytes(List.of("学员名单", "消课记录"),
@@ -137,35 +140,39 @@ public class ExportService {
                 "账号状态", "备注", "创建时间", "更新时间");
     }
 
-    private List<String> studentRow(Student s, String coachName) {
+    private List<String> studentRow(Student s, String coachName, String accountName) {
         return List.of(
                 String.valueOf(s.getId()),
                 s.getName(),
                 s.getParentPhone() == null ? "" : s.getParentPhone(),
                 s.getProject() == null ? "" : s.getProject(),
-                String.valueOf(s.getLessonCount() == null ? 0 : s.getLessonCount()),
+                // 不限次卡没有课时余额，课时处只看到期时间（PRD 4.3）
+                s.hasUnlimitedCard() ? "不限次" : String.valueOf(s.getLessonCount() == null ? 0 : s.getLessonCount()),
                 s.getExpireDate() == null ? "" : s.getExpireDate().toString(),
                 s.getLessonType() == null ? "" : s.getLessonType(),
                 s.getRegistrationPrice() == null ? "0.00" : s.getRegistrationPrice().toPlainString(),
                 coachName == null ? "未分配" : coachName,
-                (s.getAccountPhone() == null || s.getAccountPhone().isBlank()) ? "未开通" : "已开通",
+                accountName == null ? "未开通" : "已开通（" + accountName + "）",
                 s.getRemark() == null ? "" : s.getRemark(),
                 s.getCreatedAt() == null ? "" : DTF.format(s.getCreatedAt()),
                 s.getUpdatedAt() == null ? "" : DTF.format(s.getUpdatedAt()));
     }
 
     private List<String> recordHeaders() {
-        return List.of("ID", "学员姓名", "消课时间", "消课前课时", "消课后课时",
+        return List.of("ID", "学员姓名", "消课时间", "消课前课时", "消课后课时", "消课数",
                 "课时类型", "学习项目", "任课教练", "操作人", "来源");
     }
 
+    /** 不限次学员的记录只体现签到时间：课时相关三列留空，姓名加「（不限次）」后缀（PRD 4.7.1） */
     private List<String> recordRow(ConsumptionVO r) {
+        boolean unlimited = Boolean.TRUE.equals(r.getUnlimited());
         return List.of(
                 String.valueOf(r.getId()),
-                r.getStudentName() == null ? "" : r.getStudentName(),
+                (r.getStudentName() == null ? "" : r.getStudentName()) + (unlimited ? "（不限次）" : ""),
                 r.getConsumeTime() == null ? "" : DTF.format(r.getConsumeTime()),
-                String.valueOf(r.getBeforeCount()),
-                String.valueOf(r.getAfterCount()),
+                unlimited ? "" : String.valueOf(r.getBeforeCount()),
+                unlimited ? "" : String.valueOf(r.getAfterCount()),
+                unlimited ? "" : String.valueOf(r.getLessonCount() == null ? 1 : r.getLessonCount()),
                 r.getLessonType() == null ? "" : r.getLessonType(),
                 r.getProject() == null ? "" : r.getProject(),
                 r.getCoachName() == null ? "" : r.getCoachName(),

@@ -120,7 +120,11 @@ class ExportFormatTest extends ServiceTestBase {
             assertEquals("消课记录", wb.getSheetName(0));
             assertEquals("学员姓名", new DataFormatter().formatCellValue(wb.getSheetAt(0).getRow(0).getCell(1)));
             assertEquals("格式学员", new DataFormatter().formatCellValue(wb.getSheetAt(0).getRow(1).getCell(1)));
-            assertEquals("批量消课", new DataFormatter().formatCellValue(wb.getSheetAt(0).getRow(1).getCell(9)),
+            // v1.2.0 在「消课后课时」后新增「消课数」列，来源列顺移到第 11 列（下标 10）
+            assertEquals("消课数", new DataFormatter().formatCellValue(wb.getSheetAt(0).getRow(0).getCell(5)));
+            assertEquals("1", new DataFormatter().formatCellValue(wb.getSheetAt(0).getRow(1).getCell(5)),
+                    "存量记录（直插未带 lesson_count）按列默认值 1 导出");
+            assertEquals("批量消课", new DataFormatter().formatCellValue(wb.getSheetAt(0).getRow(1).getCell(10)),
                     "来源列应译为中文");
         }
     }

@@ -81,6 +81,18 @@ class SmokeBootTest extends ServiceTestBase {
         String adminToken = loginAsAdmin();
         String coachPhone = "13700002222";
 
+        // 表单里指定了初始密码：按指定的下发（此前后端不接收该字段，提示的密码登不上，QA D-7）
+        String customPhone = "13700003333";
+        @SuppressWarnings("unchecked")
+        Map<String, Object> custom = (Map<String, Object>) call(adminToken, HttpMethod.POST,
+                "/api/v1/coaches", Map.of("name", "李教练", "phone", customPhone, "initialPassword", "coachPwd1"))
+                .get("data");
+        assertEquals("coachPwd1", custom.get("initialPassword"), "指定初始密码时应按指定的下发");
+        assertEquals(RoleConst.COACH, loginData(customPhone, "coachPwd1").get("role"));
+        assertEquals(400, call(adminToken, HttpMethod.POST, "/api/v1/coaches",
+                Map.of("name", "王教练", "phone", "13700004444", "initialPassword", "123")).get("code"),
+                "教练账号的初始密码仍须 ≥6 位");
+
         // 新建教练：未指定密码，初始密码取统一默认值 123456，仅在创建响应里返回一次
         @SuppressWarnings("unchecked")
         Map<String, Object> created = (Map<String, Object>) call(adminToken, HttpMethod.POST,
