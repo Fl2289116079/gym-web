@@ -79,7 +79,7 @@ export default function SystemLogs() {
         scroll={isMobile ? { x: 820 } : undefined}
       />
       <Text type="secondary" style={{ display: 'block', marginTop: 8 }}>
-        记录登录、消课、续费、课时调整、学员增删改等关键操作（PRD 4.12）；分馆长可查本馆日志，超管可查全部
+        记录登录、消课、续费、课时调整、学员增删改等关键操作（PRD 4.12）；仅超级管理员可查看
       </Text>
     </PageCard>
   )

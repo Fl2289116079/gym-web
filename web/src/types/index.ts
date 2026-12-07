@@ -32,8 +32,8 @@ export interface LoginUser {
   userId: number
   realName: string
   role: Role
-  /** 学员登录名（手机号） */
-  username: string
+  /** 登录账号：教练/分馆长/超管为手机号，学员为姓名（v1.2.0） */
+  username?: string
 }
 
 export interface LoginResult extends LoginUser {
@@ -46,9 +46,13 @@ export interface Student {
   id: number
   name: string
   parentPhone: string
-  accountPhone: string | null // 学员端登录手机号（可空=未开通）
+  /** 学员端登录账号（=姓名，重名时带序号）；未开通时为空（non_null 序列化下可能拿到 undefined） */
+  accountName?: string | null
   project: string
+  /** 剩余课时；不限次学员恒为 0，界面按 unlimited 显示「不限次」 */
   lessonCount: number
+  /** 不限次卡（半年卡）：签到只记出勤、不扣课时，课时处只看到期时间 */
+  unlimited: boolean
   /** 积分余额（PRD FR-15） */
   pointCount: number
   expireDate: string // yyyy-MM-dd
@@ -84,16 +88,18 @@ export interface StudentDetail {
   todayConsumedCount: number
 }
 
-/** 新增/编辑学员入参 */
+/** 新增/编辑学员入参。v1.2.0：所属教练必填；不限次卡不填课时数量；学员账号自动开通，不再手工录入 */
 export interface StudentSave {
   name: string
   parentPhone: string
-  accountPhone?: string | null
   project: string
-  lessonCount: number
+  /** 普通课时卡必填（≥0）；不限次卡不传 */
+  lessonCount?: number | null
+  unlimited: boolean
   expireDate: string
   lessonType: string
   registrationPrice: number
+  /** 所属教练（必填）；教练本人新增时不传，服务端固定为本人 */
   coachId?: number | null
   remark?: string
 }
@@ -112,7 +118,9 @@ export interface Renewal {
 
 export interface RenewInput {
   price: number
-  lessonCount: number
+  /** 普通课时卡 ≥1；不限次卡续费只延长有效期，不传 */
+  lessonCount?: number
+  /** 普通学员留空表示只加课时；不限次学员必填 */
   expireDate?: string
   remark?: string
 }
@@ -129,15 +137,20 @@ export interface AdjustLog {
   createdAt: string
 }
 
-// ---------- 消课记录（PRD 4.8 / consumption_record） ----------
+// ---------- 消课记录（PRD 4.8 / consumption_record：一次签到一条） ----------
 export interface Consumption {
   id: number
   studentId: number
   studentName: string
   coachId: number | null
   coachName: string | null
+  /** 消课前/后课时；不限次学员为 0（界面不展示） */
   beforeCount: number
   afterCount: number
+  /** 本次消课数：这次签到扣了几节课；不限次学员为 0 */
+  lessonCount?: number
+  /** 该学员是否不限次卡：记录里只显示签到时间，姓名后缀「（不限次）」 */
+  unlimited?: boolean
   lessonType: string
   project: string
   operatorId: number | null
@@ -154,6 +167,8 @@ export const SOURCE_LABEL: Record<Consumption['source'], string> = {
 
 export interface ConsumptionQuery {
   studentId?: number
+  /** 学员姓名模糊匹配（v1.2.0） */
+  studentName?: string
   start?: string
   end?: string
   coachId?: number
@@ -164,22 +179,58 @@ export interface ConsumptionQuery {
   pageSize: number
 }
 
+/** 批量消课的一条明细：学员 + 本次消课数（缺省 1） */
+export interface ConsumeItem {
+  studentId: number
+  count: number
+}
+
 /** 批量消课结果（PRD 4.7.1：每人前→后） */
 export interface ConsumeResult {
   studentId: number
   name: string
+  /** 不限次卡：本次只签到、未扣课时（before/after 为 0） */
+  unlimited: boolean
+  /** 本次消课数（不限次学员为 0） */
+  count: number
   before: number
   after: number
   /** 本次发放的每日上课积分（0 = 今日已发放，PRD 4.13） */
   pointDelta: number
 }
 
+/** 消课前预检项（确认弹窗数据，PRD 4.7.1 规则 4） */
+export interface ConsumePrecheckItem {
+  studentId: number
+  name: string
+  project: string
+  lessonCount: number
+  /** 不限次卡：弹窗里不出现「本次消课数」 */
+  unlimited: boolean
+  /** 该学员当日已消课次数 */
+  todayCount: number
+  /** 本次消课可获得的每日上课积分（0 = 今日已发放） */
+  pointReward: number
+  /** 是否满足消课条件（不限次，或课时 > 0） */
+  sufficient: boolean
+}
+
 // ---------- 积分（PRD 4.13 FR-15 / point_log 表） ----------
-export type PointType = 'DAILY_REWARD' | 'MANUAL'
+export type PointType = 'DAILY_REWARD' | 'MANUAL' | 'MANUAL_DEDUCT'
 
 export const POINT_TYPE_LABEL: Record<PointType, string> = {
   DAILY_REWARD: '上课奖励',
   MANUAL: '手工增加',
+  MANUAL_DEDUCT: '手工扣减',
+}
+
+/** 积分栏目（v1.2.0）：按姓名排序的学员及其积分余额 */
+export interface PointStudent {
+  studentId: number
+  name: string
+  project: string
+  coachName: string | null
+  pointCount: number
 }
 
 export interface PointLog {
@@ -216,11 +267,8 @@ export interface RenewResult {
   price: number
   lessonCount: number
   expireDate: string | null
-}
-
-/** 批量消课确认数据：含当日已消课次数提示（PRD 4.7.1 规则 4） */
-export interface BatchConsumePrecheck {
-  results: { id: number; name: string; lessonCount: number; todayCount: number }[]
+  /** 不限次卡：续费只延长有效期，before/after 与 lessonCount 均为 0 */
+  unlimited: boolean
 }
 
 // ---------- 教练（PRD 4.4 / coach 表） ----------
@@ -242,21 +290,49 @@ export interface CoachSave {
   status?: number
 }
 
-// ---------- 扫码签到（PRD 4.7.2 / lesson_session） ----------
-export interface LessonSession {
-  token: string
-  sessionId: number
+/** 新建教练的响应：实际生效的初始密码（仅创建时返回一次，提示语以它为准） */
+export interface CoachCreateResult {
+  username: string
+  realName: string
+  role: string
+  initialPassword: string
+}
+
+// ---------- 排课（PRD 4.14 FR-16 / course_schedule：课堂签到已于 v1.2.0 下线） ----------
+export interface ScheduleClass {
+  scheduleId: number
   coachId: number
-  coachName: string
+  coachName: string | null
+  /** 课程类型（学习项目） */
   project: string
-  expireAt: string
-  status: number
-  checkedIn: {
-    studentId: number
-    studentName: string
-    consumeTime: string
-    afterCount: number
-  }[]
+  lessonDate: string // yyyy-MM-dd
+  startTime: string // HH:mm
+  endTime?: string | null // HH:mm
+  studentCount: number
+  students: { studentId: number; name: string }[]
+}
+
+/** 新增排课入参 */
+export interface ScheduleSave {
+  date: string
+  startTime: string
+  endTime?: string
+  project: string
+  /** 上课教练（教练本人调用时不传，服务端固定为本人） */
+  coachId?: number
+  studentIds: number[]
+  /** 每周同一时间重复，直到该日期（选填） */
+  repeatUntil?: string
+}
+
+/** 教练工作台的一节课提醒：课程类型、时间、学员数 */
+export interface ScheduleBrief {
+  scheduleId: number
+  project: string
+  date: string
+  startTime: string
+  endTime?: string | null
+  studentCount: number
 }
 
 // ---------- 看板（PRD 4.2） ----------
@@ -265,12 +341,19 @@ export interface DashboardSummary {
   totalStudents: number
   alertStudents: number
   monthRenewalAmount: number
-  trend: { date: string; count: number }[] // 近 30 天
+  /** 消课趋势：管理侧近 30 天；教练近 90 天（近三个月签到数量） */
+  trend: { date: string; count: number }[]
+  /** 近 90 天逐日续费金额（仅管理侧；界面按 30 / 60 / 90 天切换） */
+  renewalTrend?: { date: string; amount: number }[]
+  /** 教练的今日 / 明日课程提醒（仅教练） */
+  todaySchedule?: ScheduleBrief[]
+  tomorrowSchedule?: ScheduleBrief[]
   expiringList: {
     studentId: number
     name: string
     project: string
     lessonCount: number
+    unlimited?: boolean
     expireDate: string
     daysLeft: number
   }[]
@@ -299,12 +382,22 @@ export interface ActiveStudentRow {
 // ---------- 账号管理（PRD 4.12 / sys_user） ----------
 export interface Account {
   userId: number
+  /** 登录账号：教练/分馆长/超管为手机号，学员为姓名 */
   username: string
   realName: string
   role: Role
   status: number
+  /** 学员账号关联的学员姓名 */
+  studentName?: string | null
   lastLoginAt: string | null
   createdAt: string
+}
+
+/** 新建分馆长账号入参（仅超管）：登录名为手机号 */
+export interface BranchAdminCreate {
+  username: string
+  realName: string
+  password?: string
 }
 
 // ---------- 字典/配置/日志（PRD 4.12 / dict_item、sys_config、operation_log） ----------
@@ -338,6 +431,8 @@ export interface MeProfile {
   name: string
   project: string
   lessonCount: number
+  /** 不限次卡（半年卡）：课时处显示「半年卡不限次」，不显示数字 */
+  unlimited: boolean
   expireDate: string
   lowLesson: boolean
   nearExpire: boolean

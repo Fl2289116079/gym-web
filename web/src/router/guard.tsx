@@ -17,11 +17,20 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
-/** 仅管理角色可访问的页面（看板/学员/导出等） */
+/** 仅管理端角色可访问的页面（看板/学员/导出等） */
 export function RequireStaff({ children }: { children: ReactNode }) {
   const { user } = useAuthStore()
   if (!user || user.role === 'STUDENT') {
     return <Navigate to="/login" replace />
+  }
+  return <>{children}</>
+}
+
+/** 仅超级管理员可访问的页面（操作日志，v1.2.0 起分馆长不再可见） */
+export function RequireSuper({ children }: { children: ReactNode }) {
+  const { user } = useAuthStore()
+  if (!user || user.role !== 'SUPER_ADMIN') {
+    return <Navigate to="/" replace />
   }
   return <>{children}</>
 }

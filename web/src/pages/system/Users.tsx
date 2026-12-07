@@ -1,7 +1,9 @@
-/** 账号管理（PRD FR-13 / 4.12）：超管管分馆长；分馆长管教练/学员账号 + 重置密码 */
+/** 账号管理（PRD FR-13 / 4.12）：账号列表、启停、重置密码；超管可创建分馆长账号。
+ *  v1.2.0：教练账号在「教练管理」创建、学员账号随新增学员自动开通（账号=姓名、初始密码 123），
+ *  这里不再手工建这两类账号（原「新建账号」因前后端字段不匹配实际不可用）；学员账号重置密码统一重置为 123 */
 import { useCallback, useEffect, useState } from 'react'
 import {
-  Button, Form, Input, Modal, Popconfirm, Radio, Select, Space, Table, Tag, Typography, message,
+  Button, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography, message,
 } from 'antd'
 import type { ColumnsType, TablePaginationConfig } from 'antd/es/table'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
@@ -17,7 +19,6 @@ const { Text } = Typography
 interface AccountForm {
   username: string
   realName: string
-  role: Role
   initialPassword: string
 }
 
@@ -51,23 +52,21 @@ export default function SystemUsers() {
     load()
   }, [load])
 
-  /** 新建角色选项：超管可建分馆长；分馆长建教练/学员（PRD 3.2） */
-  const creatableRoles: Role[] = isSuper ? ['BRANCH_ADMIN', 'COACH', 'STUDENT'] : ['COACH', 'STUDENT']
-
   const openCreate = () => {
     form.resetFields()
-    form.setFieldsValue({
-      role: creatableRoles[0],
-      // 默认初始密码统一为 123456（PRD 6.5.6 规则 2）
-      initialPassword: '123456',
-    })
+    // 默认初始密码统一为 123456（PRD 6.5.6 规则 2）
+    form.setFieldsValue({ initialPassword: '123456' })
     setCreateOpen(true)
   }
 
   const onCreate = async (values: AccountForm) => {
     try {
-      await accountApi.create(values)
-      message.success(`账号已创建，初始密码：${values.initialPassword}（请线下告知本人）`)
+      const created = await accountApi.create({
+        username: values.username.trim(),
+        realName: values.realName.trim(),
+        password: values.initialPassword,
+      })
+      message.success(`分馆长账号 ${created.username} 已创建，初始密码：${created.initialPassword}（请线下告知本人）`)
       setCreateOpen(false)
       load()
     } catch {
@@ -86,12 +85,16 @@ export default function SystemUsers() {
   }
 
   const resetPassword = async (acc: Account) => {
-    const pwd = Math.random().toString(36).slice(2, 8)
+    // 学员账号统一重置为 123（PRD 3.3 规则 1）；其余角色下发 6 位随机密码
+    const isStudent = acc.role === 'STUDENT'
+    const pwd = isStudent ? '123' : Math.random().toString(36).slice(2, 8)
     try {
       await accountApi.resetPassword(acc.userId, pwd)
       Modal.success({
         title: '密码已重置',
-        content: `${acc.realName} 的新密码：${pwd}，请线下转告`,
+        content: isStudent
+          ? `${acc.realName} 的登录账号为「${acc.username}」，密码已重置为 123（请告知家长）`
+          : `${acc.realName} 的新密码：${pwd}，请线下转告`,
       })
     } catch {
       /* 拦截器已提示 */
@@ -99,7 +102,7 @@ export default function SystemUsers() {
   }
 
   const columns: ColumnsType<Account> = [
-    { title: '账号（手机号）', dataIndex: 'username', width: 130 },
+    { title: '账号', dataIndex: 'username', width: 150 },
     { title: '姓名', dataIndex: 'realName', width: 100 },
     { title: '角色', dataIndex: 'role', width: 100, render: (r: Role) => ROLE_LABEL[r] },
     {
@@ -150,9 +153,10 @@ export default function SystemUsers() {
             options={(isSuper ? (['SUPER_ADMIN', 'BRANCH_ADMIN', 'COACH', 'STUDENT'] as Role[]) : (['COACH', 'STUDENT'] as Role[]))
               .map((r) => ({ label: ROLE_LABEL[r], value: r }))}
           />
-          <Input.Search size="small" style={{ width: 150 }} placeholder="姓名/手机号" allowClear onSearch={(v) => { setKeyword(v); setPageNum(1) }} />
+          <Input.Search size="small" style={{ width: 150 }} placeholder="姓名/账号" allowClear onSearch={(v) => { setKeyword(v); setPageNum(1) }} />
           <Button size="small" icon={<ReloadOutlined />} onClick={load}>刷新</Button>
-          <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建账号</Button>
+          {/* 只有超管在这里建号（分馆长账号）；教练、学员账号各有入口 */}
+          {isSuper && <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建分馆长账号</Button>}
         </>
       }
     >
@@ -168,13 +172,13 @@ export default function SystemUsers() {
       />
       <Text type="secondary" style={{ display: 'block', marginTop: 8 }}>
         {isSuper
-          ? '超级管理员可创建与管理分馆长账号（PRD 3.2）；日常业务一般不使用超管账号'
-          : '分馆长可管理本馆教练员与学员账号的开通、停用与密码重置'}
+          ? '超级管理员可在这里创建分馆长账号（登录手机号）；教练账号在「教练管理」创建，学员账号在新增学员时自动开通（账号=姓名，初始密码 123），学员账号重置密码统一重置为 123'
+          : '分馆长可管理本馆教练员与学员账号的停用与密码重置；教练账号在「教练管理」创建，学员账号在新增学员时自动开通（账号=姓名，初始密码 123），学员账号重置密码统一重置为 123'}
       </Text>
 
       <Modal
         open={createOpen}
-        title="新建账号"
+        title="新建分馆长账号"
         onCancel={() => setCreateOpen(false)}
         onOk={() => form.submit()}
         destroyOnClose
@@ -189,15 +193,13 @@ export default function SystemUsers() {
           <Form.Item name="realName" label="姓名 *" rules={[{ required: true, message: '姓名不能为空' }]}>
             <Input maxLength={50} />
           </Form.Item>
-          <Form.Item name="role" label="角色 *" rules={[{ required: true }]}>
-            <Radio.Group
-              options={creatableRoles.map((r) => ({ label: ROLE_LABEL[r], value: r }))}
-            />
-          </Form.Item>
           <Form.Item
             name="initialPassword" label="初始密码 *"
-            extra="创建时下发给本人，可直接登录使用（PRD 3.3 规则 2）"
-            rules={[{ required: true, message: '初始密码不能为空' }]}
+            extra="默认 123456，可修改（至少 6 位）；创建时下发给本人，可直接登录使用（PRD 3.3 规则 2）"
+            rules={[
+              { required: true, message: '初始密码不能为空' },
+              { min: 6, max: 32, message: '初始密码长度为 6–32 位' },
+            ]}
           >
             <Input.Password />
           </Form.Item>

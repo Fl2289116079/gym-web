@@ -1,22 +1,28 @@
-/** 学员积分区块（PRD FR-15）：积分记录（分页）+「增加积分」入口 */
+/** 学员积分区块（PRD FR-15）：积分记录（分页）+「调整积分」入口（增加 / 扣减） */
 import { useEffect, useState } from 'react'
 import { Button, Table, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { PlusOutlined } from '@ant-design/icons'
+import { SwapOutlined } from '@ant-design/icons'
 import { studentApi } from '@/api/students'
 import { fmtDateTime, fmtDelta } from '@/utils/format'
 import { POINT_TYPE_LABEL } from '@/types'
-import type { PointLog, PointType, Student } from '@/types'
-import PointAddModal from './PointAddModal'
+import type { PointLog, PointType } from '@/types'
+import PointChangeModal from '@/pages/points/PointChangeModal'
 
 const { Text } = Typography
 const PAGE_SIZE = 10
 
+const TYPE_COLOR: Record<PointType, string> = {
+  DAILY_REWARD: 'gold',
+  MANUAL: 'blue',
+  MANUAL_DEDUCT: 'red',
+}
+
 /**
- * pointCount 由抽屉持有：props.student 是列表行的快照，加分后余额要靠返回值更新，不能回读快照。
+ * pointCount 由父组件持有：props.student 是列表行的快照，调整后余额要靠返回值更新，不能回读快照。
  */
 export default function PointSection(props: {
-  student: Student
+  student: { id: number; name: string }
   pointCount: number
   onAdded: (after: number) => void
 }) {
@@ -25,7 +31,7 @@ export default function PointSection(props: {
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
-  const [addOpen, setAddOpen] = useState(false)
+  const [changeOpen, setChangeOpen] = useState(false)
 
   const load = (next = 1) => {
     setLoading(true)
@@ -49,7 +55,7 @@ export default function PointSection(props: {
     { title: '时间', dataIndex: 'createdAt', width: 150, render: fmtDateTime },
     {
       title: '类型', dataIndex: 'type', width: 90,
-      render: (t: PointType) => <Tag color={t === 'DAILY_REWARD' ? 'gold' : 'blue'}>{POINT_TYPE_LABEL[t] ?? t}</Tag>,
+      render: (t: PointType) => <Tag color={TYPE_COLOR[t] ?? 'default'}>{POINT_TYPE_LABEL[t] ?? t}</Tag>,
     },
     {
       title: '积分变动', dataIndex: 'delta', width: 90,
@@ -65,7 +71,7 @@ export default function PointSection(props: {
     <>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
         <Text type="secondary" style={{ fontSize: 12 }}>共 {total} 条</Text>
-        <Button size="small" icon={<PlusOutlined />} onClick={() => setAddOpen(true)}>增加积分</Button>
+        <Button size="small" icon={<SwapOutlined />} onClick={() => setChangeOpen(true)}>调整积分</Button>
       </div>
       <Table
         rowKey="id"
@@ -84,13 +90,14 @@ export default function PointSection(props: {
         locale={{ emptyText: '暂无积分记录' }}
         scroll={{ x: 640 }}
       />
-      {addOpen && (
-        <PointAddModal
-          student={student}
+      {changeOpen && (
+        <PointChangeModal
+          studentId={student.id}
+          studentName={student.name}
           current={props.pointCount}
-          onCancel={() => setAddOpen(false)}
+          onCancel={() => setChangeOpen(false)}
           onSaved={(r) => {
-            setAddOpen(false)
+            setChangeOpen(false)
             props.onAdded(r.after)
             load(1)
           }}

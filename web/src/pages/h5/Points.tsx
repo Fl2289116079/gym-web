@@ -45,11 +45,6 @@ export default function H5Points() {
             {profile ? profile.pointCount : '—'}
           </div>
           <Text type="secondary" style={{ fontSize: 13 }}>我的积分</Text>
-          <div style={{ marginTop: 8 }}>
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              每天首次签到消课 +300 积分，当天不重复获得
-            </Text>
-          </div>
         </div>
       </Card>
 

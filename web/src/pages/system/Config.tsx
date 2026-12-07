@@ -1,7 +1,9 @@
-/** 阈值配置（PRD FR-14 / 4.12 规则 2）：课时预警阈值（默认 3）+ 临到期天数（默认 7） */
+/** 阈值配置（PRD FR-14 / 4.12 规则 2）：课时预警阈值（默认 3）+ 临到期天数（默认 7）。
+ *  保存后立即刷新全站的阈值缓存：其它账号（分馆长、教练、学员）的页面在下次进入或切回窗口时按新阈值计算 */
 import { useEffect, useState } from 'react'
 import { Button, Card, Form, InputNumber, Typography, message } from 'antd'
 import { systemApi } from '@/api/system'
+import { useConfigStore } from '@/stores/config'
 import type { SysConfig } from '@/types'
 
 const { Text } = Typography
@@ -9,6 +11,7 @@ const { Text } = Typography
 export default function SystemConfig() {
   const [form] = Form.useForm<SysConfig>()
   const [loading, setLoading] = useState(false)
+  const loadConfig = useConfigStore((s) => s.load)
 
   useEffect(() => {
     systemApi.configGet().then((c) => form.setFieldsValue(c)).catch(() => undefined)
@@ -18,7 +21,9 @@ export default function SystemConfig() {
     setLoading(true)
     try {
       await systemApi.configUpdate(values)
-      message.success('配置已保存，列表预警着色将按新阈值生效（PRD 4.3 规则 5）')
+      // 本机立即生效；其它账号的页面在切换页面或窗口重新获得焦点时自动拉取新阈值
+      await loadConfig()
+      message.success('配置已保存，全部账号的预警着色将按新阈值生效（PRD 4.3 规则 5）')
     } catch {
       /* 拦截器已提示 */
     } finally {
@@ -29,7 +34,7 @@ export default function SystemConfig() {
   return (
     <Card title="预警阈值配置" style={{ maxWidth: 480 }}>
       <Text type="secondary" style={{ display: 'block', marginBottom: 16 }}>
-        默认值继承单机版：课时阈值 3、临到期天数 7（PRD 4.3 / config.py 预警阈值）
+        默认值继承单机版：课时阈值 3、临到期天数 7（PRD 4.3）。保存后对全馆所有账号生效；不限次卡学员没有课时余额，只按到期天数预警。
       </Text>
       <Form form={form} layout="vertical" onFinish={onSave}>
         <Form.Item

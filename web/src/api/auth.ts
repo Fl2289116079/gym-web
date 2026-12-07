@@ -1,8 +1,9 @@
 /** 认证与账号管理 API（PRD 附录 A：/auth、/admin/users） */
 import { get, post, put } from './request'
-import type { Account, LoginResult, Role } from '@/types'
+import type { Account, BranchAdminCreate, LoginResult, Role } from '@/types'
 
 export const authApi = {
+  /** 登录：账号 + 密码（教练/分馆长/超管为手机号，学员为姓名） */
   login: (username: string, password: string) =>
     post<LoginResult>('/auth/login', { username, password }),
 
@@ -18,14 +19,17 @@ export const accountApi = {
   list: (role: Role | '', pageNum: number, pageSize: number, keyword?: string) =>
     get<{ total: number; list: Account[] }>('/admin/users', { role: role || undefined, keyword, pageNum, pageSize }),
 
-  /** 新建账号：超管建分馆长；分馆长建教练/学员 */
-  create: (data: { username: string; realName: string; role: Role; initialPassword: string }) =>
-    post<Account>('/admin/users', data),
+  /**
+   * 超管新建分馆长账号（登录名为手机号，密码留空用默认 123456）。
+   * v1.2.0 起教练账号在「教练管理」创建、学员账号随新增学员自动开通，都不走这里。
+   */
+  create: (data: BranchAdminCreate) =>
+    post<{ username: string; initialPassword: string }>('/admin/users', data),
 
   /** 启用/停用 */
-  setStatus: (userId: number, status: number) => put<Account>(`/admin/users/${userId}`, { status }),
+  setStatus: (userId: number, status: number) => put<null>(`/admin/users/${userId}`, { status }),
 
-  /** 重置密码（分馆长重置教练/学员密码，PRD 3.3；对齐后端 POST /admin/users/{id}/reset-password） */
+  /** 重置密码（分馆长重置教练/学员密码，PRD 3.3；学员账号统一重置为 123） */
   resetPassword: (userId: number, newPassword: string) =>
     post<null>(`/admin/users/${userId}/reset-password`, { targetUserId: userId, newPassword }),
 }

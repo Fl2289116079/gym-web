@@ -1,9 +1,10 @@
-/** 看板/报表/导出/扫码签到/系统管理/学员端 API（PRD 附录 A） */
-import { get, post, put, download } from './request'
+/** 看板/报表/导出/排课/积分栏目/系统管理/学员端 API（PRD 附录 A） */
+import dayjs from 'dayjs'
+import { get, post, put, del, download } from './request'
 import type {
-  ActiveStudentRow, ConsumptionReportRow, DashboardSummary, DictItem,
-  LessonSession, MeProfile, OperationLog, PageData, Consumption,
-  PointLog, Renewal, RenewalReportRow, SysConfig,
+  ActiveStudentRow, Consumption, ConsumptionReportRow, DashboardSummary, DictItem,
+  MeProfile, OperationLog, PageData, PointLog, PointStudent, Renewal, RenewalReportRow,
+  ScheduleClass, ScheduleSave, SysConfig,
 } from '@/types'
 
 export const dashboardApi = {
@@ -34,19 +35,24 @@ export const exportApi = {
   report: () => download('/export/report', undefined, `综合报表_${today()}.xlsx`),
 }
 
-export const sessionApi = {
-  /** 发起课堂签到会话（二维码链接，PRD 4.7.2） */
-  create: (project: string) => post<LessonSession>('/sessions', { project }),
+/** 排课（PRD 4.14 FR-16）：教练只看/只排自己的课，分馆长/超管可给任意教练排课 */
+export const scheduleApi = {
+  list: (date: string, coachId?: number) => get<ScheduleClass[]>('/schedule', { date, coachId }),
+  /** 新增排课，返回生成的节数（选了每周重复时会多于 1） */
+  create: (data: ScheduleSave) => post<number>('/schedule', data),
+  remove: (id: number) => del<null>(`/schedule/${id}`),
+}
 
-  /** 会话详情 + 已签到名单（教练端轮询） */
-  detail: (token: string) => get<LessonSession>(`/sessions/${token}`),
-
-  /** 学员扫码签到（幂等，PRD 6.5.2） */
-  checkin: (token: string) => post<{ studentName: string; afterCount: number }>(`/sessions/${token}/checkin`),
+/** 积分栏目（v1.2.0）：学员按姓名排序、可按姓名检索 */
+export const pointsApi = {
+  students: (keyword: string | undefined, pageNum = 1, pageSize = 20) =>
+    get<PageData<PointStudent>>('/points/students', { keyword, pageNum, pageSize }),
 }
 
 export const systemApi = {
-  dictList: (dictType: 'PROJECT' | 'LESSON_TYPE') => get<DictItem[]>('/dict', { dictType }),
+  /** 字典项；includeDisabled=true 时连已停用项一起返回（字典管理页用，各处下拉只取启用项） */
+  dictList: (dictType: 'PROJECT' | 'LESSON_TYPE', includeDisabled = false) =>
+    get<DictItem[]>('/dict', { dictType, includeDisabled }),
 
   dictCreate: (dictType: 'PROJECT' | 'LESSON_TYPE', label: string) =>
     post<DictItem>('/dict', { dictType, label }),
@@ -54,6 +60,7 @@ export const systemApi = {
   dictUpdate: (id: number, label: string, sort: number, status: number) =>
     put<DictItem>(`/dict/${id}`, { label, sort, status }),
 
+  /** 预警阈值：任何已登录角色可读（阈值改动要同步到每个子账号的预警计算） */
   configGet: () => get<SysConfig>('/configs'),
 
   configUpdate: (data: SysConfig) => put<null>('/configs', data),
@@ -73,6 +80,7 @@ export const meApi = {
     get<PageData<PointLog>>('/me/point-logs', { pageNum, pageSize }),
 }
 
+/** 导出文件名里的日期按本地时区取（原实现用 toISOString 取的是 UTC 日期，北京时间 0–8 点会差一天） */
 function today(): string {
-  return new Date().toISOString().slice(0, 10)
+  return dayjs().format('YYYY-MM-DD')
 }

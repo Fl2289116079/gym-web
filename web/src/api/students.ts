@@ -1,7 +1,7 @@
-/** 学员/教练/续费/调整 API（PRD 附录 A：/students、/coaches） */
+/** 学员/教练/续费/调整/消课 API（PRD 附录 A：/students、/coaches、/consumptions） */
 import { get, post, put, del } from './request'
 import type {
-  AdjustLog, Coach, CoachSave, ConsumeResult, Consumption, ConsumptionQuery,
+  AdjustLog, Coach, CoachCreateResult, CoachSave, ConsumeItem, ConsumePrecheckItem, ConsumeResult, Consumption, ConsumptionQuery,
   PageData, PointAddResult, PointLog, Renewal, RenewInput, RenewResult, Student, StudentDetail, StudentQuery, StudentSave,
 } from '@/types'
 
@@ -9,11 +9,27 @@ export const studentApi = {
   list: (q: Partial<StudentQuery>) =>
     get<PageData<Student>>('/students', { pageNum: 1, pageSize: 20, ...q }),
 
+  /**
+   * 取出筛选条件下的全部学员（逐页取完）。后端单页上限是 100，
+   * 消课工作台、记录筛选、排课选人这类不分页的场景不能只取第一页，否则学员超过 100 人后后面的选不到。
+   */
+  listAll: async (q: Partial<StudentQuery> = {}): Promise<Student[]> => {
+    const list: Student[] = []
+    // 50 页 × 100 条的上限只为防御接口异常时死循环
+    for (let pageNum = 1; pageNum <= 50; pageNum++) {
+      const data = await studentApi.list({ ...q, pageNum, pageSize: 100 })
+      list.push(...data.list)
+      if (data.list.length === 0 || list.length >= data.total) break
+    }
+    return list
+  },
+
   detail: (id: number) => get<StudentDetail>(`/students/${id}`),
 
-  create: (data: StudentSave) => post<Student>('/students', data),
+  /** 新增学员，返回学员 ID（Long 全局序列化为字符串）；学员账号随档案自动开通 */
+  create: (data: StudentSave) => post<string>('/students', data),
 
-  update: (id: number, data: StudentSave) => put<Student>(`/students/${id}`, data),
+  update: (id: number, data: StudentSave) => put<null>(`/students/${id}`, data),
 
   /** 归档删除（PRD 4.3：逻辑删除） */
   archive: (id: number) => del<null>(`/students/${id}`),
@@ -24,16 +40,20 @@ export const studentApi = {
 
   adjustLogs: (id: number) => get<AdjustLog[]>(`/students/${id}/adjust-logs`),
 
-  /** 续费（事务：课时累加 + 到期更新 + 留痕，PRD 4.5） */
+  /** 续费（事务：课时累加 + 到期更新 + 留痕，PRD 4.5；不限次学员只延长有效期） */
   renew: (id: number, data: RenewInput) => post<RenewResult>(`/students/${id}/renew`, data),
 
-  /** 课时调整（原因必填 + 留痕，PRD 4.6） */
+  /** 课时调整（原因必填 + 留痕，PRD 4.6；不限次学员不可调整） */
   adjust: (id: number, delta: number, reason: string) =>
     post<{ beforeCount: number; afterCount: number }>(`/students/${id}/adjust`, { delta, reason }),
 
   /** 增加积分（PRD FR-15：写流水；教练仅所带学员） */
   addPoints: (id: number, points: number, remark: string) =>
     post<PointAddResult>(`/students/${id}/points/add`, { points, remark }),
+
+  /** 扣减积分（v1.2.0：余额不足时后端拒绝） */
+  deductPoints: (id: number, points: number, remark: string) =>
+    post<PointAddResult>(`/students/${id}/points/deduct`, { points, remark }),
 
   /** 积分流水（倒序分页） */
   pointLogs: (id: number, pageNum = 1, pageSize = 20) =>
@@ -42,12 +62,16 @@ export const studentApi = {
   /** 批量指派教练（PRD 4.4） */
   assignCoach: (studentIds: number[], coachId: number | null) =>
     post<null>('/students/assign-coach', { studentIds, coachId }),
+
+  /** 为存量学员开通学员端账号：账号=姓名（重名自动加序号），初始密码 123（v1.2.0） */
+  openAccount: (id: number) =>
+    post<{ username: string; initialPassword: string }>(`/students/${id}/account`),
 }
 
 export const coachApi = {
   list: (keyword?: string) => get<Coach[]>('/coaches', { keyword }),
 
-  create: (data: CoachSave) => post<Coach>('/coaches', data),
+  create: (data: CoachSave) => post<CoachCreateResult>('/coaches', data),
 
   update: (id: number, data: CoachSave) => put<Coach>(`/coaches/${id}`, data),
 
@@ -57,13 +81,13 @@ export const coachApi = {
 
 /** 批量消课相关（PRD 附录 A：/consumptions） */
 export const consumptionApi = {
-  /** 批量消课前预检：当日已消课提示数据 + 本次可获得的每日上课积分（PRD 4.7.1 规则 4、4.13 规则 2） */
+  /** 消课前预检：当日已消课提示、每日上课积分、是否不限次（PRD 4.7.1 规则 4、4.13 规则 2） */
   precheck: (studentIds: number[]) =>
-    post<{ name: string; lessonCount: number; todayCount: number; pointReward: number }[]>('/consumptions/precheck', { studentIds }),
+    post<ConsumePrecheckItem[]>('/consumptions/precheck', { studentIds }),
 
-  /** 批量消课：任一失败整批回滚（PRD 6.5.1） */
-  batchConsume: (studentIds: number[]) =>
-    post<ConsumeResult[]>('/consumptions/batch', { studentIds }),
+  /** 批量消课：逐人带本次消课数（缺省 1）；任一失败整批回滚（PRD 6.5.1） */
+  batchConsume: (items: ConsumeItem[]) =>
+    post<ConsumeResult[]>('/consumptions/batch', { items }),
 
   list: (q: Partial<ConsumptionQuery>) =>
     get<PageData<Consumption>>('/consumptions', { pageNum: 1, pageSize: 20, ...q }),

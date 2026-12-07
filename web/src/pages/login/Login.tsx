@@ -1,4 +1,5 @@
-/** 登录页（PRD FR-01）：手机号 + 密码，登录后按角色跳转 */
+/** 登录页（PRD FR-01）：账号 + 密码，登录后按角色跳转。
+ *  v1.2.0：输入框「手机号」改为「账号」——教练/分馆长/超管用手机号，学员用姓名登录 */
 import { useState } from 'react'
 import { Button, Card, Form, Input, message } from 'antd'
 import { UserOutlined, LockOutlined } from '@ant-design/icons'
@@ -12,7 +13,7 @@ interface LoginForm {
   password: string
 }
 
-/** 按角色跳转（PRD 4.1 规则 1）：分馆长/超管→看板；教练→消课签到；学员→H5 首页 */
+/** 按角色跳转（PRD 4.1 规则 1）：分馆长/超管→看板；教练→消课签到页；学员→H5 首页 */
 function homeOf(role: Role): string {
   switch (role) {
     case 'STUDENT':
@@ -61,8 +62,8 @@ export default function Login() {
     >
       <Card style={{ width: 380, maxWidth: '100%', borderRadius: 12 }} title={null}>
         <div style={{ textAlign: 'center', marginBottom: 24 }}>
-          <div style={{ fontSize: 20, fontWeight: 700, color: '#1D1D1F' }}>
-            教务系统
+          <div style={{ fontSize: 22, fontWeight: 700, color: '#1D1D1F', whiteSpace: 'nowrap' }}>
+            教务统一管理系统
           </div>
           <div style={{ fontSize: 13, color: '#86868B', marginTop: 6 }}>
             馆长 / 教练 / 学员统一登录入口
@@ -71,12 +72,9 @@ export default function Login() {
         <Form<LoginForm> onFinish={onFinish} size="large">
           <Form.Item
             name="username"
-            rules={[
-              { required: true, message: '请输入手机号' },
-              { pattern: /^1\d{10}$/, message: '请输入 11 位手机号' },
-            ]}
+            rules={[{ required: true, message: '请输入账号' }, { max: 50, message: '账号长度不能超过 50 位' }]}
           >
-            <Input prefix={<UserOutlined />} placeholder="手机号" maxLength={11} autoComplete="username" />
+            <Input prefix={<UserOutlined />} placeholder="账号" maxLength={50} autoComplete="username" />
           </Form.Item>
           <Form.Item name="password" rules={[{ required: true, message: '请输入密码' }]}>
             <Input.Password prefix={<LockOutlined />} placeholder="密码" autoComplete="current-password" />

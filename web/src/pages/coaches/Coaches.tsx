@@ -58,8 +58,9 @@ export default function Coaches() {
 
   const onCreate = async (values: CoachForm) => {
     try {
-      await coachApi.create({ ...values, name: values.name.trim(), phone: values.phone.trim() })
-      message.success(`教练已创建，初始密码：${values.initialPassword}（请线下告知教练）`)
+      // 提示用后端实际生效的密码，不用表单值（此前改过表单值时提示的密码登不上，QA D-7）
+      const created = await coachApi.create({ ...values, name: values.name.trim(), phone: values.phone.trim() })
+      message.success(`教练已创建，登录手机号：${values.phone.trim()}，初始密码：${created.initialPassword}（请线下告知教练）`)
       setFormOpen(false)
       load()
     } catch {
@@ -86,8 +87,8 @@ export default function Coaches() {
     setAssignTarget(coach)
     setAssignCoachId(coach.id)
     try {
-      const data = await studentApi.list({ pageNum: 1, pageSize: 500 })
-      setStudents(data.list)
+      const data = await studentApi.listAll()
+      setStudents(data)
     } catch {
       /* 拦截器已提示 */
     }

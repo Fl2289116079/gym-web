@@ -1,6 +1,10 @@
-/** 字典管理（PRD FR-14 / 4.12 规则 1）：项目与课时类型的增删改 */
+/** 字典管理（PRD FR-14 / 4.12 规则 1）：项目与课时类型的增改与启停。
+ *  v1.2.0：学习项目初始项改为 跆拳道 / 跆拳道私教 / 空手道 / 空手道私教，旧项目停用而不删除；
+ *  默认只列启用项，勾选「显示已停用项」可查看并重新启用 */
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Card, Input, Modal, Popconfirm, Space, Switch, Table, Tabs, Tag, Typography, message } from 'antd'
+import {
+  Button, Card, Checkbox, Input, Modal, Space, Switch, Table, Tabs, Tag, Typography, message,
+} from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import { systemApi } from '@/api/system'
@@ -16,19 +20,20 @@ export default function SystemDict() {
   const [type, setType] = useState<'PROJECT' | 'LESSON_TYPE'>('PROJECT')
   const [rows, setRows] = useState<DictItem[]>([])
   const [loading, setLoading] = useState(false)
+  const [showDisabled, setShowDisabled] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [label, setLabel] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      setRows(await systemApi.dictList(type))
+      setRows(await systemApi.dictList(type, showDisabled))
     } catch {
       /* 拦截器已提示 */
     } finally {
       setLoading(false)
     }
-  }, [type])
+  }, [type, showDisabled])
 
   useEffect(() => {
     load()
@@ -70,7 +75,7 @@ export default function SystemDict() {
       render: (s: number) => (s === 1 ? <Tag color="green">启用</Tag> : <Tag color="red">停用</Tag>),
     },
     {
-      title: '操作', key: 'op', width: 120,
+      title: '操作', key: 'op', width: 140,
       render: (_, item) => (
         <Space size={4}>
           <Switch
@@ -78,20 +83,26 @@ export default function SystemDict() {
             checked={item.status === 1}
             onChange={(v) => toggleItem(item, v ? 1 : 0)}
           />
-          <Popconfirm
-            title="停用后新表单不可选，历史数据不受影响"
-            onConfirm={() => toggleItem(item, item.status === 1 ? 0 : 1)}
-            disabled
-          >
-            <Button type="link" size="small" disabled>说明</Button>
-          </Popconfirm>
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            {item.status === 1 ? '停用后新表单不可选，历史数据不受影响' : '重新启用'}
+          </Text>
         </Space>
       ),
     },
   ]
 
   return (
-    <Card title="字典管理">
+    <Card
+      title="字典管理"
+      extra={(
+        <Checkbox
+          checked={showDisabled}
+          onChange={(e) => setShowDisabled(e.target.checked)}
+        >
+          显示已停用项
+        </Checkbox>
+      )}
+    >
       <Tabs
         activeKey={type}
         onChange={(k) => setType(k as 'PROJECT' | 'LESSON_TYPE')}
@@ -107,7 +118,8 @@ export default function SystemDict() {
                 </Space>
                 <Table rowKey="id" size="small" loading={loading} columns={columns} dataSource={rows} pagination={false} scroll={isMobile ? { x: 460 } : undefined} />
                 <Text type="secondary" style={{ display: 'block', marginTop: 8 }}>
-                  初始 10 项来自单机版（跆拳道、跳绳、中考体育、体适能、篮球、足球、羽毛球、舞蹈、美术、音乐，PRD 4.3）
+                  初始 4 项：跆拳道、跆拳道私教、空手道、空手道私教（v1.2.0 起）。此前单机版的其它项目已停用，
+                  历史学员的项目值不受影响；勾选右上角「显示已停用项」可查看并重新启用
                 </Text>
               </>
             ),
