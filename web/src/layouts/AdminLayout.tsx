@@ -59,6 +59,14 @@ export default function AdminLayout() {
   // 系统管理子路由统一高亮
   const openKeys = location.pathname.startsWith('/system') ? ['/system'] : []
 
+  /** 手机抽屉菜单的展开项：抽屉常驻不卸载（见 forceRender），所以改为受控，每次打开按当前路由重置 */
+  const [drawerOpenKeys, setDrawerOpenKeys] = useState<string[]>(openKeys)
+
+  const openMenu = () => {
+    setDrawerOpenKeys(openKeys)
+    setMenuOpen(true)
+  }
+
   const handleLogout = async () => {
     try {
       await authApi.logout()
@@ -74,37 +82,34 @@ export default function AdminLayout() {
     setMenuOpen(false)
   }
 
-  const menu = (
-    <Menu
-      mode="inline"
-      selectedKeys={[selectedKey]}
-      defaultOpenKeys={openKeys}
-      items={items}
-      onClick={({ key }) => goTo(key)}
-    />
-  )
+  const menuProps = {
+    mode: 'inline' as const,
+    selectedKeys: [selectedKey],
+    items,
+    onClick: ({ key }: { key: string }) => goTo(key),
+  }
 
   return (
     <Layout className="fill-viewport">
       {isMobile ? (
-        // 每次打开重新挂载菜单，defaultOpenKeys 才会跟随当前路由
+        // 抽屉常驻挂载、不随关闭卸载（原先 destroyOnHidden）：整棵抽屉加菜单现场挂载会卡住滑入动画的第一帧，手机上就是那一下卡顿
         <Drawer
           placement="left"
           open={menuOpen}
           width={256}
           title="教务系统"
           onClose={() => setMenuOpen(false)}
-          destroyOnHidden
+          forceRender
           styles={{ body: { padding: 0 } }}
         >
-          {menu}
+          <Menu {...menuProps} openKeys={drawerOpenKeys} onOpenChange={(keys) => setDrawerOpenKeys(keys)} />
         </Drawer>
       ) : (
         <Sider theme="light" width={200} style={{ borderRight: '1px solid #f0f0f0' }}>
           <div style={{ padding: '20px 16px', fontSize: 16, fontWeight: 700, color: '#1D1D1F' }}>
             教务系统
           </div>
-          {menu}
+          <Menu {...menuProps} defaultOpenKeys={openKeys} />
         </Sider>
       )}
       <Layout>
@@ -125,7 +130,7 @@ export default function AdminLayout() {
               type="text"
               aria-label="打开菜单"
               icon={<MenuOutlined style={{ fontSize: 18 }} />}
-              onClick={() => setMenuOpen(true)}
+              onClick={openMenu}
             />
           )}
           <Space>
