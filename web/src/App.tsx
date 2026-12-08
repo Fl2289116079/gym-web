@@ -7,6 +7,7 @@ import { RequireAuth, RequireStaff, RequireSuper } from '@/router/guard'
 import Login from '@/pages/login/Login'
 import ChangePassword from '@/pages/login/ChangePassword'
 import Dashboard from '@/pages/dashboard/Dashboard'
+import MonthRenewals from '@/pages/dashboard/MonthRenewals'
 import Students from '@/pages/students/Students'
 import Coaches from '@/pages/coaches/Coaches'
 import Consume from '@/pages/consume/Consume'
@@ -19,6 +20,7 @@ import SystemUsers from '@/pages/system/Users'
 import SystemDict from '@/pages/system/Dict'
 import SystemConfig from '@/pages/system/Config'
 import SystemLogs from '@/pages/system/Logs'
+import SystemVersions from '@/pages/system/Versions'
 import H5Home from '@/pages/h5/Home'
 import H5Records from '@/pages/h5/Records'
 import H5Renewals from '@/pages/h5/Renewals'
@@ -37,6 +39,7 @@ const router = createBrowserRouter([
     ),
     children: [
       { path: '/', element: <Dashboard /> },
+      { path: '/dashboard/renewals', element: <MonthRenewals /> },
       { path: '/students', element: <Students /> },
       { path: '/coaches', element: <Coaches /> },
       { path: '/consume', element: <Consume /> },
@@ -53,6 +56,14 @@ const router = createBrowserRouter([
         element: (
           <RequireSuper>
             <SystemLogs />
+          </RequireSuper>
+        ),
+      },
+      {
+        path: '/system/versions',
+        element: (
+          <RequireSuper>
+            <SystemVersions />
           </RequireSuper>
         ),
       },

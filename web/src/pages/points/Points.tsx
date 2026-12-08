@@ -1,20 +1,25 @@
 /** 积分栏目（PRD FR-15，v1.2.0 新增独立菜单）：学员按姓名排序、可按姓名检索，点击学员查看积分余额与增减记录。
- *  超管 / 分馆长看全馆并可增减，教练只看所带学员；增减走 PointChangeModal */
+ *  v1.3.0：新增自定义快捷设置，配置后显示在积分页面，选中学员后点击即可一键增减积分。 */
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Card, Col, Empty, Input, Row, Table, Tag, Typography } from 'antd'
+import { Button, Card, Col, Empty, Input, Row, Space, Table, Tag, Typography, message } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { SwapOutlined } from '@ant-design/icons'
+import { SettingOutlined, SwapOutlined, ThunderboltOutlined } from '@ant-design/icons'
 import { pointsApi } from '@/api/system'
 import { studentApi } from '@/api/students'
+import { useAuthStore } from '@/stores/auth'
 import { fmtDateTime, fmtDelta } from '@/utils/format'
 import { POINT_TYPE_LABEL } from '@/types'
-import type { PointLog, PointStudent, PointType } from '@/types'
+import type { PointLog, PointPreset, PointStudent, PointType } from '@/types'
 import PointChangeModal from './PointChangeModal'
+import PointPresetModal from './PointPresetModal'
 
 const { Text } = Typography
 const PAGE_SIZE = 20
 
 export default function Points() {
+  const role = useAuthStore((s) => s.user?.role)
+  const manager = role === 'SUPER_ADMIN' || role === 'BRANCH_ADMIN'
+
   const [rows, setRows] = useState<PointStudent[]>([])
   const [total, setTotal] = useState(0)
   const [pageNum, setPageNum] = useState(1)
@@ -24,6 +29,9 @@ export default function Points() {
   /** 积分余额单独持有：调整后用返回值更新，不回读列表快照 */
   const [balance, setBalance] = useState(0)
   const [changeOpen, setChangeOpen] = useState(false)
+  const [presetModalOpen, setPresetModalOpen] = useState(false)
+  const [presets, setPresets] = useState<PointPreset[]>([])
+  const [applyingPresetId, setApplyingPresetId] = useState<number | null>(null)
   const [logVersion, setLogVersion] = useState(0)
 
   const load = useCallback(async () => {
@@ -39,9 +47,22 @@ export default function Points() {
     }
   }, [keyword, pageNum])
 
+  const loadPresets = useCallback(async () => {
+    try {
+      const list = await pointsApi.presets()
+      setPresets(list)
+    } catch {
+      /* 拦截器已提示 */
+    }
+  }, [])
+
   useEffect(() => {
     load()
   }, [load])
+
+  useEffect(() => {
+    loadPresets()
+  }, [loadPresets])
 
   const pick = (row: PointStudent) => {
     setCurrent(row)
@@ -53,8 +74,26 @@ export default function Points() {
     setBalance(after)
     setLogVersion((v) => v + 1)
     await load()
-    // 当前学员可能已翻到别页：仍以其最新余额为准
     if (current) setCurrent({ ...current, pointCount: after })
+  }
+
+  /** 一键应用快捷项（v1.3.0） */
+  const applyPreset = async (preset: PointPreset) => {
+    if (!current || applyingPresetId !== null) return
+    setApplyingPresetId(preset.id)
+    try {
+      const saved = preset.delta > 0
+        ? await studentApi.addPoints(current.studentId, preset.delta, preset.name)
+        : await studentApi.deductPoints(current.studentId, Math.abs(preset.delta), preset.name)
+      message.success(
+        `已为 ${saved.name} 执行「${preset.name}」${preset.delta > 0 ? `+${preset.delta}` : preset.delta} 积分，当前余额 ${saved.after}`,
+      )
+      await afterChange(saved.after)
+    } catch {
+      /* 拦截器已提示（如余额不足） */
+    } finally {
+      setApplyingPresetId(null)
+    }
   }
 
   const columns: ColumnsType<PointStudent> = [
@@ -111,11 +150,18 @@ export default function Points() {
           title={current ? `${current.name} 的积分` : '积分详情'}
           styles={{ body: { paddingTop: 12 } }}
           extra={
-            current && (
-              <Button type="primary" size="small" icon={<SwapOutlined />} onClick={() => setChangeOpen(true)}>
-                增加 / 扣减
-              </Button>
-            )
+            <Space size={8}>
+              {manager && (
+                <Button size="small" icon={<SettingOutlined />} onClick={() => setPresetModalOpen(true)}>
+                  快捷设置
+                </Button>
+              )}
+              {current && (
+                <Button type="primary" size="small" icon={<SwapOutlined />} onClick={() => setChangeOpen(true)}>
+                  增加 / 扣减
+                </Button>
+              )}
+            </Space>
           }
         >
           {!current ? (
@@ -127,6 +173,54 @@ export default function Points() {
                 <Text type="secondary">积分</Text>
                 <Tag style={{ marginLeft: 8 }}>{current.project}</Tag>
               </div>
+
+              {/* 快捷增减栏（v1.3.0）：配置后直接显示在积分页，一键增减 */}
+              {(presets.length > 0 || manager) && (
+                <div
+                  style={{
+                    background: '#FAFAFA',
+                    border: '1px solid #F0F0F0',
+                    borderRadius: 8,
+                    padding: '10px 12px',
+                    marginBottom: 14,
+                  }}
+                >
+                  <Space size={6} style={{ marginBottom: presets.length ? 8 : 0 }} wrap>
+                    <ThunderboltOutlined style={{ color: '#D48806' }} />
+                    <Text type="secondary" style={{ fontSize: 12 }}>快捷增减（点击即生效）：</Text>
+                    {presets.length === 0 && (
+                      <Text type="secondary" style={{ fontSize: 12 }}>
+                        暂未设置快捷项，
+                        <Button
+                          type="link"
+                          size="small"
+                          style={{ padding: 0, height: 'auto', fontSize: 12 }}
+                          onClick={() => setPresetModalOpen(true)}
+                        >
+                          立即配置
+                        </Button>
+                      </Text>
+                    )}
+                  </Space>
+                  {presets.length > 0 && (
+                    <Space size={8} wrap>
+                      {presets.map((p) => (
+                        <Button
+                          key={p.id}
+                          size="small"
+                          danger={p.delta < 0}
+                          loading={applyingPresetId === p.id}
+                          disabled={applyingPresetId !== null && applyingPresetId !== p.id}
+                          onClick={() => applyPreset(p)}
+                        >
+                          {p.name} {p.delta > 0 ? `+${p.delta}` : p.delta}
+                        </Button>
+                      ))}
+                    </Space>
+                  )}
+                </div>
+              )}
+
               <PointRecords studentId={current.studentId} version={logVersion} />
             </>
           )}
@@ -138,8 +232,19 @@ export default function Points() {
           studentId={current.studentId}
           studentName={current.name}
           current={balance}
+          presets={presets}
+          onOpenPresetSettings={manager ? () => setPresetModalOpen(true) : undefined}
           onCancel={() => setChangeOpen(false)}
           onSaved={(r) => { setChangeOpen(false); afterChange(r.after) }}
+        />
+      )}
+
+      {manager && (
+        <PointPresetModal
+          open={presetModalOpen}
+          presets={presets}
+          onClose={() => setPresetModalOpen(false)}
+          onChanged={loadPresets}
         />
       )}
     </Row>

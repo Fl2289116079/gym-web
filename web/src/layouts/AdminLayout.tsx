@@ -13,6 +13,7 @@ import { useConfigStore } from '@/stores/config'
 import { authApi } from '@/api/auth'
 import { ROLE_LABEL } from '@/types'
 import { useIsMobile } from '@/utils/responsive'
+import MonthlyBackupReminder from '@/components/MonthlyBackupReminder'
 
 const { Sider, Header, Content } = Layout
 
@@ -45,8 +46,9 @@ const MENU: MenuDef[] = [
       { key: '/system/users', label: '账号管理', roles: MANAGERS },
       { key: '/system/dict', label: '字典管理', roles: MANAGERS },
       { key: '/system/config', label: '阈值配置', roles: MANAGERS },
-      // 操作日志自 v1.2.0 起仅超管可见（服务端同步限定）
+      // 操作日志与更新日志/回档仅超管可见（服务端同步限定）
       { key: '/system/logs', label: '操作日志', roles: ['SUPER_ADMIN'] },
+      { key: '/system/versions', label: '更新日志与回档', roles: ['SUPER_ADMIN'] },
     ],
   },
 ]
@@ -195,6 +197,7 @@ export default function AdminLayout() {
           </Space>
         </Header>
         <Content style={{ padding: isMobile ? 12 : 24, background: '#F5F5F7', overflow: 'auto' }}>
+          <MonthlyBackupReminder />
           <Outlet />
         </Content>
       </Layout>

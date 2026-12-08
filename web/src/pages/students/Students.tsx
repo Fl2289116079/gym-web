@@ -6,6 +6,7 @@ import { Button, Card, Checkbox, Input, Popconfirm, Select, Space, Table,
 } from 'antd'
 import type { ColumnsType, TablePaginationConfig } from 'antd/es/table'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { useSearchParams } from 'react-router-dom'
 import { coachApi, studentApi } from '@/api/students'
 import { useDictStore } from '@/stores/dict'
 import { useAuthStore } from '@/stores/auth'
@@ -36,14 +37,28 @@ export default function Students() {
   const dict = useDictStore()
   const isMobile = useIsMobile()
   const threshold = useThreshold()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const alertParam = searchParams.get('alertOnly') === '1'
 
   const [rows, setRows] = useState<Student[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(false)
-  const [query, setQuery] = useState<{ project?: string; keyword?: string; alertOnly?: boolean }>({})
+  const [query, setQuery] = useState<{ project?: string; keyword?: string; alertOnly?: boolean }>(() => ({
+    alertOnly: alertParam || undefined,
+  }))
   const [pageNum, setPageNum] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const [coaches, setCoaches] = useState<Coach[]>([])
+
+  // 跟随路由参数（工作台「在册学员数」/「预警学员数」卡片跳转）
+  useEffect(() => {
+    setQuery((q) => {
+      const nextAlert = alertParam || undefined
+      if (Boolean(q.alertOnly) === Boolean(nextAlert)) return q
+      return { ...q, alertOnly: nextAlert }
+    })
+    setPageNum(1)
+  }, [alertParam])
 
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<Student | null>(null)
@@ -223,8 +238,13 @@ export default function Students() {
           onSearch={(v) => { setQuery((q) => ({ ...q, keyword: v })); setPageNum(1) }}
         />
         <Checkbox
-          checked={query.alertOnly}
-          onChange={(e) => { setQuery((q) => ({ ...q, alertOnly: e.target.checked })); setPageNum(1) }}
+          checked={Boolean(query.alertOnly)}
+          onChange={(e) => {
+            const checked = e.target.checked
+            setQuery((q) => ({ ...q, alertOnly: checked || undefined }))
+            setSearchParams(checked ? { alertOnly: '1' } : {}, { replace: true })
+            setPageNum(1)
+          }}
         >
           仅显示预警学员
         </Checkbox>

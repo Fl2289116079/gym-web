@@ -42,16 +42,19 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
 
   const flags = getAlerts(student.lessonCount, student.expireDate, threshold, student.unlimited)
   const tags = alertTags(flags, student.lessonCount, student.unlimited)
-  const totalRenewPrice = renewals.reduce((s, r) => s + r.price, 0)
-  const totalRenewLessons = renewals.reduce((s, r) => s + r.lessonCount, 0)
+  const totalRenewPrice = renewals.reduce((s, r) => s + Number(r.price ?? 0), 0)
+  const totalRenewLessons = renewals.reduce((s, r) => s + Number(r.lessonCount ?? 0), 0)
 
   const renewColumns: ColumnsType<Renewal> = [
     { title: '续费时间', dataIndex: 'renewTime', width: 150, render: fmtDateTime },
-    { title: '续费价格', dataIndex: 'price', width: 100, render: fmtMoney },
+    { title: '续费价格', dataIndex: 'price', width: 100, render: (v: number) => fmtMoney(Number(v)) },
     {
-      // 不限次学员的续费记录课时数为 0：只显示「延长有效期」
-      title: '续费课时', dataIndex: 'lessonCount', width: 100,
-      render: (v: number) => (student.unlimited ? '延长有效期' : `+${v} 课时`),
+      // 续费时支持切换限次/不限次（v1.3.0）：优先看该笔记录自身的 unlimited 标记
+      title: '续费课时', dataIndex: 'lessonCount', width: 110,
+      render: (v: number, r) => {
+        const isUnlim = r.unlimited === true || (r.unlimited == null && student.unlimited && v === 0)
+        return isUnlim ? <Tag color="purple">不限次续期</Tag> : `+${v} 课时`
+      },
     },
     { title: '新到期时间', dataIndex: 'expireDate', width: 110, render: (v: string | null) => (v ? fmtDate(v) : '-') },
     { title: '操作人', dataIndex: 'operatorName', width: 90 },

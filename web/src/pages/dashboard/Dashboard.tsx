@@ -51,6 +51,7 @@ export default function Dashboard() {
   const role = useAuthStore((s) => s.user?.role)
   const manager = role === 'SUPER_ADMIN' || role === 'BRANCH_ADMIN'
   const coach = role === 'COACH'
+  const navigate = useNavigate()
   const isMobile = useIsMobile()
   const [data, setData] = useState<DashboardSummary | null>(null)
   const [loading, setLoading] = useState(true)
@@ -128,7 +129,7 @@ export default function Dashboard() {
       <div>
         <Row gutter={[16, 16]}>
           <Col xs={24} md={12}>
-            <Card loading={loading}>
+            <Card loading={loading} style={{ cursor: 'pointer' }} onClick={() => navigate('/records')}>
               <Statistic title="今日消课人次" value={data?.todayConsumption ?? 0} prefix={<CheckCircleOutlined />} />
             </Card>
           </Col>
@@ -157,26 +158,27 @@ export default function Dashboard() {
 
   return (
     <div>
+      {/* 四个统计卡片均可点击直达对应明细，界面样式保持不变（v1.3.0） */}
       <Row gutter={[16, 16]}>
         <Col xs={12} md={6}>
-          <Card loading={loading}>
+          <Card loading={loading} style={{ cursor: 'pointer' }} onClick={() => navigate('/records')}>
             <Statistic title="今日消课人次" value={data?.todayConsumption ?? 0} prefix={<CheckCircleOutlined />} />
           </Card>
         </Col>
         {manager && (
           <>
             <Col xs={12} md={6}>
-              <Card loading={loading}>
+              <Card loading={loading} style={{ cursor: 'pointer' }} onClick={() => navigate('/students')}>
                 <Statistic title="在册学员数" value={data?.totalStudents ?? 0} prefix={<TeamOutlined />} />
               </Card>
             </Col>
             <Col xs={12} md={6}>
-              <Card loading={loading}>
+              <Card loading={loading} style={{ cursor: 'pointer' }} onClick={() => navigate('/students?alertOnly=1')}>
                 <Statistic title="预警学员数" value={data?.alertStudents ?? 0} prefix={<WarningOutlined />} />
               </Card>
             </Col>
             <Col xs={12} md={6}>
-              <Card loading={loading}>
+              <Card loading={loading} style={{ cursor: 'pointer' }} onClick={() => navigate('/dashboard/renewals')}>
                 <Statistic title="本月续费金额" value={data?.monthRenewalAmount ?? 0} prefix={<PayCircleOutlined />} formatter={(v) => fmtMoney(Number(v))} />
               </Card>
             </Col>

@@ -1,14 +1,17 @@
-/** 看板/报表/导出/排课/积分栏目/系统管理/学员端 API（PRD 附录 A） */
+/** 看板/报表/导出/排课/积分栏目/月度备份/版本回档/系统管理/学员端 API（PRD 附录 A） */
 import dayjs from 'dayjs'
-import { get, post, put, del, download } from './request'
+import { get, post, put, del, download, fetchBlob } from './request'
 import type {
   ActiveStudentRow, Consumption, ConsumptionReportRow, DashboardSummary, DictItem,
-  MeProfile, OperationLog, PageData, PointLog, PointStudent, Renewal, RenewalReportRow,
-  ScheduleClass, ScheduleSave, SysConfig,
+  MeProfile, MonthRenewalOverview, MonthlyBackupStatus, OperationLog, PageData, PointLog,
+  PointPreset, PointPresetInput, PointStudent, Renewal, RenewalReportRow, RollbackResult,
+  ScheduleClass, ScheduleSave, SnapshotItem, SnapshotOverview, SysConfig, VersionLog,
 } from '@/types'
 
 export const dashboardApi = {
   summary: () => get<DashboardSummary>('/dashboard/summary'),
+  /** 本月续费详情（v1.3.0，工作台第 4 张卡点击进入） */
+  monthRenewals: () => get<MonthRenewalOverview>('/dashboard/month-renewals'),
 }
 
 export const reportApi = {
@@ -43,10 +46,30 @@ export const scheduleApi = {
   remove: (id: number) => del<null>(`/schedule/${id}`),
 }
 
-/** 积分栏目（v1.2.0）：学员按姓名排序、可按姓名检索 */
+/** 积分栏目（v1.2.0）与积分快捷设置（v1.3.0） */
 export const pointsApi = {
   students: (keyword: string | undefined, pageNum = 1, pageSize = 20) =>
     get<PageData<PointStudent>>('/points/students', { keyword, pageNum, pageSize }),
+  presets: () => get<PointPreset[]>('/points/presets'),
+  createPreset: (data: PointPresetInput) => post<PointPreset>('/points/presets', data),
+  updatePreset: (id: number, data: PointPresetInput) => put<PointPreset>(`/points/presets/${id}`, data),
+  deletePreset: (id: number) => del<null>(`/points/presets/${id}`),
+}
+
+/** 月度学员数据本地备份（v1.3.0，仅分馆长/超管） */
+export const backupApi = {
+  monthlyStatus: () => get<MonthlyBackupStatus>('/backup/monthly/status'),
+  monthlyFile: () => fetchBlob('/backup/monthly/file', undefined, `学员数据备份_${today().slice(0, 7)}_${today()}.xlsx`),
+  confirmMonthly: (fileName: string, folderName?: string) =>
+    post<MonthlyBackupStatus>('/backup/monthly/confirm', { fileName, folderName: folderName ?? '' }),
+}
+
+/** 超管更新日志与版本数据存档/回档（v1.3.0，仅 SUPER_ADMIN） */
+export const versionApi = {
+  changelog: () => get<VersionLog[]>('/system/changelog'),
+  snapshots: () => get<SnapshotOverview>('/system/snapshots'),
+  createSnapshot: (title?: string) => post<SnapshotItem>('/system/snapshots', { title }),
+  rollback: (id: number, password: string) => post<RollbackResult>(`/system/snapshots/${id}/rollback`, { password }),
 }
 
 export const systemApi = {

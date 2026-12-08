@@ -110,6 +110,8 @@ export interface Renewal {
   studentId: number
   price: number
   lessonCount: number
+  /** 续费时选择的卡类型（v1.3.0）：true=不限次 false=限次，旧记录为空 */
+  unlimited?: boolean | null
   expireDate: string | null
   remark: string
   operatorName: string
@@ -118,9 +120,11 @@ export interface Renewal {
 
 export interface RenewInput {
   price: number
-  /** 普通课时卡 ≥1；不限次卡续费只延长有效期，不传 */
+  /** 续费目标卡类型（v1.3.0）：true=不限次 false=限次；可与学员原类型不同 */
+  unlimited?: boolean
+  /** 限次卡 ≥1；不限次卡续费只延长有效期，不传 */
   lessonCount?: number
-  /** 普通学员留空表示只加课时；不限次学员必填 */
+  /** 限次卡留空表示只加课时；不限次卡必填 */
   expireDate?: string
   remark?: string
 }
@@ -439,4 +443,105 @@ export interface MeProfile {
   expired: boolean
   /** 积分余额（PRD FR-15） */
   pointCount: number
+}
+
+// ---------- 本月续费详情（v1.3.0，工作台第 4 张卡进入） ----------
+export interface MonthRenewalRecord {
+  id: number
+  studentId: number
+  studentName: string
+  project: string
+  coachName: string | null
+  unlimited: boolean
+  price: number
+  lessonCount: number
+  expireDate: string | null
+  remark: string
+  operatorName: string | null
+  renewTime: string
+}
+
+export interface MonthRenewalOverview {
+  month: string
+  totalAmount: number
+  renewalCount: number
+  studentCount: number
+  monthDailyTrend: { date: string; amount: number }[]
+  renewalTrend: { date: string; amount: number }[]
+  records: MonthRenewalRecord[]
+}
+
+// ---------- 积分自定义快捷设置（v1.3.0） ----------
+export interface PointPreset {
+  id: number
+  name: string
+  /** 正数=增加，负数=扣减 */
+  delta: number
+  sort: number
+}
+
+export interface PointPresetInput {
+  name: string
+  delta: number
+  sort?: number
+}
+
+// ---------- 月度学员数据本地备份（v1.3.0） ----------
+export interface MonthlyBackupLog {
+  id: number
+  backupMonth: string
+  fileName: string
+  folderName: string
+  studentCount: number
+  operatorName: string
+  createdAt: string
+}
+
+export interface MonthlyBackupStatus {
+  currentMonth: string
+  backedUpThisMonth: boolean
+  studentCount: number
+  lastBackupAt?: string | null
+  lastBackupBy?: string | null
+  lastFileName?: string | null
+  lastFolderName?: string | null
+  recentLogs: MonthlyBackupLog[]
+}
+
+// ---------- 超管更新日志与版本回档（v1.3.0） ----------
+export interface VersionLog {
+  version: string
+  releaseDate: string
+  current: boolean
+  summary: string
+  added: string[]
+  changed: string[]
+  fixed: string[]
+  removed: string[]
+}
+
+export interface SnapshotItem {
+  id: number
+  versionTag: string
+  title: string
+  triggerType: 'VERSION' | 'MANUAL' | 'PRE_ROLLBACK'
+  summary: Record<string, number>
+  operatorName: string
+  createdAt: string
+}
+
+export interface SnapshotOverview {
+  currentVersion: string
+  maxSnapshots: number
+  rollbackEnabled: boolean
+  snapshots: SnapshotItem[]
+}
+
+export interface RollbackResult {
+  snapshotId: number
+  versionTag: string
+  title: string
+  studentCount: number
+  consumptionCount: number
+  renewalCount: number
 }

@@ -1,9 +1,11 @@
-/** 消课记录查询（PRD FR-09 / 4.8）：多维筛选（含学员姓名检索）+ 分页 + 统计条。
- *  v1.2.0：新增按学员姓名搜索；不限次学员的记录只显示签到时间，姓名后缀「（不限次）」 */
+/** 消课记录查询（PRD FR-09 / 4.8）：
+ *  v1.2.0：新增按学员姓名搜索；不限次学员的记录只显示签到时间，姓名后缀「（不限次）」。
+ *  v1.3.0：打开时默认按天浏览（仅显示当天记录），下方可左右翻页（一页一天）；
+ *  上方多维查询功能保持不变——输入任意条件查询后自动切入条件查询模式，可一键返回今天。 */
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Card, DatePicker, Input, Select, Space, Table, Typography } from 'antd'
+import { Button, Card, DatePicker, Input, Select, Space, Table, Tag, Typography } from 'antd'
 import type { ColumnsType, TablePaginationConfig } from 'antd/es/table'
-import { ReloadOutlined } from '@ant-design/icons'
+import { LeftOutlined, ReloadOutlined, RightOutlined } from '@ant-design/icons'
 import dayjs, { Dayjs } from 'dayjs'
 import { consumptionApi, coachApi, studentApi } from '@/api/students'
 import { useAuthStore } from '@/stores/auth'
@@ -12,6 +14,7 @@ import { fmtDateTime } from '@/utils/format'
 import { SOURCE_LABEL, type Coach, type Consumption, type Student } from '@/types'
 
 const { Text } = Typography
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
 /** 记录里的学员名：不限次学员加后缀，便于一眼区分（PRD 4.7.1） */
 const recordStudentName = (r: Consumption): string =>
@@ -28,11 +31,16 @@ export default function Records() {
   const [pageNum, setPageNum] = useState(1)
   const [pageSize, setPageSize] = useState(20)
 
-  // 筛选条件（默认最近 1 个月，PRD 4.8 / 对齐单机版 records_tab）
+  // 模式：day=默认按天翻页（打开仅显示当天，一页一天）；search=多维条件查询
+  const [mode, setMode] = useState<'day' | 'search'>('day')
+  const [browseDate, setBrowseDate] = useState<Dayjs>(() => dayjs())
+
+  // 条件查询筛选状态（保留原有全部筛选维度）
   const [studentId, setStudentId] = useState<number | undefined>()
-  const [studentName, setStudentName] = useState<string>('')
-  const [start, setStart] = useState<Dayjs>(dayjs().add(-1, 'month'))
-  const [end, setEnd] = useState<Dayjs>(dayjs())
+  const [nameInput, setNameInput] = useState('')
+  const [studentName, setStudentName] = useState('')
+  const [start, setStart] = useState<Dayjs | null>(null)
+  const [end, setEnd] = useState<Dayjs | null>(null)
   const [coachId, setCoachId] = useState<number | undefined>()
   const [project, setProject] = useState<string | undefined>()
   const [source, setSource] = useState<Consumption['source'] | undefined>()
@@ -43,17 +51,25 @@ export default function Records() {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const data = await consumptionApi.list({
-        studentId,
-        studentName: studentName || undefined,
-        start: start.format('YYYY-MM-DD'),
-        end: end.format('YYYY-MM-DD'),
-        coachId,
-        project,
-        source,
-        pageNum,
-        pageSize,
-      })
+      const params = mode === 'day'
+        ? {
+            start: browseDate.format('YYYY-MM-DD'),
+            end: browseDate.format('YYYY-MM-DD'),
+            pageNum,
+            pageSize: 100,
+          }
+        : {
+            studentId,
+            studentName: studentName || undefined,
+            start: start ? start.format('YYYY-MM-DD') : undefined,
+            end: end ? end.format('YYYY-MM-DD') : undefined,
+            coachId,
+            project,
+            source,
+            pageNum,
+            pageSize,
+          }
+      const data = await consumptionApi.list(params)
       setRows(data.list)
       setTotal(data.total)
     } catch {
@@ -61,7 +77,7 @@ export default function Records() {
     } finally {
       setLoading(false)
     }
-  }, [studentId, studentName, start, end, coachId, project, source, pageNum, pageSize])
+  }, [mode, browseDate, studentId, studentName, start, end, coachId, project, source, pageNum, pageSize])
 
   useEffect(() => {
     if (!dict.loaded) dict.load().catch(() => undefined)
@@ -74,6 +90,51 @@ export default function Records() {
   useEffect(() => {
     load()
   }, [load])
+
+  const isToday = browseDate.isSame(dayjs(), 'day')
+
+  const shiftDay = (offset: number) => {
+    const next = browseDate.add(offset, 'day')
+    if (next.isAfter(dayjs(), 'day')) return
+    setBrowseDate(next)
+    setMode('day')
+    setPageNum(1)
+  }
+
+  /** 清空筛选并回到按天浏览（今天） */
+  const resetToToday = () => {
+    setStudentId(undefined)
+    setNameInput('')
+    setStudentName('')
+    setStart(null)
+    setEnd(null)
+    setCoachId(undefined)
+    setProject(undefined)
+    setSource(undefined)
+    setBrowseDate(dayjs())
+    setMode('day')
+    setPageNum(1)
+  }
+
+  /** 是否存在任意查询条件 */
+  const hasAnyFilter = (override?: {
+    studentId?: number
+    studentName?: string
+    start?: Dayjs | null
+    end?: Dayjs | null
+    coachId?: number
+    project?: string
+    source?: Consumption['source']
+  }) => {
+    const sid = override && 'studentId' in override ? override.studentId : studentId
+    const sname = override && 'studentName' in override ? override.studentName : studentName
+    const st = override && 'start' in override ? override.start : start
+    const ed = override && 'end' in override ? override.end : end
+    const cid = override && 'coachId' in override ? override.coachId : coachId
+    const proj = override && 'project' in override ? override.project : project
+    const src = override && 'source' in override ? override.source : source
+    return Boolean(sid || sname || st || ed || cid || proj || src)
+  }
 
   const columns: ColumnsType<Consumption> = [
     { title: 'ID', dataIndex: 'id', width: 60 },
@@ -102,7 +163,7 @@ export default function Records() {
     },
   ]
 
-  const pagination: TablePaginationConfig = {
+  const searchPagination: TablePaginationConfig = {
     current: pageNum,
     pageSize,
     total,
@@ -111,17 +172,41 @@ export default function Records() {
     onChange: (p, s) => { setPageNum(p); setPageSize(s) },
   }
 
+  const dayLabel = `${browseDate.format('YYYY-MM-DD')}（${isToday ? '今天' : WEEKDAYS[browseDate.day()]}）`
+
   return (
     <Card
-      title="消课记录"
-      extra={<Text type="secondary">共 {total} 条消课记录</Text>}
+      title={
+        <Space size={8}>
+          <span>消课记录</span>
+          {mode === 'day'
+            ? <Tag color={isToday ? 'blue' : 'default'}>{dayLabel}</Tag>
+            : <Tag color="geekblue">条件查询</Tag>}
+        </Space>
+      }
+      extra={<Text type="secondary">{mode === 'day' ? `当日共 ${total} 条` : `共 ${total} 条消课记录`}</Text>}
     >
       <Space wrap style={{ marginBottom: 16 }}>
         <Input.Search
           style={{ width: 160 }}
           placeholder="学员姓名"
           allowClear
-          onSearch={(v) => { setStudentName(v.trim()); setPageNum(1) }}
+          value={nameInput}
+          onChange={(e) => {
+            const v = e.target.value
+            setNameInput(v)
+            if (!v) {
+              setStudentName('')
+              if (!hasAnyFilter({ studentName: '' })) setMode('day')
+              setPageNum(1)
+            }
+          }}
+          onSearch={(v) => {
+            const trimmed = v.trim()
+            setStudentName(trimmed)
+            setMode(hasAnyFilter({ studentName: trimmed }) ? 'search' : 'day')
+            setPageNum(1)
+          }}
         />
         <Select
           showSearch
@@ -130,18 +215,44 @@ export default function Records() {
           placeholder="指定学员"
           optionFilterProp="label"
           value={studentId}
-          onChange={(v) => { setStudentId(v); setPageNum(1) }}
+          onChange={(v) => {
+            setStudentId(v)
+            setMode(hasAnyFilter({ studentId: v }) ? 'search' : 'day')
+            setPageNum(1)
+          }}
           options={students.map((s) => ({ label: `${s.name}（${s.project}）`, value: s.id }))}
         />
-        <DatePicker value={start} onChange={(v) => { setStart(v ?? dayjs()); setPageNum(1) }} format="YYYY-MM-DD" />
-        <DatePicker value={end} onChange={(v) => { setEnd(v ?? dayjs()); setPageNum(1) }} format="YYYY-MM-DD" />
+        <DatePicker
+          placeholder="开始日期"
+          value={start}
+          onChange={(v) => {
+            setStart(v)
+            setMode(hasAnyFilter({ start: v }) ? 'search' : 'day')
+            setPageNum(1)
+          }}
+          format="YYYY-MM-DD"
+        />
+        <DatePicker
+          placeholder="结束日期"
+          value={end}
+          onChange={(v) => {
+            setEnd(v)
+            setMode(hasAnyFilter({ end: v }) ? 'search' : 'day')
+            setPageNum(1)
+          }}
+          format="YYYY-MM-DD"
+        />
         {manager && (
           <Select
             allowClear
             style={{ width: 110 }}
             placeholder="教练"
             value={coachId}
-            onChange={(v) => { setCoachId(v); setPageNum(1) }}
+            onChange={(v) => {
+              setCoachId(v)
+              setMode(hasAnyFilter({ coachId: v }) ? 'search' : 'day')
+              setPageNum(1)
+            }}
             options={coaches.map((c) => ({ label: c.name, value: c.id }))}
           />
         )}
@@ -150,7 +261,11 @@ export default function Records() {
           style={{ width: 110 }}
           placeholder="项目"
           value={project}
-          onChange={(v) => { setProject(v); setPageNum(1) }}
+          onChange={(v) => {
+            setProject(v)
+            setMode(hasAnyFilter({ project: v }) ? 'search' : 'day')
+            setPageNum(1)
+          }}
           options={dict.projects.map((p) => ({ label: p.label, value: p.label }))}
         />
         <Select
@@ -158,10 +273,31 @@ export default function Records() {
           style={{ width: 110 }}
           placeholder="来源"
           value={source}
-          onChange={(v) => { setSource(v); setPageNum(1) }}
+          onChange={(v) => {
+            setSource(v)
+            setMode(hasAnyFilter({ source: v }) ? 'search' : 'day')
+            setPageNum(1)
+          }}
           options={Object.entries(SOURCE_LABEL).map(([v, label]) => ({ label, value: v }))}
         />
-        <Button type="primary" icon={<ReloadOutlined />} onClick={() => { setPageNum(1); load() }}>查询</Button>
+        <Button
+          type="primary"
+          icon={<ReloadOutlined />}
+          onClick={() => {
+            const trimmed = nameInput.trim()
+            if (trimmed !== studentName) setStudentName(trimmed)
+            if (hasAnyFilter({ studentName: trimmed })) {
+              setMode('search')
+            }
+            setPageNum(1)
+            load()
+          }}
+        >
+          查询
+        </Button>
+        {(mode === 'search' || !isToday) && (
+          <Button onClick={resetToToday}>返回今天</Button>
+        )}
       </Space>
 
       <Table
@@ -170,9 +306,36 @@ export default function Records() {
         loading={loading}
         columns={columns}
         dataSource={rows}
-        pagination={pagination}
+        pagination={
+          mode === 'search'
+            ? searchPagination
+            : total > 100
+              ? { current: pageNum, pageSize: 100, total, onChange: (p) => setPageNum(p) }
+              : false
+        }
+        locale={{ emptyText: mode === 'day' ? `${browseDate.format('YYYY-MM-DD')} 暂无消课记录` : '暂无符合条件的消课记录' }}
         scroll={{ x: 1200 }}
       />
+
+      {/* 按天翻页（v1.3.0）：默认打开只显示当天，下方左右翻页，一页一天 */}
+      {mode === 'day' && (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            gap: 16,
+            marginTop: 16,
+            flexWrap: 'wrap',
+          }}
+        >
+          <Button icon={<LeftOutlined />} onClick={() => shiftDay(-1)}>前一天</Button>
+          <Text strong>{dayLabel} · 共 {total} 条</Text>
+          <Button disabled={isToday} onClick={() => shiftDay(1)}>
+            后一天 <RightOutlined />
+          </Button>
+        </div>
+      )}
     </Card>
   )
 }

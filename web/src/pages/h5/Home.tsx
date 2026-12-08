@@ -1,9 +1,9 @@
 /** H5 首页（PRD FR-12 / 4.11）：剩余课时大数字 + 到期时间 + 三档预警提示 + 我的积分。
- *  v1.2.0：不限次卡学员课时处显示「半年卡不限次」；去掉扫码签到说明 */
+ *  v1.2.0：不限次卡学员课时处显示「半年卡不限次」；去掉扫码签到说明。
+ *  v1.3.0：移除「积分记录 ›」与「查看消课记录」按钮（统一通过顶部导航栏切换） */
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Card, Result, Skeleton, Typography } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
-import { useNavigate } from 'react-router-dom'
 import { meApi } from '@/api/system'
 import { fmtDate } from '@/utils/format'
 import type { MeProfile } from '@/types'
@@ -14,7 +14,6 @@ export default function H5Home() {
   const [profile, setProfile] = useState<MeProfile | null>(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
-  const navigate = useNavigate()
   const profileRef = useRef<MeProfile | null>(null)
 
   const load = (silent = false) => {
@@ -100,16 +99,8 @@ export default function H5Home() {
         </Skeleton>
       </Card>
 
-      {/* 我的积分（PRD FR-15）：余额 + 进入积分记录；profile 未加载时显示占位 */}
-      <Card
-        size="small"
-        style={{ marginTop: 16 }}
-        title="我的积分"
-        extra={<Text type="secondary" style={{ fontSize: 12 }}>积分记录 ›</Text>}
-        onClick={() => navigate('/h5/points')}
-        styles={{ body: { cursor: 'pointer' } }}
-      >
-        {/* 学员端不再展示「每天首次签到消课 +300 积分」的说明（v2.0 需求：移除） */}
+      {/* 我的积分（PRD FR-15）：只展示余额，v1.3.0 移除「积分记录 ›」入口（顶部导航已有「积分」） */}
+      <Card size="small" style={{ marginTop: 16 }} title="我的积分">
         <span style={{ fontSize: 32, fontWeight: 700, color: '#D48806', lineHeight: 1 }}>
           {profile ? profile.pointCount : '—'}
         </span>
@@ -117,7 +108,6 @@ export default function H5Home() {
 
       <div style={{ marginTop: 16, display: 'flex', gap: 12 }}>
         <Button icon={<ReloadOutlined />} onClick={() => load()}>刷新</Button>
-        <Button type="primary" onClick={() => navigate('/h5/records')}>查看消课记录</Button>
       </div>
     </div>
   )
