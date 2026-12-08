@@ -353,7 +353,9 @@ public class StudentService {
 
     /**
      * 续费 = 加课时（可延长到期日）+ 续费历史留痕，同一事务原子完成（继承单机版语义）。
-     * 不限次学员：课时余额不变，只更新到期时间（新到期时间必填），续费记录的课时数记 0。
+     * v1.3.0：续费时无论原先是什么卡类型，均可重新选择限次（课时卡）或不限次（半年卡）：
+     * - 选限次：课时数必填（≥1），原为不限次时从 0 起算，原为限次时累加；
+     * - 选不限次：新到期时间必填，课时余额置 0（不限次卡不维护课时数）。
      */
     @Transactional(rollbackFor = Exception.class)
     public RenewResultVO renew(LoginUser op, Long id, RenewDTO dto) {
@@ -366,22 +368,22 @@ public class StudentService {
         }
         // 行锁读取，保证并发续费/消课下余额精确
         Student locked = studentMapper.selectByIdForUpdate(id);
-        boolean unlimited = locked.hasUnlimitedCard();
-        if (!unlimited && (dto.getLessonCount() == null || dto.getLessonCount() < 1)) {
+        boolean prevUnlimited = locked.hasUnlimitedCard();
+        boolean targetUnlimited = dto.getUnlimited() != null ? dto.getUnlimited() : prevUnlimited;
+        if (!targetUnlimited && (dto.getLessonCount() == null || dto.getLessonCount() < 1)) {
             throw BusinessException.bad("续费课时数至少为 1");
         }
-        if (unlimited && dto.getExpireDate() == null) {
+        if (targetUnlimited && dto.getExpireDate() == null) {
             throw BusinessException.bad("不限次学员续费请填写新到期时间");
         }
-        int added = unlimited ? 0 : dto.getLessonCount();
-        int before = unlimited ? 0 : locked.getLessonCount();
-        int after = unlimited ? 0 : before + added;
+        int added = targetUnlimited ? 0 : dto.getLessonCount();
+        int before = prevUnlimited ? 0 : (locked.getLessonCount() == null ? 0 : locked.getLessonCount());
+        int after = targetUnlimited ? 0 : before + added;
 
         Student patch = new Student();
         patch.setId(id);
-        if (!unlimited) {
-            patch.setLessonCount(after);
-        }
+        patch.setUnlimited(targetUnlimited ? 1 : 0);
+        patch.setLessonCount(after);
         if (dto.getExpireDate() != null) {
             patch.setExpireDate(dto.getExpireDate());
         }
@@ -391,24 +393,29 @@ public class StudentService {
         r.setStudentId(id);
         r.setPrice(dto.getPrice());
         r.setLessonCount(added);
+        r.setUnlimited(targetUnlimited ? 1 : 0);
         r.setExpireDate(dto.getExpireDate());
         r.setRemark(dto.getRemark());
         r.setOperatorId(op.getId());
         renewalMapper.insert(r);
 
-        logService.record(op, "RENEW", s.getName(), unlimited
-                ? "续费 ¥" + dto.getPrice() + "，不限次卡有效期至 " + dto.getExpireDate()
-                : "续费 ¥" + dto.getPrice() + "，+" + added + " 课时（" + before + "→" + after + "）");
+        String switchNote = "";
+        if (prevUnlimited != targetUnlimited) {
+            switchNote = targetUnlimited ? "（由限次转为不限次）" : "（由不限次转为限次）";
+        }
+        logService.record(op, "RENEW", s.getName(), targetUnlimited
+                ? "续费 ¥" + dto.getPrice() + "，不限次卡有效期至 " + dto.getExpireDate() + switchNote
+                : "续费 ¥" + dto.getPrice() + "，+" + added + " 课时（" + before + "→" + after + "）" + switchNote);
 
         RenewResultVO vo = new RenewResultVO();
         vo.setStudentId(id);
         vo.setName(s.getName());
-        vo.setUnlimited(unlimited);
+        vo.setUnlimited(targetUnlimited);
         vo.setBefore(before);
         vo.setAfter(after);
         vo.setPrice(dto.getPrice());
         vo.setLessonCount(added);
-        vo.setExpireDate((dto.getExpireDate() == null ? s.getExpireDate() : dto.getExpireDate()).toString());
+        vo.setExpireDate((dto.getExpireDate() == null ? locked.getExpireDate() : dto.getExpireDate()).toString());
         return vo;
     }
 

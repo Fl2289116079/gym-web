@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS renewal_record (
   student_id   BIGINT NOT NULL,
   price        DECIMAL(10,2) NOT NULL,
   lesson_count INT NOT NULL,
+  unlimited    TINYINT NULL,
   expire_date  DATE NULL,
   remark       VARCHAR(500) DEFAULT '',
   operator_id  BIGINT NULL,
@@ -192,3 +193,39 @@ CREATE TABLE IF NOT EXISTS sys_config (
   remark       VARCHAR(200) DEFAULT '',
   updated_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS point_preset (
+  id         BIGINT PRIMARY KEY AUTO_INCREMENT,
+  branch_id  BIGINT      NOT NULL DEFAULT 1,
+  name       VARCHAR(50) NOT NULL,
+  delta      INT         NOT NULL,
+  sort       INT         NOT NULL DEFAULT 0,
+  created_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_point_preset_branch ON point_preset (branch_id);
+
+CREATE TABLE IF NOT EXISTS student_backup_log (
+  id            BIGINT PRIMARY KEY AUTO_INCREMENT,
+  backup_month  CHAR(7)      NOT NULL,
+  file_name     VARCHAR(120) NOT NULL,
+  folder_name   VARCHAR(120) DEFAULT '',
+  student_count INT          NOT NULL DEFAULT 0,
+  operator_id   BIGINT       NULL,
+  operator_name VARCHAR(50)  NOT NULL DEFAULT '',
+  created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_backup_month ON student_backup_log (backup_month);
+CREATE INDEX IF NOT EXISTS idx_backup_created ON student_backup_log (created_at);
+
+CREATE TABLE IF NOT EXISTS data_snapshot (
+  id            BIGINT PRIMARY KEY AUTO_INCREMENT,
+  version_tag   VARCHAR(30)  NOT NULL,
+  title         VARCHAR(120) NOT NULL,
+  trigger_type  VARCHAR(20)  NOT NULL DEFAULT 'VERSION',
+  summary_json  VARCHAR(500) DEFAULT '',
+  payload_json  CLOB         NOT NULL,
+  operator_name VARCHAR(50)  NOT NULL DEFAULT '系统',
+  created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_snapshot_created ON data_snapshot (created_at);

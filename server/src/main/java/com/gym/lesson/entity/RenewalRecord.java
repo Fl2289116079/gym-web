@@ -21,6 +21,8 @@ public class RenewalRecord {
     private BigDecimal price;
     /** 续费课时数 */
     private Integer lessonCount;
+    /** 续费后卡类型（v1.3.0）：1=不限次 0=限次，旧记录为空 */
+    private Integer unlimited;
     /** 新到期时间（空表示不延长） */
     private LocalDate expireDate;
     private String remark;

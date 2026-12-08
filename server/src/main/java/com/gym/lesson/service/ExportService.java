@@ -79,6 +79,44 @@ public class ExportService {
                 CsvUtil.toCsvBytes(headers, rows));
     }
 
+    /**
+     * 月度学员数据本地备份文件（v1.3.0）：仅备份全部在册学员数据（含积分与卡类型），
+     * 即使当前 0 名学员也能生成含表头的有效 Excel，避免空馆无法确认备份。
+     */
+    public FileVO exportStudentsForBackup(LoginUser op) {
+        List<Student> students = studentService.listForExport(new StudentQueryDTO(), op);
+        Map<Long, String> coachNames = coachNameMap(students);
+        Map<Long, String> accountNames = studentService.accountNames(students);
+
+        List<String> headers = List.of("ID", "姓名", "家长联系方式", "学习项目", "卡类型",
+                "剩余课时", "积分", "到期时间", "课时类型", "报名价格", "所属教练",
+                "账号状态", "备注", "创建时间", "更新时间");
+        List<List<String>> rows = new ArrayList<>(students.size());
+        for (Student s : students) {
+            rows.add(List.of(
+                    String.valueOf(s.getId()),
+                    s.getName(),
+                    s.getParentPhone() == null ? "" : s.getParentPhone(),
+                    s.getProject() == null ? "" : s.getProject(),
+                    s.hasUnlimitedCard() ? "不限次卡" : "课时卡",
+                    s.hasUnlimitedCard() ? "不限次" : String.valueOf(s.getLessonCount() == null ? 0 : s.getLessonCount()),
+                    String.valueOf(s.getPointCount() == null ? 0 : s.getPointCount()),
+                    s.getExpireDate() == null ? "" : s.getExpireDate().toString(),
+                    s.getLessonType() == null ? "" : s.getLessonType(),
+                    s.getRegistrationPrice() == null ? "0.00" : s.getRegistrationPrice().toPlainString(),
+                    coachNames.get(s.getCoachId()) == null ? "未分配" : coachNames.get(s.getCoachId()),
+                    accountNames.get(s.getId()) == null ? "未开通" : "已开通（" + accountNames.get(s.getId()) + "）",
+                    s.getRemark() == null ? "" : s.getRemark(),
+                    s.getCreatedAt() == null ? "" : DTF.format(s.getCreatedAt()),
+                    s.getUpdatedAt() == null ? "" : DTF.format(s.getUpdatedAt())));
+        }
+        LocalDate today = LocalDate.now();
+        String month = today.toString().substring(0, 7);
+        List<List<String>> head = headers.stream().map(List::of).toList();
+        byte[] bytes = excelBytes(List.of("学员数据备份"), List.of(head), List.of(rows));
+        return new FileVO("学员数据备份_" + month + "_" + today + ".xlsx", xlsxType(), bytes);
+    }
+
     // ==================== 消课记录 ====================
 
     public FileVO exportRecords(String format, RecordQueryDTO q, LoginUser op) {

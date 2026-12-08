@@ -12,6 +12,7 @@ import com.gym.lesson.mapper.SysConfigMapper;
 import com.gym.lesson.mapper.SysUserMapper;
 import com.gym.lesson.security.RoleConst;
 import com.gym.lesson.service.SysUserService;
+import com.gym.lesson.service.SystemVersionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -44,6 +45,7 @@ public class InitDataRunner implements ApplicationRunner {
     private final SysConfigMapper configMapper;
     private final SysUserMapper userMapper;
     private final SysUserService userService;
+    private final SystemVersionService systemVersionService;
 
     @Value("${gym.super-username:13800000000}")
     private String superUsername;
@@ -66,6 +68,7 @@ public class InitDataRunner implements ApplicationRunner {
         initSuperAdmin();
         initBranchAdmin();
         alignStudentAccounts();
+        systemVersionService.ensureVersionSnapshot();
         log.info("初始数据校验完成（幂等）");
     }
 

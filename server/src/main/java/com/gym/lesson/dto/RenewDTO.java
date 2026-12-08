@@ -22,6 +22,9 @@ public class RenewDTO {
     @Min(value = 1, message = "续费课时数至少为 1")
     private Integer lessonCount;
 
+    /** 目标卡类型（v1.3.0）：true=不限次 false=限次；不传时保持学员原卡类型 */
+    private Boolean unlimited;
+
     /** 新到期时间：普通学员留空表示只加课时；不限次学员续费必填 */
     private LocalDate expireDate;
 
