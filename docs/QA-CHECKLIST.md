@@ -216,4 +216,22 @@
 | 20.15 | 前端构建 | tsc 严格检查与构建通过 | ✅ 2026-12-07 `npm run build` 通过（仍有包体积提示，非阻塞） |
 | 20.16 | 线上验证（发布后，服务器回环） | 服务 active、健康检查 code 0；学员账号已对齐；新接口可用；前端入口引用新包 | ✅ 2026-12-07 22:56（现网 `dbadf52`）：服务 active、健康检查 code 0、启动日志无 ERROR；2 个学员账号已对齐（登录名改为姓名，操作日志 id 80 / 81 留痕）；阈值 / 字典 / 学员列表 / 积分栏目 / 排课 / 三个报表 / 看板 / 消课记录姓名搜索接口 code 0；分馆长访问 `/logs` 403；未登录 401；入口页标题「教务统一管理系统」，前端包与构建产物 sha256 一致。未在线上实测页面点击与真实业务操作 |
 
+## 7. v1.3.0 验收清单（2026-12-08，PRD V1.9，按 V3.0 需求文档）
+
+> 验证方式：后端全量单测（H2，83 项）+ 前端 `tsc -b && vite build` + 本地临时 H2 环境浏览器全链路冒烟（1366×820 桌面与 390×844 学员端视口）。
+
+| 编号 | 用例 | 预期结果 | 实际结果 |
+| --- | --- | --- | --- |
+| 21.1 | 迁移脚本 `V6__v130_presets_backup_snapshots.sql` | 存量库与空库 V1→V6 均能正常执行；对旧版 jar 向后兼容 | ⬜ 待上线前在服务器 MySQL 8.0.46 临时库预演并执行 |
+| 21.2 | 工作台四张卡片点击跳转（PRD 4.2） | UI 样式不变；1→当日消课记录、2→所有学员、3→仅预警学员、4→本月续费详情（折线图 + 当月续费学员） | ✅ 2026-12-08 浏览器实测：4 张卡依次跳转 `/records`（当日 1 条）、`/students`（2 人、未勾选预警）、`/students?alertOnly=1`（仅小明、已勾选预警）、`/dashboard/renewals`（折线图 canvas + 当月续费小红 ¥1,888）；单测 `V130FeaturesTest.monthRenewalsReturnsTrendAndCurrentMonthStudents` |
+| 21.3 | 续费切换限次 / 不限次（PRD 4.5） | 无论原类型如何均可重新选择限次或不限次；限次转不限次课时清零、必填到期日；不限次转限次课时必填 | ✅ 2026-12-08 单测 `V130FeaturesTest.renewCanSwitchBetweenLimitedAndUnlimited`（双向切换 + 校验拦截）+ 浏览器实测续费弹窗卡类型单选 |
+| 21.4 | 消课记录按天翻页（PRD 4.8） | 打开默认仅显示当天，下方左右翻页（一页一天），查询功能保持不变 | ✅ 2026-12-08 浏览器实测：打开显示 `2026-12-08（今天） · 共 1 条`，点「前一天」切到 `2026-12-07（周一） · 共 0 条` 并出现「返回今天」 |
+| 21.5 | 积分自定义快捷设置（PRD 4.13） | 管理侧可增删改名称与增/减分值，积分页展示一键增减按钮，点击立即生效并写入备注；教练只读可使用 | ✅ 2026-12-08 单测 `V130FeaturesTest.pointPresetsCrudAndRolePermissions` + 浏览器实测点「全勤奖励 +50」余额 300→350、流水备注为「全勤奖励」 |
+| 21.6 | 月度学员数据本地备份提醒（PRD 4.10） | 本月未备份时顶部提醒 + 每会话弹窗手动确认；仅备份学员 Excel；确认后顶部提醒消失并记录留痕 | ✅ 2026-12-08 单测 `V130FeaturesTest.monthlyStudentBackupLifecycleAndEmptyExcelAllowed` + 浏览器实测登录后弹窗/顶部提醒、导出页确认后提醒消失且记录入表 |
+| 21.7 | 超管更新日志与版本回档（PRD 4.12） | 仅超管可见更新日志与 3 版本数据快照；默认开关关闭拦截回档；开启后校验超管密码、自动留存保护快照、恢复业务数据并强制非超管重登 | ✅ 2026-12-08 单测 `V130FeaturesTest.changelogSnapshotRetentionAndRollbackDisabledByDefault` + `V130RollbackEnabledTest` 全链路通过 + 浏览器实测 `/system/versions` 页面 |
+| 21.8 | 学员端首页精简（PRD 4.11） | 移除「积分记录 ›」与「查看消课记录」按钮；顶部导航与「刷新」按钮保留 | ✅ 2026-12-08 浏览器 390×844 实测：`hasPointRecordBtn=false`、`hasViewRecordsBtn=false`、`hasTopNav=true`、`hasRefreshBtn=true` |
+| 21.9 | 超管自定义账号登录 | 非手机号账号名（如 `admin1`）可正常登录并访问超管接口 | ✅ 2026-12-08 单测 `V130FeaturesTest.customSuperUsernameLoginWorksEndToEnd` + 浏览器冒烟以 `admin1` 登录验证 |
+| 21.10 | 后端全量单测 & 前端构建 | 单测全部通过；tsc + vite build 通过 | ✅ 2026-12-08 `mvn -o test`：83 项，0 失败；`npm run build` 零报错 |
+| 21.11 | 线上发布与验收 | V6 执行、超管账号密码更新、`release.sh` 发布、线上验证通过 | ⬜ 待发布后回填 |
+
 > AI生成
