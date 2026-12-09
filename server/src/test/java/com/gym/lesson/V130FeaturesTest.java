@@ -254,7 +254,8 @@ class V130FeaturesTest extends ServiceTestBase {
 
         List<VersionLogVO> logs = versionService.changelog(superAdmin());
         assertTrue(logs.size() >= 4);
-        assertEquals("v1.3.0", logs.get(0).getVersion());
+        // 更新日志的最新一条始终是代码里的当前版本（每次升版本只改常量与 releases.json，不必再改这里）
+        assertEquals(SystemVersionService.CURRENT_VERSION, logs.get(0).getVersion());
         assertTrue(logs.get(0).isCurrent());
 
         // 连续创建 4 次存档，仅保留最近 3 个版本
