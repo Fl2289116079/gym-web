@@ -10,6 +10,7 @@ import { ReloadOutlined } from '@ant-design/icons'
 import { consumptionApi, studentApi } from '@/api/students'
 import { useDictStore } from '@/stores/dict'
 import { getAlerts, alertTags, alertRowStyle, lessonLabel, useThreshold } from '@/utils/alert'
+import { NO_COACH_COLOR, hasNoCoach } from '@/utils/constants'
 import { fmtDate } from '@/utils/format'
 import { useIsMobile } from '@/utils/responsive'
 import PageCard from '@/components/PageCard'
@@ -127,7 +128,11 @@ export default function Consume() {
   }
 
   const columns: ColumnsType<Student> = [
-    { title: '姓名', dataIndex: 'name', width: 100 },
+    {
+      // 教练账号被删除后释放出来的学员没有所属教练，姓名标蓝色（v1.4.0）
+      title: '姓名', dataIndex: 'name', width: 100,
+      render: (v: string, r) => <Text strong style={hasNoCoach(r) ? { color: NO_COACH_COLOR } : undefined}>{v}</Text>,
+    },
     { title: '项目', dataIndex: 'project', width: 100 },
     {
       title: '剩余课时', dataIndex: 'lessonCount', width: 85,

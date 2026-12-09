@@ -8,6 +8,7 @@ import { pointsApi } from '@/api/system'
 import { studentApi } from '@/api/students'
 import { useAuthStore } from '@/stores/auth'
 import { fmtDateTime, fmtDelta } from '@/utils/format'
+import { NO_COACH_COLOR, NO_COACH_LABEL, POINT_COLOR, hasNoCoach } from '@/utils/constants'
 import { POINT_TYPE_LABEL } from '@/types'
 import type { PointLog, PointPreset, PointStudent, PointType } from '@/types'
 import PointChangeModal from './PointChangeModal'
@@ -104,10 +105,16 @@ export default function Points() {
       ),
     },
     { title: '项目', dataIndex: 'project', width: 90 },
-    { title: '所属教练', dataIndex: 'coachName', width: 90, render: (v: string | null) => v ?? '未分配' },
+    {
+      // 学员可归属多名教练（v1.4.0）；没有教练的学员（教练账号被删除后释放）蓝色显示「未设置」
+      title: '所属教练', dataIndex: 'coachName', width: 110, ellipsis: true,
+      render: (v: string | null, r) => (
+        hasNoCoach(r) ? <Text style={{ color: NO_COACH_COLOR }}>{NO_COACH_LABEL}</Text> : v ?? '-'
+      ),
+    },
     {
       title: '积分', dataIndex: 'pointCount', width: 80,
-      render: (v: number) => <Text strong style={{ color: '#D48806' }}>{v}</Text>,
+      render: (v: number) => <Text strong style={{ color: POINT_COLOR }}>{v}</Text>,
     },
   ]
 
@@ -169,7 +176,7 @@ export default function Points() {
           ) : (
             <>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 12 }}>
-                <span style={{ fontSize: 32, fontWeight: 700, color: '#D48806', lineHeight: 1 }}>{balance}</span>
+                <span style={{ fontSize: 32, fontWeight: 700, color: POINT_COLOR, lineHeight: 1 }}>{balance}</span>
                 <Text type="secondary">积分</Text>
                 <Tag style={{ marginLeft: 8 }}>{current.project}</Tag>
               </div>
@@ -186,7 +193,7 @@ export default function Points() {
                   }}
                 >
                   <Space size={6} style={{ marginBottom: presets.length ? 8 : 0 }} wrap>
-                    <ThunderboltOutlined style={{ color: '#D48806' }} />
+                    <ThunderboltOutlined style={{ color: POINT_COLOR }} />
                     <Text type="secondary" style={{ fontSize: 12 }}>快捷增减（点击即生效）：</Text>
                     {presets.length === 0 && (
                       <Text type="secondary" style={{ fontSize: 12 }}>

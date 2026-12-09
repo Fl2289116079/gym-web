@@ -1,140 +1,225 @@
-/** 消课记录查询（PRD FR-09 / 4.8）：
- *  v1.2.0：新增按学员姓名搜索；不限次学员的记录只显示签到时间，姓名后缀「（不限次）」。
- *  v1.3.0：打开时默认按天浏览（仅显示当天记录），下方可左右翻页（一页一天）；
- *  上方多维查询功能保持不变——输入任意条件查询后自动切入条件查询模式，可一键返回今天。 */
-import { useCallback, useEffect, useState } from 'react'
-import { Button, Card, DatePicker, Input, Select, Space, Table, Tag, Typography } from 'antd'
+/** 消课记录查询（PRD FR-09 / 4.8）。分馆长 / 超管 / 教练共用本页，改动对三类账号一致生效。
+ *  v1.2.0：按学员姓名搜索；不限次学员的记录只显示签到时间，姓名后缀「（不限次）」。
+ *  v1.3.0：打开时默认按天浏览（仅显示当天记录），下方可左右翻页（一页一天）。
+ *  v1.4.0：
+ *  - 筛选整合进「检索目录」下拉（所属教练、任课教练、学员姓名、课程项目、仅预警学员、来源、开始/结束日期），
+ *    移除「指定学员」下拉；生效中的条件以标签列在按钮旁，可单个移除。
+ *  - 可带条件跳转进来：工作台折线点某天（date）、教练详情（ownerCoachId + 月份范围）。
+ *  - 管理侧可按当前条件导出 xlsx（批量），或只按学员姓名导出单个学员的全部记录。
+ *  - 查询条件分「草稿 / 已生效」两份：点「查询」只把草稿提交为已生效条件，请求统一由已生效条件驱动。
+ *    此前点「查询」会先用旧条件立即发一次请求，状态更新后又发第二次，两次结果谁后到谁覆盖，
+ *    看起来就是「页面刷新了但无反应，点第二次才显示」（需求文档 Bug 3）。 */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Button, Card, Checkbox, DatePicker, Input, Popover, Select, Space, Table, Tag, Typography, message } from 'antd'
 import type { ColumnsType, TablePaginationConfig } from 'antd/es/table'
-import { LeftOutlined, ReloadOutlined, RightOutlined } from '@ant-design/icons'
+import { DownloadOutlined, FilterOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons'
 import dayjs, { Dayjs } from 'dayjs'
-import { consumptionApi, coachApi, studentApi } from '@/api/students'
+import { useSearchParams } from 'react-router-dom'
+import { coachApi, consumptionApi } from '@/api/students'
+import { exportApi } from '@/api/system'
 import { useAuthStore } from '@/stores/auth'
 import { useDictStore } from '@/stores/dict'
-import { fmtDateTime } from '@/utils/format'
-import { SOURCE_LABEL, type Coach, type Consumption, type Student } from '@/types'
+import { fmtDateTime, idParam } from '@/utils/format'
+import { SOURCE_LABEL, type Coach, type Consumption, type ConsumptionQuery } from '@/types'
 
 const { Text } = Typography
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+const DAY_PAGE_SIZE = 100
 
 /** 记录里的学员名：不限次学员加后缀，便于一眼区分（PRD 4.7.1） */
 const recordStudentName = (r: Consumption): string =>
   r.unlimited ? `${r.studentName}（不限次）` : r.studentName
 
+/** 检索目录里的条件；start / end 为 null 表示没选 */
+interface Filters {
+  /** 所属教练：学员当前归属该教练（管理侧） */
+  ownerCoachId?: number
+  /** 任课教练：发起这次消课的教练（管理侧） */
+  coachId?: number
+  studentName?: string
+  project?: string
+  /** 仅预警学员：学员当前触发课时少 / 临到期 / 已到期任一档 */
+  alertOnly?: boolean
+  source?: Consumption['source']
+  start?: Dayjs | null
+  end?: Dayjs | null
+}
+
+const NO_FILTERS: Filters = {}
+
+const hasFilter = (f: Filters) =>
+  Boolean(f.ownerCoachId || f.coachId || f.studentName || f.project || f.alertOnly || f.source || f.start || f.end)
+
+const fmtDay = (d?: Dayjs | null) => (d ? d.format('YYYY-MM-DD') : undefined)
+
+function parseDate(v: string | null): Dayjs | null {
+  if (!v) return null
+  const d = dayjs(v, 'YYYY-MM-DD', true)
+  return d.isValid() ? d : null
+}
+
+/** 条件 → 接口参数：列表请求与导出共用，保证导出的就是屏幕上筛出来的那批 */
+function toParams(f: Filters): Partial<ConsumptionQuery> {
+  return {
+    ownerCoachId: f.ownerCoachId,
+    coachId: f.coachId,
+    studentName: f.studentName?.trim() || undefined,
+    project: f.project,
+    alertOnly: f.alertOnly || undefined,
+    source: f.source,
+    start: fmtDay(f.start),
+    end: fmtDay(f.end),
+  }
+}
+
+function without(f: Filters, key: keyof Filters): Filters {
+  const next: Filters = { ...f }
+  delete next[key]
+  return next
+}
+
+/** 地址栏参数（工作台折线点某天、教练详情跳转过来时带的条件），只在进入页面时读一次 */
+function filtersFromUrl(sp: URLSearchParams): Filters {
+  const num = (k: string) => (sp.has(k) ? idParam(sp.get(k)) : undefined)
+  const source = sp.get('source')
+  return {
+    ownerCoachId: num('ownerCoachId'),
+    coachId: num('coachId'),
+    studentName: sp.get('studentName') ?? sp.get('name') ?? undefined,
+    project: sp.get('project') ?? undefined,
+    alertOnly: sp.get('alertOnly') === '1' || undefined,
+    source: source && source in SOURCE_LABEL ? (source as Consumption['source']) : undefined,
+    start: parseDate(sp.get('start')),
+    end: parseDate(sp.get('end')),
+  }
+}
+
 export default function Records() {
   const role = useAuthStore((s) => s.user?.role)
-  // 教练筛选下拉只给管理侧：/coaches 对教练是 403，教练页（「消课记录」）不能请求它
+  // 教练相关筛选只给管理侧：/coaches 对教练是 403，教练页（「消课记录」）不能请求它
   const manager = role === 'SUPER_ADMIN' || role === 'BRANCH_ADMIN'
   const dict = useDictStore()
+  const [searchParams, setSearchParams] = useSearchParams()
+
   const [rows, setRows] = useState<Consumption[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(false)
   const [pageNum, setPageNum] = useState(1)
   const [pageSize, setPageSize] = useState(20)
 
-  // 模式：day=默认按天翻页（打开仅显示当天，一页一天）；search=多维条件查询
-  const [mode, setMode] = useState<'day' | 'search'>('day')
-  const [browseDate, setBrowseDate] = useState<Dayjs>(() => dayjs())
+  /** 按天浏览的日期：工作台折线点某天跳转过来时是那一天，默认今天 */
+  const [browseDate, setBrowseDate] = useState<Dayjs>(() => parseDate(searchParams.get('date')) ?? dayjs())
+  const [urlFilters] = useState(() => filtersFromUrl(searchParams))
+  /** 已生效的查询条件；tick 每次提交自增，条件没变也能手动刷新 */
+  const [applied, setApplied] = useState<Filters & { tick: number }>(() => ({ ...urlFilters, tick: 0 }))
+  /** 检索目录面板里的草稿：点「查询」才生效 */
+  const [draft, setDraft] = useState<Filters>(urlFilters)
+  const [filterOpen, setFilterOpen] = useState(false)
 
-  // 条件查询筛选状态（保留原有全部筛选维度）
-  const [studentId, setStudentId] = useState<number | undefined>()
-  const [nameInput, setNameInput] = useState('')
-  const [studentName, setStudentName] = useState('')
-  const [start, setStart] = useState<Dayjs | null>(null)
-  const [end, setEnd] = useState<Dayjs | null>(null)
-  const [coachId, setCoachId] = useState<number | undefined>()
-  const [project, setProject] = useState<string | undefined>()
-  const [source, setSource] = useState<Consumption['source'] | undefined>()
-
-  const [students, setStudents] = useState<Student[]>([])
   const [coaches, setCoaches] = useState<Coach[]>([])
+  const [exporting, setExporting] = useState(false)
+  // 请求序号：只采纳最后一次发出的请求的结果，慢的旧响应回来时直接丢弃
+  const seq = useRef(0)
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      const params = mode === 'day'
-        ? {
-            start: browseDate.format('YYYY-MM-DD'),
-            end: browseDate.format('YYYY-MM-DD'),
-            pageNum,
-            pageSize: 100,
-          }
-        : {
-            studentId,
-            studentName: studentName || undefined,
-            start: start ? start.format('YYYY-MM-DD') : undefined,
-            end: end ? end.format('YYYY-MM-DD') : undefined,
-            coachId,
-            project,
-            source,
-            pageNum,
-            pageSize,
-          }
-      const data = await consumptionApi.list(params)
-      setRows(data.list)
-      setTotal(data.total)
-    } catch {
-      /* 拦截器已提示 */
-    } finally {
-      setLoading(false)
-    }
-  }, [mode, browseDate, studentId, studentName, start, end, coachId, project, source, pageNum, pageSize])
+  // 模式：没有任何条件 = 按天浏览（day）；有条件 = 条件查询（search）
+  const mode: 'day' | 'search' = hasFilter(applied) ? 'search' : 'day'
 
   useEffect(() => {
     if (!dict.loaded) dict.load().catch(() => undefined)
-    // 学员下拉按数据范围返回：教练拿到的本就只是所带学员，与记录接口的范围一致
-    studentApi.listAll().then(setStudents).catch(() => undefined)
     if (manager) coachApi.list().then(setCoaches).catch(() => undefined)
+    // 条件只在进入时读一次；清掉地址栏参数，免得刷新或返回时又跳回旧条件
+    if (searchParams.size > 0) setSearchParams({}, { replace: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [manager])
+  }, [])
+
+  /** 当前生效的查询条件（不含分页） */
+  const queryParams = useCallback(
+    (): Partial<ConsumptionQuery> =>
+      (mode === 'day' ? { start: fmtDay(browseDate), end: fmtDay(browseDate) } : toParams(applied)),
+    [mode, browseDate, applied],
+  )
 
   useEffect(() => {
-    load()
-  }, [load])
+    const my = ++seq.current
+    setLoading(true)
+    const dayMode = mode === 'day'
+    consumptionApi
+      .list({ ...queryParams(), pageNum, pageSize: dayMode ? DAY_PAGE_SIZE : pageSize })
+      .then((data) => {
+        if (my !== seq.current) return
+        setRows(data.list)
+        setTotal(data.total)
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (my === seq.current) setLoading(false)
+      })
+  }, [queryParams, mode, pageNum, pageSize])
 
   const isToday = browseDate.isSame(dayjs(), 'day')
+  const dayLabel = `${browseDate.format('YYYY-MM-DD')}（${isToday ? '今天' : WEEKDAYS[browseDate.day()]}）`
+
+  const coachLabel = (id: number) => coaches.find((c) => c.id === id)?.name ?? `教练#${id}`
+
+  /** 点「查询」：草稿整体提交为已生效条件，回到第 1 页；请求由上面的 effect 统一发 */
+  const apply = () => {
+    const name = draft.studentName?.trim()
+    if (draft.start && draft.end && draft.start.isAfter(draft.end, 'day')) {
+      message.error('开始日期不能晚于结束日期')
+      return
+    }
+    setApplied({ ...draft, studentName: name || undefined, tick: applied.tick + 1 })
+    setPageNum(1)
+    setFilterOpen(false)
+  }
+
+  /** 清空条件并回到今天（按天浏览） */
+  const reset = () => {
+    setDraft(NO_FILTERS)
+    setApplied({ tick: applied.tick + 1 })
+    setBrowseDate(dayjs())
+    setPageNum(1)
+    setFilterOpen(false)
+  }
+
+  /** 移除单个已生效条件（标签上的 ×）：草稿同步清掉，立即重新查询 */
+  const removeFilter = (key: keyof Filters) => {
+    setDraft(without(draft, key))
+    setApplied({ ...without(applied, key), tick: applied.tick + 1 })
+    setPageNum(1)
+  }
 
   const shiftDay = (offset: number) => {
     const next = browseDate.add(offset, 'day')
     if (next.isAfter(dayjs(), 'day')) return
     setBrowseDate(next)
-    setMode('day')
     setPageNum(1)
   }
 
-  /** 清空筛选并回到按天浏览（今天） */
-  const resetToToday = () => {
-    setStudentId(undefined)
-    setNameInput('')
-    setStudentName('')
-    setStart(null)
-    setEnd(null)
-    setCoachId(undefined)
-    setProject(undefined)
-    setSource(undefined)
-    setBrowseDate(dayjs())
-    setMode('day')
-    setPageNum(1)
+  /** 管理侧导出：与列表同一批条件 */
+  const exportRows = async () => {
+    const range = mode === 'day'
+      ? fmtDay(browseDate) ?? ''
+      : `${fmtDay(applied.start) ?? '全部'}_${fmtDay(applied.end) ?? ''}`
+    setExporting(true)
+    try {
+      await exportApi.consumptions(queryParams(), `消课记录_${range}.xlsx`)
+    } catch {
+      /* 拦截器已提示 */
+    } finally {
+      setExporting(false)
+    }
   }
 
-  /** 是否存在任意查询条件 */
-  const hasAnyFilter = (override?: {
-    studentId?: number
-    studentName?: string
-    start?: Dayjs | null
-    end?: Dayjs | null
-    coachId?: number
-    project?: string
-    source?: Consumption['source']
-  }) => {
-    const sid = override && 'studentId' in override ? override.studentId : studentId
-    const sname = override && 'studentName' in override ? override.studentName : studentName
-    const st = override && 'start' in override ? override.start : start
-    const ed = override && 'end' in override ? override.end : end
-    const cid = override && 'coachId' in override ? override.coachId : coachId
-    const proj = override && 'project' in override ? override.project : project
-    const src = override && 'source' in override ? override.source : source
-    return Boolean(sid || sname || st || ed || cid || proj || src)
-  }
+  const activeTags: { key: keyof Filters; label: string }[] = []
+  if (applied.ownerCoachId) activeTags.push({ key: 'ownerCoachId', label: `所属教练：${coachLabel(applied.ownerCoachId)}` })
+  if (applied.coachId) activeTags.push({ key: 'coachId', label: `任课教练：${coachLabel(applied.coachId)}` })
+  if (applied.studentName) activeTags.push({ key: 'studentName', label: `学员姓名：${applied.studentName}` })
+  if (applied.project) activeTags.push({ key: 'project', label: `课程项目：${applied.project}` })
+  if (applied.alertOnly) activeTags.push({ key: 'alertOnly', label: '仅预警学员' })
+  if (applied.source) activeTags.push({ key: 'source', label: `来源：${SOURCE_LABEL[applied.source]}` })
+  if (applied.start) activeTags.push({ key: 'start', label: `开始日期：${fmtDay(applied.start)}` })
+  if (applied.end) activeTags.push({ key: 'end', label: `结束日期：${fmtDay(applied.end)}` })
 
   const columns: ColumnsType<Consumption> = [
     { title: 'ID', dataIndex: 'id', width: 60 },
@@ -154,7 +239,7 @@ export default function Records() {
       render: (v: number | undefined, r) => (r.unlimited ? '—' : v ?? 1),
     },
     { title: '课时类型', dataIndex: 'lessonType', width: 90 },
-    { title: '项目', dataIndex: 'project', width: 85 },
+    { title: '课程项目', dataIndex: 'project', width: 90 },
     { title: '任课教练', dataIndex: 'coachName', width: 90, render: (v: string | null) => v ?? '-' },
     { title: '操作人', dataIndex: 'operatorName', width: 90, render: (v: string | null) => v ?? '-' },
     {
@@ -172,7 +257,7 @@ export default function Records() {
     onChange: (p, s) => { setPageNum(p); setPageSize(s) },
   }
 
-  const dayLabel = `${browseDate.format('YYYY-MM-DD')}（${isToday ? '今天' : WEEKDAYS[browseDate.day()]}）`
+  const coachOptions = coaches.filter((c) => c.status === 1).map((c) => ({ label: c.name, value: c.id }))
 
   return (
     <Card
@@ -187,117 +272,106 @@ export default function Records() {
       extra={<Text type="secondary">{mode === 'day' ? `当日共 ${total} 条` : `共 ${total} 条消课记录`}</Text>}
     >
       <Space wrap style={{ marginBottom: 16 }}>
-        <Input.Search
-          style={{ width: 160 }}
-          placeholder="学员姓名"
-          allowClear
-          value={nameInput}
-          onChange={(e) => {
-            const v = e.target.value
-            setNameInput(v)
-            if (!v) {
-              setStudentName('')
-              if (!hasAnyFilter({ studentName: '' })) setMode('day')
-              setPageNum(1)
-            }
-          }}
-          onSearch={(v) => {
-            const trimmed = v.trim()
-            setStudentName(trimmed)
-            setMode(hasAnyFilter({ studentName: trimmed }) ? 'search' : 'day')
-            setPageNum(1)
-          }}
-        />
-        <Select
-          showSearch
-          allowClear
-          style={{ width: 170 }}
-          placeholder="指定学员"
-          optionFilterProp="label"
-          value={studentId}
-          onChange={(v) => {
-            setStudentId(v)
-            setMode(hasAnyFilter({ studentId: v }) ? 'search' : 'day')
-            setPageNum(1)
-          }}
-          options={students.map((s) => ({ label: `${s.name}（${s.project}）`, value: s.id }))}
-        />
-        <DatePicker
-          placeholder="开始日期"
-          value={start}
-          onChange={(v) => {
-            setStart(v)
-            setMode(hasAnyFilter({ start: v }) ? 'search' : 'day')
-            setPageNum(1)
-          }}
-          format="YYYY-MM-DD"
-        />
-        <DatePicker
-          placeholder="结束日期"
-          value={end}
-          onChange={(v) => {
-            setEnd(v)
-            setMode(hasAnyFilter({ end: v }) ? 'search' : 'day')
-            setPageNum(1)
-          }}
-          format="YYYY-MM-DD"
-        />
-        {manager && (
-          <Select
-            allowClear
-            style={{ width: 110 }}
-            placeholder="教练"
-            value={coachId}
-            onChange={(v) => {
-              setCoachId(v)
-              setMode(hasAnyFilter({ coachId: v }) ? 'search' : 'day')
-              setPageNum(1)
-            }}
-            options={coaches.map((c) => ({ label: c.name, value: c.id }))}
-          />
-        )}
-        <Select
-          allowClear
-          style={{ width: 110 }}
-          placeholder="项目"
-          value={project}
-          onChange={(v) => {
-            setProject(v)
-            setMode(hasAnyFilter({ project: v }) ? 'search' : 'day')
-            setPageNum(1)
-          }}
-          options={dict.projects.map((p) => ({ label: p.label, value: p.label }))}
-        />
-        <Select
-          allowClear
-          style={{ width: 110 }}
-          placeholder="来源"
-          value={source}
-          onChange={(v) => {
-            setSource(v)
-            setMode(hasAnyFilter({ source: v }) ? 'search' : 'day')
-            setPageNum(1)
-          }}
-          options={Object.entries(SOURCE_LABEL).map(([v, label]) => ({ label, value: v }))}
-        />
-        <Button
-          type="primary"
-          icon={<ReloadOutlined />}
-          onClick={() => {
-            const trimmed = nameInput.trim()
-            if (trimmed !== studentName) setStudentName(trimmed)
-            if (hasAnyFilter({ studentName: trimmed })) {
-              setMode('search')
-            }
-            setPageNum(1)
-            load()
-          }}
+        <Popover
+          trigger="click"
+          placement="bottomLeft"
+          open={filterOpen}
+          onOpenChange={setFilterOpen}
+          content={
+            <Space direction="vertical" size={10} style={{ width: 264 }}>
+              {manager && (
+                <>
+                  <Select
+                    allowClear
+                    showSearch
+                    optionFilterProp="label"
+                    style={{ width: '100%' }}
+                    placeholder="所属教练（学员当前归属）"
+                    value={draft.ownerCoachId}
+                    onChange={(v) => setDraft({ ...draft, ownerCoachId: v })}
+                    options={coachOptions}
+                  />
+                  <Select
+                    allowClear
+                    showSearch
+                    optionFilterProp="label"
+                    style={{ width: '100%' }}
+                    placeholder="任课教练（发起消课的教练）"
+                    value={draft.coachId}
+                    onChange={(v) => setDraft({ ...draft, coachId: v })}
+                    options={coachOptions}
+                  />
+                </>
+              )}
+              <Input
+                allowClear
+                placeholder="学员姓名（支持模糊匹配）"
+                value={draft.studentName ?? ''}
+                onChange={(e) => setDraft({ ...draft, studentName: e.target.value })}
+                onPressEnter={apply}
+              />
+              <Select
+                allowClear
+                style={{ width: '100%' }}
+                placeholder="课程项目"
+                value={draft.project}
+                onChange={(v) => setDraft({ ...draft, project: v })}
+                options={dict.projects.map((p) => ({ label: p.label, value: p.label }))}
+              />
+              <Select
+                allowClear
+                style={{ width: '100%' }}
+                placeholder="来源"
+                value={draft.source}
+                onChange={(v) => setDraft({ ...draft, source: v })}
+                options={Object.entries(SOURCE_LABEL).map(([v, label]) => ({ label, value: v }))}
+              />
+              <DatePicker
+                style={{ width: '100%' }}
+                placeholder="开始日期"
+                value={draft.start}
+                onChange={(v) => setDraft({ ...draft, start: v })}
+                format="YYYY-MM-DD"
+              />
+              <DatePicker
+                style={{ width: '100%' }}
+                placeholder="结束日期"
+                value={draft.end}
+                onChange={(v) => setDraft({ ...draft, end: v })}
+                format="YYYY-MM-DD"
+              />
+              <Checkbox
+                checked={Boolean(draft.alertOnly)}
+                onChange={(e) => setDraft({ ...draft, alertOnly: e.target.checked || undefined })}
+              >
+                预警学员（课时少 / 临到期 / 已到期）
+              </Checkbox>
+              <Space style={{ marginTop: 4 }}>
+                <Button type="primary" size="small" onClick={apply}>查询</Button>
+                <Button size="small" onClick={reset}>重置</Button>
+              </Space>
+            </Space>
+          }
         >
-          查询
-        </Button>
-        {(mode === 'search' || !isToday) && (
-          <Button onClick={resetToToday}>返回今天</Button>
+          <Button icon={<FilterOutlined />}>
+            检索目录{activeTags.length > 0 ? `（${activeTags.length}）` : ''}
+          </Button>
+        </Popover>
+
+        {activeTags.map((t) => (
+          <Tag key={t.key} closable onClose={(e) => { e.preventDefault(); removeFilter(t.key) }}>
+            {t.label}
+          </Tag>
+        ))}
+
+        {/* 导出仅管理侧开放（PRD 4.10 导出权限；服务端同样拦截教练角色） */}
+        {manager && (
+          <Button icon={<DownloadOutlined />} loading={exporting} onClick={exportRows}>
+            导出{total > 0 ? `（${total} 条）` : ''}
+          </Button>
         )}
+
+        {(mode === 'search' || !isToday) && <Button onClick={reset}>返回今天</Button>}
       </Space>
 
       <Table
@@ -309,15 +383,15 @@ export default function Records() {
         pagination={
           mode === 'search'
             ? searchPagination
-            : total > 100
-              ? { current: pageNum, pageSize: 100, total, onChange: (p) => setPageNum(p) }
+            : total > DAY_PAGE_SIZE
+              ? { current: pageNum, pageSize: DAY_PAGE_SIZE, total, onChange: (p) => setPageNum(p) }
               : false
         }
         locale={{ emptyText: mode === 'day' ? `${browseDate.format('YYYY-MM-DD')} 暂无消课记录` : '暂无符合条件的消课记录' }}
         scroll={{ x: 1200 }}
       />
 
-      {/* 按天翻页（v1.3.0）：默认打开只显示当天，下方左右翻页，一页一天 */}
+      {/* 按天翻页（v1.3.0）：默认打开只显示当天，下方左右翻页，一页一天；可直接选日期跳转 */}
       {mode === 'day' && (
         <div
           style={{
@@ -330,6 +404,13 @@ export default function Records() {
           }}
         >
           <Button icon={<LeftOutlined />} onClick={() => shiftDay(-1)}>前一天</Button>
+          <DatePicker
+            value={browseDate}
+            allowClear={false}
+            onChange={(v) => { if (v) { setBrowseDate(v); setPageNum(1) } }}
+            disabledDate={(d) => d.isAfter(dayjs(), 'day')}
+            format="YYYY-MM-DD"
+          />
           <Text strong>{dayLabel} · 共 {total} 条</Text>
           <Button disabled={isToday} onClick={() => shiftDay(1)}>
             后一天 <RightOutlined />

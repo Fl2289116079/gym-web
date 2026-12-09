@@ -27,10 +27,12 @@ function forceLogout(): void {
 
 // 响应拦截：统一解包 + 错误处理
 request.interceptors.response.use(
-  (response) => {
-    // 文件流导出（blob）直接放行
+  async (response) => {
+    // 文件流导出（blob）直接放行；但后端业务错误是 HTTP 200 + JSON，下载接口出错时 blob 里装的是错误体，
+    // 不拦下来就会存成一个打不开的「xlsx」——还原成统一的错误提示
     if (response.config.responseType === 'blob') {
-      return response
+      if (!(response.data instanceof Blob) || !response.data.type.includes('application/json')) return response
+      response.data = JSON.parse(await response.data.text()) as ApiResp<unknown>
     }
     const resp = response.data as ApiResp<unknown>
     if (resp.code === 401) {
@@ -46,9 +48,12 @@ request.interceptors.response.use(
     response.data = resp
     return response
   },
-  (error) => {
-    // 后端约定的业务/系统错误体
-    const resp = error.response?.data as ApiResp<unknown> | undefined
+  async (error) => {
+    // 后端约定的业务/系统错误体（下载请求的非 2xx 错误体是 blob，先还原成 JSON）
+    let resp = error.response?.data as ApiResp<unknown> | undefined
+    if (resp instanceof Blob && resp.type.includes('application/json')) {
+      resp = JSON.parse(await resp.text()) as ApiResp<unknown>
+    }
     if (resp) {
       if (resp.code === 401) {
         forceLogout()

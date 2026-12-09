@@ -58,8 +58,14 @@ export interface Student {
   expireDate: string // yyyy-MM-dd
   lessonType: string
   registrationPrice: number
+  /** 主教练 ID（所属教练里最早指派的一位）。v1.4.0 起学员可归属多名教练，完整名单见 coachIds */
   coachId: number | null
+  /** 所属教练姓名，多名用「、」拼接；没有教练时为空 */
   coachName: string | null
+  /** 所属教练 ID 集合（v1.4.0，按指派先后）；空数组 = 未设置所属教练（non_null 序列化下可能拿到 undefined） */
+  coachIds?: number[]
+  /** 未设置所属教练：教练账号被删除后释放出来的学员，各端列表标蓝色 */
+  noCoach?: boolean
   /** 学员账号状态：null=未开通，1=启用，0=停用 */
   accountStatus: number | null
   remark: string
@@ -88,7 +94,8 @@ export interface StudentDetail {
   todayConsumedCount: number
 }
 
-/** 新增/编辑学员入参。v1.2.0：所属教练必填；不限次卡不填课时数量；学员账号自动开通，不再手工录入 */
+/** 新增/编辑学员入参。v1.2.0：所属教练必填；不限次卡不填课时数量；学员账号自动开通，不再手工录入。
+ *  v1.4.0：所属教练可多名（coachIds，按选择顺序，第一位为主教练） */
 export interface StudentSave {
   name: string
   parentPhone: string
@@ -99,7 +106,9 @@ export interface StudentSave {
   expireDate: string
   lessonType: string
   registrationPrice: number
-  /** 所属教练（必填）；教练本人新增时不传，服务端固定为本人 */
+  /** 所属教练（必填，可多名）；教练本人新增时不传，服务端固定为本人 */
+  coachIds?: number[]
+  /** 单值写法（旧页面兼容）；与 coachIds 同时传时以 coachIds 为准 */
   coachId?: number | null
   remark?: string
 }
@@ -175,7 +184,12 @@ export interface ConsumptionQuery {
   studentName?: string
   start?: string
   end?: string
+  /** 任课教练：发起这次消课的教练 */
   coachId?: number
+  /** 所属教练（v1.4.0 检索目录）：学员当前归属该教练，不区分由谁发起消课 */
+  ownerCoachId?: number
+  /** 仅预警学员（v1.4.0 检索目录）：学员当前触发三档预警任一档 */
+  alertOnly?: boolean
   project?: string
   operatorId?: number
   source?: Consumption['source']
@@ -233,8 +247,11 @@ export interface PointStudent {
   studentId: number
   name: string
   project: string
+  /** 所属教练姓名（v1.4.0 起可有多名，顿号拼接） */
   coachName: string | null
   pointCount: number
+  /** 未设置所属教练：页面标蓝色 */
+  noCoach?: boolean
 }
 
 export interface PointLog {
@@ -345,14 +362,21 @@ export interface DashboardSummary {
   totalStudents: number
   alertStudents: number
   monthRenewalAmount: number
-  /** 消课趋势：管理侧近 30 天；教练近 90 天（近三个月签到数量） */
+  /** 消课趋势：接口统一返回近 90 天的逐日消课人次，界面按 30 / 60 / 90 天截取（v1.4.0 管理侧也支持切换） */
   trend: { date: string; count: number }[]
   /** 近 90 天逐日续费金额（仅管理侧；界面按 30 / 60 / 90 天切换） */
   renewalTrend?: { date: string; amount: number }[]
   /** 教练的今日 / 明日课程提醒（仅教练） */
   todaySchedule?: ScheduleBrief[]
   tomorrowSchedule?: ScheduleBrief[]
-  expiringList: {
+  /** 当前生效的预警阈值（仅管理侧）：名单标题与标签文案据此显示 */
+  lowLessonThreshold?: number
+  nearExpireDays?: number
+  /**
+   * 预警名单（v1.4.0 起覆盖三档：已到期 / 临到期 / 课时少·无课时），与「预警学员数」同口径。
+   * 此前只列临到期与已到期，学员管理里因课时少标了预警的学员在这里找不到。至多 20 条，按紧急程度排序。
+   */
+  alertList: {
     studentId: number
     name: string
     project: string
@@ -360,6 +384,12 @@ export interface DashboardSummary {
     unlimited?: boolean
     expireDate: string
     daysLeft: number
+    lowLesson?: boolean
+    nearExpire?: boolean
+    expired?: boolean
+    /** 未设置所属教练：页面标蓝色 */
+    noCoach?: boolean
+    coachName?: string | null
   }[]
 }
 
@@ -416,6 +446,8 @@ export interface DictItem {
 export interface SysConfig {
   lowLessonThreshold: number
   nearExpireDays: number
+  /** 每日上课积分（v1.4.0 起可自定义）：每名学员每个自然日首次签到消课获得的积分，0 表示不发 */
+  dailyPointReward?: number
 }
 
 export interface OperationLog {
@@ -445,6 +477,52 @@ export interface MeProfile {
   pointCount: number
 }
 
+/** 学员端「课程内容」的一节课（v1.4.0）：上课时间、课程类型、所属教练、本次课程奖励积分 */
+export interface MeCourse {
+  scheduleId: number
+  /** yyyy-MM-dd */
+  date: string
+  startTime: string
+  endTime?: string | null
+  project: string
+  coachName?: string | null
+  /** 本次课程奖励的积分（取当前配置；0 表示当前不发） */
+  reward: number
+  /** 今天的上课积分已领取 */
+  rewardedToday: boolean
+}
+
+// ---------- 超管删除账号（v1.4.0） ----------
+export interface AccountDeleteResult {
+  userId: number
+  username: string
+  realName: string
+  role: Role
+  /** 教练账号：被释放归属的学员数 */
+  releasedStudents?: number
+  /** 教练账号：释放后没有任何教练的学员数（页面标蓝色「未设置所属教练」） */
+  noCoachStudents?: number
+  /** 教练账号：随删除取消的排课节数（今日及之后） */
+  cancelledSchedules?: number
+}
+
+// ---------- 学员批量导入（v1.4.0） ----------
+export interface StudentImportRowIssue {
+  /** Excel 行号（表头是第 1 行） */
+  row: number
+  name?: string | null
+  reason: string
+}
+
+/** 导入是整份文件原子的：errors 非空即表示一行都没导入 */
+export interface StudentImportResult {
+  total: number
+  imported: number
+  errors: StudentImportRowIssue[]
+  /** 被跳过的行：系统里已有姓名 + 家长联系方式都相同的在册学员 */
+  skipped: StudentImportRowIssue[]
+}
+
 // ---------- 本月续费详情（v1.3.0，工作台第 4 张卡进入） ----------
 export interface MonthRenewalRecord {
   id: number
@@ -463,6 +541,11 @@ export interface MonthRenewalRecord {
 
 export interface MonthRenewalOverview {
   month: string
+  /** 锚点日期（yyyy-MM-dd）：工作台续费折线点击某天跳转时是那一天，默认今天 */
+  date?: string
+  /** 教练筛选（v1.4.0，可空）：只统计归属该教练的学员 */
+  coachId?: number | null
+  coachName?: string | null
   totalAmount: number
   renewalCount: number
   studentCount: number

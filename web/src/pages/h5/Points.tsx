@@ -3,11 +3,11 @@ import { useEffect, useState } from 'react'
 import { Button, Card, Flex, List, Skeleton, Tag, Typography } from 'antd'
 import { meApi } from '@/api/system'
 import { fmtDateTime, fmtDelta } from '@/utils/format'
+import { POINT_COLOR } from '@/utils/constants'
 import { POINT_TYPE_LABEL } from '@/types'
 import type { MeProfile, PointLog } from '@/types'
 
 const { Text } = Typography
-const POINT_COLOR = '#D48806'
 
 export default function H5Points() {
   const [profile, setProfile] = useState<MeProfile | null>(null)

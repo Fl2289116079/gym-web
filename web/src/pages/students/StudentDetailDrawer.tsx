@@ -1,18 +1,30 @@
 /** 学员详情抽屉（PRD 4.3 学员详情）：基本信息 + 续费历史 + 消课历史 + 调整留痕 + 积分记录。
- *  v1.2.0：不限次卡（课时处显示「不限次」）、学员账号、消课历史带「消课数」且不限次学员只显示签到时间 */
+ *  v1.2.0：不限次卡（课时处显示「不限次」）、学员账号、消课历史带「消课数」且不限次学员只显示签到时间。
+ *  v1.4.0：多名所属教练、未设置教练标蓝、该学员全部消课记录导出（xlsx） */
 import { useEffect, useState } from 'react'
-import { Descriptions, Divider, Drawer, Spin, Table, Tag, Typography } from 'antd'
+import { Button, Descriptions, Divider, Drawer, Space, Spin, Table, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
+import { DownloadOutlined } from '@ant-design/icons'
 import { studentApi } from '@/api/students'
+import { exportApi } from '@/api/system'
+import { useAuthStore } from '@/stores/auth'
 import { getAlerts, alertTags, useThreshold } from '@/utils/alert'
+import { NO_COACH_COLOR, NO_COACH_LABEL, POINT_COLOR, hasNoCoach } from '@/utils/constants'
 import { fmtDate, fmtDateTime, fmtMoney } from '@/utils/format'
 import type { AdjustLog, Consumption, Renewal, Student } from '@/types'
 import PointSection from './PointSection'
 
 const { Text } = Typography
 
+/** 消课记录导出仅管理侧开放（服务端同样拦截教练角色） */
+function isManager(role?: string): boolean {
+  return role === 'SUPER_ADMIN' || role === 'BRANCH_ADMIN'
+}
+
 export default function StudentDetailDrawer(props: { student: Student; onClose: () => void; onSaved: () => void }) {
   const { student } = props
+  const manager = isManager(useAuthStore((s) => s.user?.role))
+  const [exporting, setExporting] = useState(false)
   const [renewals, setRenewals] = useState<Renewal[]>([])
   const [consumptions, setConsumptions] = useState<Consumption[]>([])
   const [adjustLogs, setAdjustLogs] = useState<AdjustLog[]>([])
@@ -44,6 +56,18 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
   const tags = alertTags(flags, student.lessonCount, student.unlimited)
   const totalRenewPrice = renewals.reduce((s, r) => s + Number(r.price ?? 0), 0)
   const totalRenewLessons = renewals.reduce((s, r) => s + Number(r.lessonCount ?? 0), 0)
+
+  /** 该学员的全部消课记录导出为 xlsx（不受下方「最近 20 条」限制） */
+  const exportAll = async () => {
+    setExporting(true)
+    try {
+      await exportApi.consumptions({ studentId: student.id }, `消课记录_${student.name}_全部.xlsx`)
+    } catch {
+      /* 拦截器已提示 */
+    } finally {
+      setExporting(false)
+    }
+  }
 
   const renewColumns: ColumnsType<Renewal> = [
     { title: '续费时间', dataIndex: 'renewTime', width: 150, render: fmtDateTime },
@@ -118,11 +142,16 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
               key: 'lessonCount', label: '剩余课时',
               children: student.unlimited ? <Text type="secondary">不限次</Text> : <Text strong>{student.lessonCount} 课时</Text>,
             },
-            { key: 'points', label: '积分余额', children: <Text strong style={{ color: '#D48806' }}>{pointCount} 分</Text> },
+            { key: 'points', label: '积分余额', children: <Text strong style={{ color: POINT_COLOR }}>{pointCount} 分</Text> },
             { key: 'expire', label: '到期时间', children: fmtDate(student.expireDate) },
             { key: 'price', label: '报名价格', children: fmtMoney(student.registrationPrice) },
             { key: 'type', label: '课时类型', children: student.lessonType },
-            { key: 'coach', label: '所属教练', children: student.coachName ?? '未分配' },
+            {
+              key: 'coach', label: '所属教练',
+              children: hasNoCoach(student)
+                ? <Text style={{ color: NO_COACH_COLOR }}>{NO_COACH_LABEL}</Text>
+                : student.coachName ?? '-',
+            },
             {
               key: 'account', label: '学员账号',
               children: student.accountStatus == null
@@ -149,7 +178,14 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
           </>
         )}
 
-        <Divider orientation="left">消课历史（最近 20 条）</Divider>
+        <Divider orientation="left">
+          <Space>
+            <span>消课历史（最近 20 条）</span>
+            {manager && (
+              <Button size="small" icon={<DownloadOutlined />} loading={exporting} onClick={exportAll}>导出全部消课记录</Button>
+            )}
+          </Space>
+        </Divider>
         <Table
           rowKey="id"
           size="small"

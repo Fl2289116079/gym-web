@@ -1,6 +1,6 @@
 /** 认证与账号管理 API（PRD 附录 A：/auth、/admin/users） */
 import { get, post, put } from './request'
-import type { Account, BranchAdminCreate, LoginResult, Role } from '@/types'
+import type { Account, AccountDeleteResult, BranchAdminCreate, LoginResult, Role } from '@/types'
 
 export const authApi = {
   /** 登录：账号 + 密码（教练/分馆长/超管为手机号，学员为姓名） */
@@ -29,7 +29,14 @@ export const accountApi = {
   /** 启用/停用 */
   setStatus: (userId: number, status: number) => put<null>(`/admin/users/${userId}`, { status }),
 
-  /** 重置密码（分馆长重置教练/学员密码，PRD 3.3；学员账号统一重置为 123） */
+  /** 重置密码（分馆长重置教练/学员密码，PRD 3.3；学员账号重置后统一为 123） */
   resetPassword: (userId: number, newPassword: string) =>
     post<null>(`/admin/users/${userId}/reset-password`, { targetUserId: userId, newPassword }),
+
+  /**
+   * 超管删除账号（v1.4.0，需超管登录密码）：教练账号会释放名下全部学员，学员账号只收回登录。
+   * 「停用」功能保留，仍在 setStatus。
+   */
+  remove: (userId: number, password: string) =>
+    post<AccountDeleteResult>(`/admin/users/${userId}/delete`, { password }),
 }

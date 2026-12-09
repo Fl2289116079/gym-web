@@ -1,41 +1,112 @@
 /** 本月续费详情（v1.3.0，工作台第 4 张卡「本月续费金额」点击进入）：
- *  展示续费金额折线图（默认本月每日，可切近 30 / 60 / 90 天）与当月续费学员明细。 */
-import { useEffect, useState } from 'react'
+ *  展示续费金额折线图（默认本月每日，可切近 30 / 60 / 90 天）与当月续费学员明细。
+ *  v1.4.0：
+ *  - 工作台续费折线点某一天跳转过来（带 date）：显示那一天所在的月份，明细默认只看那一天，可切回整月；
+ *    本页折线点某一天同样切到那一天。
+ *  - 从教练详情跳转过来（带 coachId）：只看归属该教练的学员。 */
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Card, Col, Radio, Row, Space, Statistic, Table, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons'
+import dayjs, { Dayjs } from 'dayjs'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import ReactECharts from 'echarts-for-react'
-import { useNavigate } from 'react-router-dom'
 import { dashboardApi } from '@/api/system'
-import { fmtDate, fmtDateTime, fmtMoney } from '@/utils/format'
+import { fmtDate, fmtDateTime, fmtMoney, idParam } from '@/utils/format'
 import type { MonthRenewalOverview, MonthRenewalRecord } from '@/types'
 
 const { Text } = Typography
 
 type RangeKey = 'month' | 30 | 60 | 90
 
+const DAY_OPTIONS = [
+  { label: '本月每日', value: 'month' },
+  { label: '近 30 天', value: 30 },
+  { label: '近 60 天', value: 60 },
+  { label: '近 90 天', value: 90 },
+]
+
+function parseDateParam(v: string | null): Dayjs | null {
+  if (!v) return null
+  const d = dayjs(v, 'YYYY-MM-DD', true)
+  return d.isValid() ? d : null
+}
+
+function chartPoints(data: MonthRenewalOverview | null, range: RangeKey) {
+  return range === 'month' ? (data?.monthDailyTrend ?? []) : (data?.renewalTrend ?? []).slice(-range)
+}
+
 export default function MonthRenewals() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  /** 折线点某一天跳转过来时是那一天；直接从工作台卡片进来为空 */
+  const [picked, setPicked] = useState<Dayjs | null>(() => parseDateParam(searchParams.get('date')))
+  // 点某一天进来的默认只看那一天；否则默认看整月
+  const [dayOnly, setDayOnly] = useState(picked !== null)
+  /** 锚点日期：决定看哪个月 */
+  const [anchor, setAnchor] = useState<Dayjs>(() => picked ?? dayjs())
+  const [coachId, setCoachId] = useState<number | undefined>(() => idParam(searchParams.get('coachId')))
   const [data, setData] = useState<MonthRenewalOverview | null>(null)
   const [loading, setLoading] = useState(true)
   const [range, setRange] = useState<RangeKey>('month')
+  const chartRef = useRef<ReactECharts>(null)
 
-  const load = () => {
+  const load = useCallback(() => {
+    let alive = true
     setLoading(true)
     dashboardApi
-      .monthRenewals()
-      .then(setData)
+      .monthRenewals({ date: anchor.format('YYYY-MM-DD'), coachId })
+      .then((d) => alive && setData(d))
       .catch(() => undefined)
-      .finally(() => setLoading(false))
-  }
+      .finally(() => alive && setLoading(false))
+    return () => { alive = false }
+  }, [anchor, coachId])
+
+  // 进入时读一次地址栏参数，随后清掉：之后的月份/教练切换不再写回地址栏
+  useEffect(() => {
+    if (searchParams.size > 0) setSearchParams({}, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     load()
+  }, [load])
+
+  /** 折线点某一天：明细切到那一天；点到的日期在别的月份时顺带切到那个月 */
+  const pickDay = useCallback((date: string) => {
+    const d = dayjs(date)
+    setPicked(d)
+    setDayOnly(true)
+    setAnchor((prev) => (prev.isSame(d, 'month') ? prev : d))
   }, [])
 
-  const chartPoints = range === 'month'
-    ? (data?.monthDailyTrend ?? [])
-    : (data?.renewalTrend ?? []).slice(-range)
+  // 折线图点击：走 zrender 的点击，点在折线旁边的空白处也能换算出最近的日期
+  const dateCount = chartPoints(data, range).length
+  const datesRef = useRef<string[]>([])
+  const pickRef = useRef(pickDay)
+  useEffect(() => {
+    datesRef.current = chartPoints(data, range).map((t) => t.date)
+    pickRef.current = pickDay
+  })
+  useEffect(() => {
+    const chart = chartRef.current?.getEchartsInstance()
+    if (!chart) return
+    const handler = (e: { offsetX: number; offsetY: number }) => {
+      if (!chart.containPixel('grid', [e.offsetX, e.offsetY])) return
+      const raw = chart.convertFromPixel({ xAxisIndex: 0 }, e.offsetX)
+      if (typeof raw !== 'number' || !Number.isFinite(raw)) return
+      const list = datesRef.current
+      const idx = Math.min(list.length - 1, Math.max(0, Math.round(raw)))
+      if (list[idx]) pickRef.current(list[idx])
+    }
+    const zr = chart.getZr()
+    zr.on('click', handler)
+    return () => {
+      zr.off('click', handler)
+    }
+  }, [dateCount])
+
+  const chartData = chartPoints(data, range)
 
   const chartOption = {
     tooltip: {
@@ -43,7 +114,7 @@ export default function MonthRenewals() {
       valueFormatter: (v: number) => fmtMoney(Number(v)),
     },
     grid: { left: 56, right: 16, top: 20, bottom: 24 },
-    xAxis: { type: 'category' as const, data: chartPoints.map((t) => t.date.slice(5)) },
+    xAxis: { type: 'category' as const, data: chartData.map((t) => t.date.slice(5)) },
     yAxis: {
       type: 'value' as const,
       axisLabel: { formatter: (v: number) => (v >= 10000 ? `${v / 10000}万` : v) },
@@ -55,7 +126,7 @@ export default function MonthRenewals() {
         smooth: true,
         areaStyle: { opacity: 0.15 },
         itemStyle: { color: '#D48806' },
-        data: chartPoints.map((t) => t.amount),
+        data: chartData.map((t) => t.amount),
       },
     ],
   }
@@ -64,7 +135,7 @@ export default function MonthRenewals() {
     { title: '续费时间', dataIndex: 'renewTime', width: 160, render: fmtDateTime },
     { title: '学员姓名', dataIndex: 'studentName', width: 100, render: (v: string) => <Text strong>{v}</Text> },
     { title: '项目', dataIndex: 'project', width: 95 },
-    { title: '所属教练', dataIndex: 'coachName', width: 90, render: (v: string | null) => v ?? '-' },
+    { title: '所属教练', dataIndex: 'coachName', width: 110, ellipsis: true, render: (v: string | null) => v ?? '-' },
     {
       title: '卡类型', dataIndex: 'unlimited', width: 95,
       render: (u: boolean) => (u ? <Tag color="purple">不限次</Tag> : <Tag color="blue">限次</Tag>),
@@ -79,6 +150,14 @@ export default function MonthRenewals() {
     { title: '备注', dataIndex: 'remark', ellipsis: true, render: (v: string) => v || '-' },
   ]
 
+  const records = data?.records ?? []
+  const pickedText = picked?.format('YYYY-MM-DD') ?? ''
+  const shown = dayOnly && picked ? records.filter((r) => r.renewTime.startsWith(pickedText)) : records
+
+  // 看的不是当前月时，标题带上月份，免得把别的月份当成「本月」
+  const period = data && data.month !== dayjs().format('YYYY-MM') ? data.month : '本月'
+  const periodLabel = period === '本月' ? '本月' : `${period} `
+
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
       <Card
@@ -88,7 +167,10 @@ export default function MonthRenewals() {
             <Button type="text" size="small" icon={<ArrowLeftOutlined />} onClick={() => navigate('/')}>
               返回工作台
             </Button>
-            <span>本月续费详情{data?.month ? `（${data.month}）` : ''}</span>
+            <span>{periodLabel}续费详情{data?.month ? `（${data.month}）` : ''}</span>
+            {coachId != null && (
+              <Tag closable onClose={() => setCoachId(undefined)}>教练：{data?.coachName ?? `#${coachId}`}</Tag>
+            )}
           </Space>
         }
         extra={<Button size="small" icon={<ReloadOutlined />} onClick={load}>刷新</Button>}
@@ -96,16 +178,16 @@ export default function MonthRenewals() {
         <Row gutter={[16, 16]}>
           <Col xs={24} sm={8}>
             <Statistic
-              title="本月续费金额"
+              title={`${periodLabel}续费金额`}
               value={data?.totalAmount ?? 0}
               formatter={(v) => fmtMoney(Number(v))}
             />
           </Col>
           <Col xs={12} sm={8}>
-            <Statistic title="本月续费笔数" value={data?.renewalCount ?? 0} suffix="笔" />
+            <Statistic title={`${periodLabel}续费笔数`} value={data?.renewalCount ?? 0} suffix="笔" />
           </Col>
           <Col xs={12} sm={8}>
-            <Statistic title="本月续费学员" value={data?.studentCount ?? 0} suffix="人" />
+            <Statistic title={`${periodLabel}续费学员`} value={data?.studentCount ?? 0} suffix="人" />
           </Col>
         </Row>
       </Card>
@@ -120,31 +202,42 @@ export default function MonthRenewals() {
             onChange={(e) => setRange(e.target.value as RangeKey)}
             optionType="button"
             buttonStyle="solid"
-            options={[
-              { label: '本月每日', value: 'month' },
-              { label: '近 30 天', value: 30 },
-              { label: '近 60 天', value: 60 },
-              { label: '近 90 天', value: 90 },
-            ]}
+            options={DAY_OPTIONS}
           />
         }
       >
-        <ReactECharts option={chartOption} style={{ height: 280 }} notMerge />
+        <ReactECharts ref={chartRef} option={chartOption} style={{ height: 280 }} notMerge />
+        <Text type="secondary" style={{ fontSize: 12 }}>点击折线上的某一天，下方明细切到那一天</Text>
       </Card>
 
       <Card
-        title="当月续费学员"
-        extra={<Text type="secondary">共 {data?.records.length ?? 0} 条记录</Text>}
+        title={dayOnly && picked ? `${picked.format('M月D日')}续费学员` : `${period}续费学员`}
+        extra={
+          <Space>
+            <Radio.Group
+              size="small"
+              value={dayOnly && picked ? 'day' : 'month'}
+              onChange={(e) => setDayOnly(e.target.value === 'day')}
+              optionType="button"
+              buttonStyle="solid"
+              options={[
+                { label: '当日', value: 'day' },
+                { label: '当月', value: 'month' },
+              ]}
+            />
+            <Text type="secondary">共 {shown.length} 条记录</Text>
+          </Space>
+        }
       >
         <Table
           rowKey="id"
           size="middle"
           loading={loading}
           columns={columns}
-          dataSource={data?.records ?? []}
+          dataSource={shown}
           pagination={{ pageSize: 20, showSizeChanger: true, showTotal: (t) => `共 ${t} 条` }}
-          locale={{ emptyText: '本月暂无续费记录' }}
-          scroll={{ x: 1050 }}
+          locale={{ emptyText: dayOnly && picked ? `${pickedText} 暂无续费记录` : '该月暂无续费记录' }}
+          scroll={{ x: 1100 }}
         />
       </Card>
     </Space>

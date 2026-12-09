@@ -1,5 +1,6 @@
 /** 学员新增/编辑表单（PRD 4.3 学员档案字段表）。
- *  v1.2.0：所属教练必填；可选「不限次卡（半年卡）」；学员账号自动开通（账号=姓名、初始密码 123），不再手工录入登录手机号 */
+ *  v1.2.0：所属教练必填；可选「不限次卡（半年卡）」；学员账号自动开通（账号=姓名、初始密码 123），不再手工录入登录手机号。
+ *  v1.4.0：所属教练可多选（一名学员可同时指派多名教练），编辑时可在原归属基础上增减 */
 import { useEffect } from 'react'
 import { DatePicker, Form, Input, InputNumber, Modal, Radio, Select, Typography, message } from 'antd'
 import dayjs, { Dayjs } from 'dayjs'
@@ -20,7 +21,7 @@ interface FormValues {
   expireDate: Dayjs
   lessonType: string
   /** 教练新增时不填（服务端固定为本人） */
-  coachId?: number
+  coachIds?: number[]
   remark?: string
 }
 
@@ -50,7 +51,8 @@ export default function StudentFormModal(props: {
         registrationPrice: student.registrationPrice,
         expireDate: dayjs(student.expireDate),
         lessonType: student.lessonType,
-        coachId: student.coachId ?? undefined,
+        // 老数据只有一名主教练：接口会给 coachIds；拿不到时退回 coachId。released 学员（无教练）为空数组，须重新指派
+        coachIds: student.coachIds?.length ? student.coachIds : student.coachId ? [student.coachId] : [],
         remark: student.remark,
       })
     } else {
@@ -80,8 +82,8 @@ export default function StudentFormModal(props: {
       expireDate: values.expireDate.format('YYYY-MM-DD'),
       lessonType: values.lessonType,
       registrationPrice: values.registrationPrice,
-      // 教练新增学员时所属教练固定为本人，服务端不取这个值
-      coachId: values.coachId,
+      // 教练新增学员时不传，服务端把所属教练固定为本人
+      coachIds: values.coachIds,
       remark: values.remark?.trim() ?? '',
     }
     try {
@@ -111,8 +113,14 @@ export default function StudentFormModal(props: {
       destroyOnClose
     >
       <Form form={form} layout="vertical" onFinish={onFinish}>
-        <Form.Item name="name" label="姓名 *" rules={[{ required: true, message: '姓名不能为空' }]}>
-          <Input maxLength={50} placeholder="必填" />
+        <Form.Item
+          name="name" label="姓名 *"
+          rules={[
+            { required: true, whitespace: true, message: '姓名不能为空' },
+            { max: 48, message: '姓名不能超过 48 个字' },
+          ]}
+        >
+          <Input maxLength={48} placeholder="必填" />
         </Form.Item>
         <Form.Item
           name="parentPhone" label="家长联系方式 *"
@@ -170,12 +178,15 @@ export default function StudentFormModal(props: {
           </Form.Item>
         ) : (
           <Form.Item
-            name="coachId" label="所属教练 *"
-            rules={[{ required: true, message: '所属教练不能为空' }]}
+            name="coachIds" label="所属教练 *"
+            extra="可多选：一名学员可同时指派多名教练，每名教练都能在「我的学员」里看到并给该学员消课。至少保留一名教练。"
+            rules={[{ required: true, message: '请至少选择一名教练' }]}
           >
             <Select
-              allowClear
+              mode="multiple"
               placeholder="请选择教练"
+              maxTagCount="responsive"
+              optionFilterProp="label"
               options={coaches.map((c) => ({ label: c.name, value: c.id }))}
             />
           </Form.Item>

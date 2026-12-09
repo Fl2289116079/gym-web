@@ -2,16 +2,20 @@
 import dayjs from 'dayjs'
 import { get, post, put, del, download, fetchBlob } from './request'
 import type {
-  ActiveStudentRow, Consumption, ConsumptionReportRow, DashboardSummary, DictItem,
-  MeProfile, MonthRenewalOverview, MonthlyBackupStatus, OperationLog, PageData, PointLog,
+  ActiveStudentRow, Consumption, ConsumptionQuery, ConsumptionReportRow, DashboardSummary, DictItem,
+  MeCourse, MeProfile, MonthRenewalOverview, MonthlyBackupStatus, OperationLog, PageData, PointLog,
   PointPreset, PointPresetInput, PointStudent, Renewal, RenewalReportRow, RollbackResult,
   ScheduleClass, ScheduleSave, SnapshotItem, SnapshotOverview, SysConfig, VersionLog,
 } from '@/types'
 
 export const dashboardApi = {
   summary: () => get<DashboardSummary>('/dashboard/summary'),
-  /** 本月续费详情（v1.3.0，工作台第 4 张卡点击进入） */
-  monthRenewals: () => get<MonthRenewalOverview>('/dashboard/month-renewals'),
+  /**
+   * 续费详情（v1.3.0，工作台第 4 张卡点击进入）。
+   * v1.4.0：date 指定看哪个月（工作台续费折线点击某天跳转过来，默认本月）；coachId 只看某位教练名下学员。
+   */
+  monthRenewals: (params?: { date?: string; coachId?: number }) =>
+    get<MonthRenewalOverview>('/dashboard/month-renewals', params),
 }
 
 export const reportApi = {
@@ -33,6 +37,13 @@ export const exportApi = {
   /** 消课记录 Excel/CSV（跟随当前筛选） */
   records: (format: ExportFormat, start?: string, end?: string) =>
     download('/export/records', { format, start, end }, `消课记录_${start ?? ''}_${end ?? ''}.${format}`),
+
+  /**
+   * 消课记录明细导出（v1.4.0，xlsx；消课记录页「导出」与学员详情共用）。
+   * 跟随筛选条件：批量检索结果，或单个学员（studentId）的全部记录。
+   */
+  consumptions: (q: Partial<ConsumptionQuery>, fallbackName: string) =>
+    download('/export/consumptions', { ...q }, fallbackName),
 
   /** 综合报表 Excel 双 Sheet（PRD 4.10：默认最近 1 年） */
   report: () => download('/export/report', undefined, `综合报表_${today()}.xlsx`),
@@ -101,6 +112,8 @@ export const meApi = {
   /** 本人积分流水（PRD FR-15） */
   pointLogs: (pageNum = 1, pageSize = 20) =>
     get<PageData<PointLog>>('/me/point-logs', { pageNum, pageSize }),
+  /** 课程内容（v1.4.0）：本人今天起 7 天内的排课（上课时间、课程类型、所属教练、本次课程奖励积分） */
+  schedule: () => get<MeCourse[]>('/me/schedule'),
 }
 
 /** 导出文件名里的日期按本地时区取（原实现用 toISOString 取的是 UTC 日期，北京时间 0–8 点会差一天） */

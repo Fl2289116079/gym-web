@@ -1,6 +1,7 @@
 /** 排课（PRD 4.14 FR-16）：按日期查看课表、新增排课（可每周重复）、取消课程。
  *  教练只看/只排自己的课，学员也只能选自己所带的；分馆长/超管可给任意在职教练排课。
- *  教练工作台的「今日/明日上课提醒」读自这里的数据 */
+ *  教练工作台的「今日/明日上课提醒」读自这里的数据。
+ *  v1.4.0：选人范围按学员的全部归属教练匹配（一名学员可多名教练）；支持带 date / coachId 进来（教练详情「今日课程」） */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Button, DatePicker, Form, Modal, Popconfirm, Select, Space, Table, Tag, TimePicker,
@@ -9,10 +10,13 @@ import {
 import type { ColumnsType } from 'antd/es/table'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import dayjs, { Dayjs } from 'dayjs'
+import { useSearchParams } from 'react-router-dom'
 import { scheduleApi } from '@/api/system'
 import { coachApi, studentApi } from '@/api/students'
 import { useAuthStore } from '@/stores/auth'
 import { useDictStore } from '@/stores/dict'
+import { coachIdsOf } from '@/utils/constants'
+import { idParam } from '@/utils/format'
 import { useIsMobile } from '@/utils/responsive'
 import PageCard from '@/components/PageCard'
 import type { Coach, ScheduleClass, Student } from '@/types'
@@ -31,14 +35,23 @@ interface ScheduleForm {
 
 const timeText = (c: ScheduleClass) => (c.endTime ? `${c.startTime}–${c.endTime}` : c.startTime)
 
+/** 地址栏里的日期（yyyy-MM-dd 严格校验），没有或格式不对返回 null */
+function dateParam(v: string | null): Dayjs | null {
+  if (!v) return null
+  const d = dayjs(v, 'YYYY-MM-DD', true)
+  return d.isValid() ? d : null
+}
+
 export default function Schedule() {
   const role = useAuthStore((s) => s.user?.role)
   // 教练的课表固定是本人的：不显示教练筛选，也不请求 /coaches（该接口对教练是 403）
   const manager = role === 'SUPER_ADMIN' || role === 'BRANCH_ADMIN'
   const dict = useDictStore()
   const isMobile = useIsMobile()
-  const [date, setDate] = useState<Dayjs>(dayjs())
-  const [coachId, setCoachId] = useState<number | undefined>()
+  const [searchParams, setSearchParams] = useSearchParams()
+  // 教练详情「今日课程」跳转过来时带 date / coachId
+  const [date, setDate] = useState<Dayjs>(() => dateParam(searchParams.get('date')) ?? dayjs())
+  const [coachId, setCoachId] = useState<number | undefined>(() => idParam(searchParams.get('coachId')))
   const [rows, setRows] = useState<ScheduleClass[]>([])
   const [loading, setLoading] = useState(false)
   const [coaches, setCoaches] = useState<Coach[]>([])
@@ -69,6 +82,9 @@ export default function Schedule() {
 
   useEffect(() => {
     if (manager) coachApi.list().then(setCoaches).catch(() => undefined)
+    // 跳转参数只在进入时读一次，随后清掉，免得刷新时又跳回旧条件
+    if (searchParams.size > 0) setSearchParams({}, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [manager])
 
   const openForm = async () => {
@@ -88,9 +104,9 @@ export default function Schedule() {
     }
   }
 
-  /** 选人范围：管理侧选定教练后只列该教练名下的学员，免得在全馆名单里翻找 */
+  /** 选人范围：管理侧选定教练后只列归属该教练的学员，免得在全馆名单里翻找（学员可归属多名教练，任一匹配即可） */
   const studentOptions = useMemo(() => {
-    const pool = manager && formCoachId ? students.filter((s) => s.coachId === formCoachId) : students
+    const pool = manager && formCoachId ? students.filter((s) => coachIdsOf(s).includes(formCoachId)) : students
     return pool.map((s) => ({ label: `${s.name}（${s.project}）`, value: s.id }))
   }, [students, formCoachId, manager])
 
@@ -247,7 +263,7 @@ export default function Schedule() {
           )}
           <Form.Item
             name="studentIds" label="上课学员 *"
-            extra={manager && formCoachId ? '只列出该教练名下的学员' : undefined}
+            extra={manager && formCoachId ? '只列出归属该教练的学员' : undefined}
             rules={[{ required: true, message: '请选择上课学员', type: 'array' }]}
           >
             <Select

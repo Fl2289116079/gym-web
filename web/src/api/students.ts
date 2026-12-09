@@ -1,8 +1,8 @@
 /** 学员/教练/续费/调整/消课 API（PRD 附录 A：/students、/coaches、/consumptions） */
-import { get, post, put, del } from './request'
+import { get, post, put, del, download } from './request'
 import type {
-  AdjustLog, Coach, CoachCreateResult, CoachSave, ConsumeItem, ConsumePrecheckItem, ConsumeResult, Consumption, ConsumptionQuery,
-  PageData, PointAddResult, PointLog, Renewal, RenewInput, RenewResult, Student, StudentDetail, StudentQuery, StudentSave,
+  AccountDeleteResult, AdjustLog, Coach, CoachCreateResult, CoachSave, ConsumeItem, ConsumePrecheckItem, ConsumeResult, Consumption, ConsumptionQuery,
+  PageData, PointAddResult, PointLog, Renewal, RenewInput, RenewResult, Student, StudentDetail, StudentImportResult, StudentQuery, StudentSave,
 } from '@/types'
 
 export const studentApi = {
@@ -59,9 +59,29 @@ export const studentApi = {
   pointLogs: (id: number, pageNum = 1, pageSize = 20) =>
     get<PageData<PointLog>>(`/students/${id}/point-logs`, { pageNum, pageSize }),
 
-  /** 批量指派教练（PRD 4.4） */
-  assignCoach: (studentIds: number[], coachId: number | null) =>
-    post<null>('/students/assign-coach', { studentIds, coachId }),
+  /**
+   * 批量指派教练（PRD 4.4）。v1.4.0 起是累加式：学员原有归属不变，这名教练加入归属集合。
+   * 返回本次新增归属的学员数（已在名下的跳过）。
+   */
+  assignCoach: (studentIds: number[], coachId: number) =>
+    post<number>('/students/assign-coach', { studentIds, coachId }),
+
+  /**
+   * 批量取消某教练的学员归属（v1.4.0，指派弹窗里取消勾选）。
+   * 学员移除后必须至少还有一名教练，否则后端整批不动并提示先指派新教练。
+   */
+  unassignCoach: (studentIds: number[], coachId: number) =>
+    post<number>('/students/unassign-coach', { studentIds, coachId }),
+
+  /** 下载空白的学员导入模板（xlsx）：列出系统录入学员所需的全部类目，附填写说明 */
+  importTemplate: () => download('/students/import-template', undefined, '学员导入模板.xlsx'),
+
+  /** 上传填写好的模板导入学员（v1.4.0）。整份文件原子：任意一行有错则一行都不导入，错误按行返回 */
+  importStudents: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return post<StudentImportResult>('/students/import', form)
+  },
 
   /** 为存量学员开通学员端账号：账号=姓名（重名自动加序号），初始密码 123（v1.2.0） */
   openAccount: (id: number) =>
@@ -75,8 +95,12 @@ export const coachApi = {
 
   update: (id: number, data: CoachSave) => put<Coach>(`/coaches/${id}`, data),
 
-  /** 教练名下学员（教练数据范围验证用） */
+  /** 教练名下学员（教练数据范围验证用；v1.4.0 起学员可归属多名教练） */
   students: (id: number) => get<Student[]>(`/coaches/${id}/students`),
+
+  /** 超管删除教练（v1.4.0）：需超管登录密码；名下学员全部释放，今日及之后的排课一并取消 */
+  remove: (id: number, password: string) =>
+    post<AccountDeleteResult>(`/coaches/${id}/delete`, { password }),
 }
 
 /** 批量消课相关（PRD 附录 A：/consumptions） */

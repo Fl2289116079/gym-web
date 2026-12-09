@@ -5,17 +5,19 @@ import { Button, Card, Checkbox, Input, Popconfirm, Select, Space, Table,
   Tag, Typography, message,
 } from 'antd'
 import type { ColumnsType, TablePaginationConfig } from 'antd/es/table'
-import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { PlusOutlined, ReloadOutlined, UploadOutlined } from '@ant-design/icons'
 import { useSearchParams } from 'react-router-dom'
 import { coachApi, studentApi } from '@/api/students'
 import { useDictStore } from '@/stores/dict'
 import { useAuthStore } from '@/stores/auth'
 import { getAlerts, alertRowStyle, useThreshold } from '@/utils/alert'
+import { NO_COACH_COLOR, NO_COACH_LABEL, hasNoCoach } from '@/utils/constants'
 import { fmtDate } from '@/utils/format'
 import { mobileColumns, useIsMobile } from '@/utils/responsive'
 import type { Coach, Student } from '@/types'
 import StudentFormModal from './StudentFormModal'
 import StudentDetailDrawer from './StudentDetailDrawer'
+import StudentImportModal from './StudentImportModal'
 import RenewModal from './RenewModal'
 import AdjustModal from './AdjustModal'
 
@@ -65,6 +67,7 @@ export default function Students() {
   const [detail, setDetail] = useState<Student | null>(null)
   const [renewTarget, setRenewTarget] = useState<Student | null>(null)
   const [adjustTarget, setAdjustTarget] = useState<Student | null>(null)
+  const [importOpen, setImportOpen] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -122,14 +125,26 @@ export default function Students() {
   }
 
   const columns: ColumnsType<Student> = [
-    { title: '姓名', dataIndex: 'name', width: 90, render: (v: string) => <Text strong>{v}</Text> },
+    {
+      // 教练账号被删除后释放出来的学员没有所属教练，姓名标蓝色（v1.4.0）
+      title: '姓名', dataIndex: 'name', width: 90,
+      render: (v: string, r) => <Text strong style={hasNoCoach(r) ? { color: NO_COACH_COLOR } : undefined}>{v}</Text>,
+    },
     { title: '家长电话', dataIndex: 'parentPhone', width: 120 },
     { title: '项目', dataIndex: 'project', width: 100 },
     { title: '剩余课时', dataIndex: 'lessonCount', width: 85, render: (_: number, r) => <LessonCell student={r} /> },
     { title: '积分', dataIndex: 'pointCount', width: 70, render: (v: number) => v ?? 0 },
     { title: '到期时间', dataIndex: 'expireDate', width: 105, render: (v: string, r) => renderExpire(v, r) },
     { title: '课时类型', dataIndex: 'lessonType', width: 95 },
-    { title: '所属教练', dataIndex: 'coachName', width: 90, render: (v: string | null) => v ?? '未分配' },
+    {
+      // 学员可归属多名教练（v1.4.0），姓名用「、」拼接；没有教练时蓝色显示「未设置」
+      title: '所属教练', dataIndex: 'coachName', width: 110, ellipsis: true,
+      render: (v: string | null, r) => (
+        hasNoCoach(r)
+          ? <Text style={{ color: NO_COACH_COLOR }}>{NO_COACH_LABEL}</Text>
+          : v ?? '-'
+      ),
+    },
     {
       // 账号=学员姓名（重名带序号）；后端 non_null 序列化会省略空字段 → 前端可能拿到 undefined，须用 ==null 判空
       title: '学员账号', key: 'account', width: manager ? 150 : 120,
@@ -251,6 +266,8 @@ export default function Students() {
         <Button icon={<ReloadOutlined />} onClick={() => { dict.load().catch(() => undefined); load() }}>刷新</Button>
         {/* 教练也可新增学员（v1.2.0）：所属教练固定为本人 */}
         <Button type="primary" icon={<PlusOutlined />} onClick={() => openForm(null)}>新增学员</Button>
+        {/* 表格导入学员（v1.4.0）：仅管理侧，先下载空白模板再上传 */}
+        {manager && <Button icon={<UploadOutlined />} onClick={() => setImportOpen(true)}>导入学员</Button>}
       </Space>
 
       <Table
@@ -268,7 +285,7 @@ export default function Students() {
             ...alertRowStyle(getAlerts(r.lessonCount, r.expireDate, threshold, r.unlimited), r.lessonCount, r.unlimited),
           },
         })}
-        scroll={{ x: manager ? 1320 : 1290 }}
+        scroll={{ x: manager ? 1340 : 1290 }}
       />
 
       {formOpen && (
@@ -290,6 +307,8 @@ export default function Students() {
       {adjustTarget && (
         <AdjustModal student={adjustTarget} onCancel={() => setAdjustTarget(null)} onSaved={() => { setAdjustTarget(null); load() }} />
       )}
+
+      {importOpen && <StudentImportModal onCancel={() => setImportOpen(false)} onImported={load} />}
     </Card>
   )
 }

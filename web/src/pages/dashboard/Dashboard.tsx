@@ -1,21 +1,71 @@
 /** 工作台看板（PRD FR-02 / 4.2）。
- *  管理侧（超管/分馆长）：指标卡 + 近 30 天消课趋势 + 到期预警名单 + 续费金额趋势（30 / 60 / 90 天可切换）。
- *  教练：今日消课人次 + 今日 / 明日课程提醒（课程类型、时间、学员数）+ 近三个月签到数量折线图 */
-import { useEffect, useState } from 'react'
+ *  管理侧（超管/分馆长）：指标卡 + 消课趋势（近 30 / 60 / 90 天可切换）+ 预警名单 + 续费金额趋势（30 / 60 / 90 天可切换）。
+ *  教练：今日消课人次 + 今日 / 明日课程提醒（课程类型、时间、学员数）+ 签到数量趋势折线图。
+ *  v1.4.0：两张折线图点某一天，直接跳到那一天的消课记录 / 续费详情；消课趋势补上 30 / 60 / 90 天切换（教练同样可切）；
+ *  预警名单覆盖三档（已到期 / 临到期 / 课时少·无课时），与「预警学员数」和学员管理同一口径 */
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Button, Card, Col, Empty, Radio, Row, Statistic, Table, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
+import type { ECharts } from 'echarts'
 import ReactECharts from 'echarts-for-react'
 import {
   CheckCircleOutlined, TeamOutlined, WarningOutlined, PayCircleOutlined,
 } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { dashboardApi } from '@/api/system'
+import { alertRowStyle } from '@/utils/alert'
+import { NO_COACH_COLOR, hasNoCoach } from '@/utils/constants'
 import { fmtMoney } from '@/utils/format'
 import { useIsMobile } from '@/utils/responsive'
 import { useAuthStore } from '@/stores/auth'
+import { useConfigStore } from '@/stores/config'
 import type { DashboardSummary } from '@/types'
 
 const { Text } = Typography
+
+type Days = 30 | 60 | 90
+
+const DAY_OPTIONS = [
+  { label: '近 30 天', value: 30 },
+  { label: '近 60 天', value: 60 },
+  { label: '近 90 天', value: 90 },
+]
+
+/**
+ * 折线图点某一天：把点击位置换算成最接近的横轴下标再回调日期。
+ * 走 zrender 的点击而不是 series 的 click——后者只有点中线段/圆点才触发，点在折线旁边的空白处没反应，很难点中。
+ */
+function useChartDayClick(
+  ref: RefObject<ReactECharts | null>,
+  dates: string[],
+  onPick: (date: string) => void,
+): void {
+  const datesRef = useRef(dates)
+  const pickRef = useRef(onPick)
+  useEffect(() => {
+    datesRef.current = dates
+    pickRef.current = onPick
+  })
+
+  useEffect(() => {
+    const chart: ECharts | undefined = ref.current?.getEchartsInstance()
+    if (!chart) return
+    const handler = (e: { offsetX: number; offsetY: number }) => {
+      // 只响应绘图区内的点击（图例、坐标轴文字上的点击不跳转）
+      if (!chart.containPixel('grid', [e.offsetX, e.offsetY])) return
+      const raw = chart.convertFromPixel({ xAxisIndex: 0 }, e.offsetX)
+      if (typeof raw !== 'number' || !Number.isFinite(raw)) return
+      const list = datesRef.current
+      const idx = Math.min(list.length - 1, Math.max(0, Math.round(raw)))
+      if (list[idx]) pickRef.current(list[idx])
+    }
+    const zr = chart.getZr()
+    zr.on('click', handler)
+    return () => {
+      zr.off('click', handler)
+    }
+  }, [ref, dates.length])
+}
 
 /** 一天的课程提醒列表（教练工作台） */
 function ScheduleCard(props: { title: string; list: DashboardSummary['todaySchedule'] | undefined; emptyText: string }) {
@@ -47,15 +97,21 @@ function ScheduleCard(props: { title: string; list: DashboardSummary['todaySched
   )
 }
 
+type AlertRow = DashboardSummary['alertList'][number]
+
 export default function Dashboard() {
   const role = useAuthStore((s) => s.user?.role)
-  const manager = role === 'SUPER_ADMIN' || role === 'BRANCH_ADMIN'
   const coach = role === 'COACH'
   const navigate = useNavigate()
   const isMobile = useIsMobile()
+  const threshold = useConfigStore((s) => s.threshold)
   const [data, setData] = useState<DashboardSummary | null>(null)
   const [loading, setLoading] = useState(true)
-  const [renewalDays, setRenewalDays] = useState<30 | 60 | 90>(30)
+  const [renewalDays, setRenewalDays] = useState<Days>(30)
+  // 教练页原本固定看近三个月，默认保持 90 天；管理侧默认近 30 天
+  const [trendDays, setTrendDays] = useState<Days>(() => (role === 'COACH' ? 90 : 30))
+  const trendRef = useRef<ReactECharts>(null)
+  const renewalRef = useRef<ReactECharts>(null)
 
   useEffect(() => {
     let alive = true
@@ -71,10 +127,19 @@ export default function Dashboard() {
     return () => { alive = false; clearInterval(timer) }
   }, [])
 
+  // 消课、签到趋势：接口一次返回近 90 天，界面按 30 / 60 / 90 天截取
+  const trendPoints = (data?.trend ?? []).slice(-trendDays)
+  // 续费金额趋势：同样按 30 / 60 / 90 天截取
+  const renewalPoints = (data?.renewalTrend ?? []).slice(-renewalDays)
+
+  // 点折线上的某一天 → 跳到那一天的消课记录 / 续费详情（v1.4.0）
+  useChartDayClick(trendRef, trendPoints.map((t) => t.date), (date) => navigate(`/records?date=${date}`))
+  useChartDayClick(renewalRef, renewalPoints.map((t) => t.date), (date) => navigate(`/dashboard/renewals?date=${date}`))
+
   const trendOption = {
     tooltip: { trigger: 'axis' as const },
     grid: { left: 40, right: 16, top: 20, bottom: 24 },
-    xAxis: { type: 'category' as const, data: data?.trend.map((t) => t.date.slice(5)) ?? [] },
+    xAxis: { type: 'category' as const, data: trendPoints.map((t) => t.date.slice(5)) },
     yAxis: { type: 'value' as const, minInterval: 1 },
     series: [
       {
@@ -83,13 +148,11 @@ export default function Dashboard() {
         smooth: true,
         areaStyle: { opacity: 0.15 },
         itemStyle: { color: '#0066D6' },
-        data: data?.trend.map((t) => t.count) ?? [],
+        data: trendPoints.map((t) => t.count),
       },
     ],
   }
 
-  // 续费金额趋势：接口一次返回近 90 天，界面按 30 / 60 / 90 天截取
-  const renewalPoints = (data?.renewalTrend ?? []).slice(-renewalDays)
   const renewalOption = {
     tooltip: {
       trigger: 'axis' as const,
@@ -110,8 +173,12 @@ export default function Dashboard() {
     ],
   }
 
-  const expireColumns: ColumnsType<DashboardSummary['expiringList'][number]> = [
-    { title: '姓名', dataIndex: 'name', width: 90 },
+  const alertColumns: ColumnsType<AlertRow> = [
+    {
+      // 教练账号被删除后释放出来的学员没有所属教练，姓名标蓝色（v1.4.0）
+      title: '姓名', dataIndex: 'name', width: 90,
+      render: (v: string, r) => <Text strong style={hasNoCoach(r) ? { color: NO_COACH_COLOR } : undefined}>{v}</Text>,
+    },
     { title: '项目', dataIndex: 'project', width: 90 },
     {
       title: '剩余课时', dataIndex: 'lessonCount', width: 85,
@@ -119,8 +186,15 @@ export default function Dashboard() {
     },
     { title: '到期时间', dataIndex: 'expireDate', width: 105 },
     {
-      title: '剩余天数', dataIndex: 'daysLeft', width: 95,
-      render: (d: number) => (d < 0 ? <Tag color="red">已到期 {Math.abs(d)} 天</Tag> : <Tag color="volcano">{d} 天</Tag>),
+      title: '预警', key: 'alert', width: 150,
+      render: (_, r) => {
+        const tags: React.ReactNode[] = []
+        if (r.expired) tags.push(<Tag key="exp" color="red">已到期 {Math.abs(r.daysLeft)} 天</Tag>)
+        else if (r.nearExpire) tags.push(<Tag key="near" color="volcano">临到期 {r.daysLeft} 天</Tag>)
+        if (!r.unlimited && r.lessonCount <= 0) tags.push(<Tag key="none">无课时</Tag>)
+        else if (r.lowLesson) tags.push(<Tag key="low" color="orange">课时少</Tag>)
+        return tags.length ? tags : '-'
+      },
     },
   ]
 
@@ -147,14 +221,30 @@ export default function Dashboard() {
 
         <Row gutter={16} style={{ marginTop: 16 }}>
           <Col xs={24}>
-            <Card title="近三个月签到数量">
-              <ReactECharts option={trendOption} style={{ height: 280 }} notMerge />
+            <Card
+              title="签到数量趋势"
+              extra={(
+                <Radio.Group
+                  size="small"
+                  value={trendDays}
+                  onChange={(e) => setTrendDays(e.target.value)}
+                  optionType="button"
+                  buttonStyle="solid"
+                  options={DAY_OPTIONS}
+                />
+              )}
+            >
+              <ReactECharts ref={trendRef} option={trendOption} style={{ height: 280 }} notMerge />
+              <Text type="secondary" style={{ fontSize: 12 }}>点击折线上的某一天，查看当天的消课记录</Text>
             </Card>
           </Col>
         </Row>
       </div>
     )
   }
+
+  const alertList = data?.alertList ?? []
+  const alertTotal = data?.alertStudents ?? 0
 
   return (
     <div>
@@ -165,47 +255,78 @@ export default function Dashboard() {
             <Statistic title="今日消课人次" value={data?.todayConsumption ?? 0} prefix={<CheckCircleOutlined />} />
           </Card>
         </Col>
-        {manager && (
-          <>
-            <Col xs={12} md={6}>
-              <Card loading={loading} style={{ cursor: 'pointer' }} onClick={() => navigate('/students')}>
-                <Statistic title="在册学员数" value={data?.totalStudents ?? 0} prefix={<TeamOutlined />} />
-              </Card>
-            </Col>
-            <Col xs={12} md={6}>
-              <Card loading={loading} style={{ cursor: 'pointer' }} onClick={() => navigate('/students?alertOnly=1')}>
-                <Statistic title="预警学员数" value={data?.alertStudents ?? 0} prefix={<WarningOutlined />} />
-              </Card>
-            </Col>
-            <Col xs={12} md={6}>
-              <Card loading={loading} style={{ cursor: 'pointer' }} onClick={() => navigate('/dashboard/renewals')}>
-                <Statistic title="本月续费金额" value={data?.monthRenewalAmount ?? 0} prefix={<PayCircleOutlined />} formatter={(v) => fmtMoney(Number(v))} />
-              </Card>
-            </Col>
-          </>
-        )}
+        <Col xs={12} md={6}>
+          <Card loading={loading} style={{ cursor: 'pointer' }} onClick={() => navigate('/students')}>
+            <Statistic title="在册学员数" value={data?.totalStudents ?? 0} prefix={<TeamOutlined />} />
+          </Card>
+        </Col>
+        <Col xs={12} md={6}>
+          <Card loading={loading} style={{ cursor: 'pointer' }} onClick={() => navigate('/students?alertOnly=1')}>
+            <Statistic title="预警学员数" value={alertTotal} prefix={<WarningOutlined />} />
+          </Card>
+        </Col>
+        <Col xs={12} md={6}>
+          <Card loading={loading} style={{ cursor: 'pointer' }} onClick={() => navigate('/dashboard/renewals')}>
+            <Statistic title="本月续费金额" value={data?.monthRenewalAmount ?? 0} prefix={<PayCircleOutlined />} formatter={(v) => fmtMoney(Number(v))} />
+          </Card>
+        </Col>
       </Row>
 
       <Row gutter={16} style={{ marginTop: 16 }}>
         <Col xs={24} lg={14}>
-          <Card title="近 30 天消课趋势">
-            <ReactECharts option={trendOption} style={{ height: 280 }} notMerge />
+          <Card
+            title="消课趋势"
+            extra={(
+              <Radio.Group
+                size="small"
+                value={trendDays}
+                onChange={(e) => setTrendDays(e.target.value)}
+                optionType="button"
+                buttonStyle="solid"
+                options={DAY_OPTIONS}
+              />
+            )}
+          >
+            <ReactECharts ref={trendRef} option={trendOption} style={{ height: 280 }} notMerge />
+            <Text type="secondary" style={{ fontSize: 12 }}>点击折线上的某一天，查看当天的消课记录</Text>
           </Card>
         </Col>
         <Col xs={24} lg={10}>
-          <Card title="到期预警名单（7 天内到期 + 已到期）" styles={{ body: { paddingTop: 0 } }}>
+          <Card
+            // 阈值取服务端配置，与学员管理的预警着色同一口径
+            title={`预警名单（课时 ≤${threshold.lowLessonThreshold} / ${threshold.nearExpireDays} 天内到期 / 已到期）`}
+            styles={{ body: { paddingTop: 0 } }}
+            extra={(
+              <Button type="link" size="small" onClick={() => navigate('/students?alertOnly=1')}>
+                {alertTotal > alertList.length ? `查看全部 ${alertTotal} 名` : '查看全部'}
+              </Button>
+            )}
+          >
             <Table
               rowKey="studentId"
               size="small"
               loading={loading}
-              columns={expireColumns}
-              dataSource={data?.expiringList ?? []}
+              columns={alertColumns}
+              dataSource={alertList}
               pagination={false}
               // 手机窄屏才横向滚动：桌面下卡片宽度也够用，加横向滚动反而多出一条滚动条
-              scroll={isMobile ? { x: 470, y: 240 } : { y: 240 }}
-              locale={{ emptyText: '暂无到期预警' }}
+              scroll={isMobile ? { x: 620, y: 280 } : { y: 280 }}
+              locale={{ emptyText: '暂无预警学员' }}
+              onRow={(r) => ({
+                style: {
+                  cursor: 'pointer',
+                  ...alertRowStyle(
+                    { lowLesson: Boolean(r.lowLesson), nearExpire: Boolean(r.nearExpire), expired: Boolean(r.expired) },
+                    r.lessonCount,
+                    r.unlimited,
+                  ),
+                },
+                onClick: () => navigate('/students?alertOnly=1'),
+              })}
             />
-            <Text type="secondary" style={{ fontSize: 12 }}>数据每 30 秒自动刷新</Text>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              数据每 30 秒自动刷新；点「查看全部」进入学员管理的预警名单
+            </Text>
           </Card>
         </Col>
       </Row>
@@ -222,15 +343,12 @@ export default function Dashboard() {
                 onChange={(e) => setRenewalDays(e.target.value)}
                 optionType="button"
                 buttonStyle="solid"
-                options={[
-                  { label: '近 30 天', value: 30 },
-                  { label: '近 60 天', value: 60 },
-                  { label: '近 90 天', value: 90 },
-                ]}
+                options={DAY_OPTIONS}
               />
             }
           >
-            <ReactECharts option={renewalOption} style={{ height: 280 }} notMerge />
+            <ReactECharts ref={renewalRef} option={renewalOption} style={{ height: 280 }} notMerge />
+            <Text type="secondary" style={{ fontSize: 12 }}>点击折线上的某一天，查看那一天的续费详情</Text>
           </Card>
         </Col>
       </Row>
