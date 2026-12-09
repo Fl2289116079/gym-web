@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS sys_user (
   coach_id      BIGINT       NULL,
   student_id    BIGINT       NULL,
   status        TINYINT      NOT NULL DEFAULT 1,
+  -- 超管删除账号的标记（V7）：不做物理删除，历史记录仍要按 ID 取到姓名
+  is_deleted    TINYINT      NOT NULL DEFAULT 0,
   login_fail_cnt INT         NOT NULL DEFAULT 0,
   locked_until  DATETIME     NULL,
   last_login_at DATETIME    NULL,
@@ -35,6 +37,8 @@ CREATE TABLE IF NOT EXISTS coach (
   name       VARCHAR(50) NOT NULL,
   phone      VARCHAR(20) NOT NULL,
   status     TINYINT NOT NULL DEFAULT 1,
+  -- 随教练账号删除标记（V7）
+  is_deleted TINYINT NOT NULL DEFAULT 0,
   remark     VARCHAR(255) DEFAULT '',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -229,3 +233,13 @@ CREATE TABLE IF NOT EXISTS data_snapshot (
   created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_snapshot_created ON data_snapshot (created_at);
+
+-- 学员与教练的多对多归属（V7 / v1.4.0）：一名学员可同时指派给多名教练
+CREATE TABLE IF NOT EXISTS student_coach (
+  id         BIGINT PRIMARY KEY AUTO_INCREMENT,
+  student_id BIGINT   NOT NULL,
+  coach_id   BIGINT   NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT uk_student_coach UNIQUE (student_id, coach_id)
+);
+CREATE INDEX IF NOT EXISTS idx_sc_coach ON student_coach (coach_id);

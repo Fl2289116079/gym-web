@@ -155,10 +155,10 @@ class V130FeaturesTest extends ServiceTestBase {
 
         // 教练无权查看本月续费明细
         BusinessException ex = assertThrows(BusinessException.class,
-                () -> dashboardService.monthRenewals(coach(coach.getId())));
+                () -> dashboardService.monthRenewals(coach(coach.getId()), null, null));
         assertEquals(403, ex.getCode());
 
-        MonthRenewalOverviewVO overview = dashboardService.monthRenewals(manager());
+        MonthRenewalOverviewVO overview = dashboardService.monthRenewals(manager(), null, null);
         assertEquals(0, new BigDecimal("3500.50").compareTo(overview.getTotalAmount()));
         assertEquals(2, overview.getRenewalCount());
         assertEquals(2, overview.getStudentCount());

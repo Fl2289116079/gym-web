@@ -28,6 +28,8 @@ public class SysUser {
     private Long studentId;
     /** 1 启用 0 停用 */
     private Integer status;
+    /** 已删除（v1.4.0）：1=超管已删除该账号。登录拒绝、列表隐藏；行保留是为了让历史记录仍能按 ID 取到姓名 */
+    private Integer isDeleted;
     private Integer loginFailCnt;
     private LocalDateTime lockedUntil;
     private LocalDateTime lastLoginAt;

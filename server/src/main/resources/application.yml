@@ -5,6 +5,11 @@ server:
 spring:
   application:
     name: gym-server
+  # 上传大小限制（学员批量导入，v1.4.0）：Spring Boot 默认单文件 1MB，1000 行的 xlsx 也够用，放宽到 5MB 留余量
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 10MB
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     # connectionTimeZone/forceConnectionTimeZoneToSession：防止老连接池会话残留 UTC 导致新写入时间戳偏 8 小时

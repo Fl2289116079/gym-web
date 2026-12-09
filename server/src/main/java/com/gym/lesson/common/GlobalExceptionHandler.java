@@ -9,6 +9,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 /**
  * 全局异常处理：所有异常转为统一响应体（PRD 6.4 错误码约定）。
@@ -45,6 +47,18 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public Result<Void> handleMissingParam(MissingServletRequestParameterException e) {
         return Result.error(400, "缺少必填参数：" + e.getParameterName());
+    }
+
+    /** 上传文件过大（学员导入，v1.4.0）：默认限制见 application.yml 的 spring.servlet.multipart */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public Result<Void> handleUploadTooLarge(MaxUploadSizeExceededException e) {
+        return Result.error(400, "文件过大，请删减内容后再上传");
+    }
+
+    /** 上传请求里没有文件部分 */
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public Result<Void> handleMissingPart(MissingServletRequestPartException e) {
+        return Result.error(400, "请选择要导入的文件");
     }
 
     /** 兜底：系统异常。日志保留堆栈，用户只见友好提示。 */

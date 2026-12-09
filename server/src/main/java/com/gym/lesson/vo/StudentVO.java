@@ -3,6 +3,8 @@ package com.gym.lesson.vo;
 import com.gym.lesson.entity.Student;
 import lombok.Data;
 
+import java.util.List;
+
 /** 学员行（含三档预警标记，PRD 4.3） */
 @Data
 public class StudentVO {
@@ -23,8 +25,14 @@ public class StudentVO {
     private String expireDate;
     private String lessonType;
     private String registrationPrice;
+    /** 主教练 ID（所属教练里最早指派的一位；没有教练时为空）。多教练见 coachIds */
     private Long coachId;
+    /** 所属教练姓名（v1.4.0 起可有多名，顿号拼接）；没有教练时为空 */
     private String coachName;
+    /** 所属教练 ID 集合（v1.4.0，按指派先后）；为空表示未设置所属教练 */
+    private List<Long> coachIds;
+    /** 是否未设置所属教练：教练账号被删除后释放出来的学员，各端列表标蓝色（v1.4.0） */
+    private Boolean noCoach;
     private String remark;
     private String createdAt;
     private String updatedAt;
@@ -38,6 +46,12 @@ public class StudentVO {
     private Long daysToExpire;
 
     public static StudentVO from(Student s, String coachName,
+                                 int lowLessonThreshold, int nearExpireDays) {
+        return from(s, coachName, null, lowLessonThreshold, nearExpireDays);
+    }
+
+    /** @param coachIds 所属教练 ID 集合；传 null 时按「没有多教练信息」处理，只保留主教练 */
+    public static StudentVO from(Student s, String coachName, List<Long> coachIds,
                                  int lowLessonThreshold, int nearExpireDays) {
         StudentVO v = new StudentVO();
         v.setId(s.getId());
@@ -54,6 +68,8 @@ public class StudentVO {
                 ? "0.00" : s.getRegistrationPrice().toPlainString());
         v.setCoachId(s.getCoachId());
         v.setCoachName(coachName);
+        v.setCoachIds(coachIds);
+        v.setNoCoach(coachIds != null && coachIds.isEmpty());
         v.setRemark(s.getRemark());
         v.setCreatedAt(s.getCreatedAt() == null ? null : s.getCreatedAt().toString());
         v.setUpdatedAt(s.getUpdatedAt() == null ? null : s.getUpdatedAt().toString());

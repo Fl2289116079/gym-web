@@ -19,6 +19,8 @@ public class Coach {
     private String phone;
     /** 1 在职 0 离职停用 */
     private Integer status;
+    /** 已删除（v1.4.0）：随教练账号一起被超管删除；名下学员全部释放，历史消课记录仍显示教练姓名 */
+    private Integer isDeleted;
     private String remark;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

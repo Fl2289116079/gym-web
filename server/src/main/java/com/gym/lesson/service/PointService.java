@@ -7,10 +7,8 @@ import com.gym.lesson.common.BusinessException;
 import com.gym.lesson.common.PageParam;
 import com.gym.lesson.common.PageResult;
 import com.gym.lesson.dto.PointAddDTO;
-import com.gym.lesson.entity.Coach;
 import com.gym.lesson.entity.PointLog;
 import com.gym.lesson.entity.Student;
-import com.gym.lesson.mapper.CoachMapper;
 import com.gym.lesson.mapper.PointLogMapper;
 import com.gym.lesson.mapper.StudentMapper;
 import com.gym.lesson.security.LoginUser;
@@ -39,8 +37,11 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class PointService {
 
-    /** 每日上课积分额度：每名学员每自然日首次消课 +300（PRD 4.13 规则 2，固定值） */
-    public static final int DAILY_REWARD = 300;
+    /**
+     * 每日上课积分的默认额度（PRD 4.13 规则 2）。v1.4.0 起实际额度可在「阈值配置」里自定义，
+     * 发放与预检一律读 configService.dailyPointReward()，这个常量只在配置缺失时兜底。
+     */
+    public static final int DAILY_REWARD = ConfigService.DEFAULT_DAILY_POINT_REWARD;
     /** 单次手工调整上限（防手滑） */
     public static final int MANUAL_MAX = 100000;
 
@@ -49,9 +50,10 @@ public class PointService {
 
     private final StudentMapper studentMapper;
     private final PointLogMapper pointLogMapper;
-    private final CoachMapper coachMapper;
     private final StudentService studentService;
     private final OperationLogService logService;
+    private final ConfigService configService;
+    private final StudentCoachService studentCoachService;
 
     /**
      * 每日上课积分。必须在调用方事务内、已对 locked 行加锁（SELECT ... FOR UPDATE）之后调用：
@@ -66,23 +68,28 @@ public class PointService {
         if (alreadyRewardedToday(locked, today)) {
             return 0;
         }
+        // 额度取当前配置（v1.4.0 可自定义）；配置为 0 时不发，也不登记发放日
+        int reward = configService.dailyPointReward();
+        if (reward <= 0) {
+            return 0;
+        }
         int before = balance(locked);
-        if (studentMapper.awardDailyPoints(locked.getId(), DAILY_REWARD, today) != 1) {
+        if (studentMapper.awardDailyPoints(locked.getId(), reward, today) != 1) {
             throw new IllegalStateException("每日上课积分发放失败，学员ID=" + locked.getId());
         }
-        PointLog l = newLog(locked, DAILY_REWARD, before, PointLog.TYPE_DAILY_REWARD, "", op.getId());
+        PointLog l = newLog(locked, reward, before, PointLog.TYPE_DAILY_REWARD, "", op.getId());
         l.setRecordId(consumeRecordId);
         l.setRewardDate(today);
         pointLogMapper.insert(l);
         // 回写内存快照：同一批次内的后续逻辑读到的是最新余额
-        locked.setPointCount(before + DAILY_REWARD);
+        locked.setPointCount(before + reward);
         locked.setLastPointRewardDate(today);
-        return DAILY_REWARD;
+        return reward;
     }
 
-    /** 预检提示用：本次消课可获得的每日上课积分（0 = 今日已发放）。非锁定读，不用于发放判定 */
+    /** 预检提示用：本次消课可获得的每日上课积分（0 = 今日已发放或额度配置为 0）。非锁定读，不用于发放判定 */
     public int dailyRewardPreview(Student s) {
-        return alreadyRewardedToday(s, LocalDate.now()) ? 0 : DAILY_REWARD;
+        return alreadyRewardedToday(s, LocalDate.now()) ? 0 : Math.max(configService.dailyPointReward(), 0);
     }
 
     /**
@@ -139,7 +146,7 @@ public class PointService {
         assertNotStudent(op);
         LambdaQueryWrapper<Student> w = new LambdaQueryWrapper<Student>().eq(Student::getIsArchived, 0);
         if (RoleConst.COACH.equals(op.getRole())) {
-            w.eq(Student::getCoachId, studentService.requireCoachProfile(op));
+            studentCoachService.restrictToCoach(w, studentService.requireCoachProfile(op));
         }
         String kw = keyword == null ? "" : keyword.trim();
         // 学员规模是数百人：全量取出后在 Java 侧按拼音排序再分页，避免把中文排序交给数据库
@@ -151,16 +158,15 @@ public class PointService {
         int to = Math.min(from + q.safePageSize(), sorted.size());
         List<Student> page = sorted.subList(from, to);
 
-        List<Long> coachIds = page.stream().map(Student::getCoachId).filter(Objects::nonNull).distinct().toList();
-        Map<Long, String> coachNames = coachIds.isEmpty() ? Map.of()
-                : coachMapper.selectBatchIds(coachIds).stream()
-                        .collect(Collectors.toMap(Coach::getId, Coach::getName, (a, b) -> a));
+        Map<Long, String> coachNames = studentCoachService.coachNames(page);
+        Map<Long, List<Long>> coachIds = studentCoachService.effectiveCoachIds(page);
         List<PointStudentVO> list = page.stream().map(s -> {
             PointStudentVO v = new PointStudentVO();
             v.setStudentId(s.getId());
             v.setName(s.getName());
             v.setProject(s.getProject());
-            v.setCoachName(s.getCoachId() == null ? null : coachNames.get(s.getCoachId()));
+            v.setCoachName(coachNames.get(s.getId()));
+            v.setNoCoach(coachIds.getOrDefault(s.getId(), List.of()).isEmpty());
             v.setPointCount(balance(s));
             return v;
         }).toList();

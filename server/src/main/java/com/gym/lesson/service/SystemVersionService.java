@@ -23,6 +23,7 @@ import com.gym.lesson.entity.PointLog;
 import com.gym.lesson.entity.PointPreset;
 import com.gym.lesson.entity.RenewalRecord;
 import com.gym.lesson.entity.Student;
+import com.gym.lesson.entity.StudentCoach;
 import com.gym.lesson.entity.SysConfig;
 import com.gym.lesson.entity.SysUser;
 import com.gym.lesson.mapper.CoachMapper;
@@ -37,6 +38,7 @@ import com.gym.lesson.mapper.PointLogMapper;
 import com.gym.lesson.mapper.PointPresetMapper;
 import com.gym.lesson.mapper.RenewalRecordMapper;
 import com.gym.lesson.mapper.StudentMapper;
+import com.gym.lesson.mapper.StudentCoachMapper;
 import com.gym.lesson.mapper.SysConfigMapper;
 import com.gym.lesson.mapper.SysUserMapper;
 import com.gym.lesson.security.LoginUser;
@@ -78,7 +80,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class SystemVersionService {
 
-    public static final String CURRENT_VERSION = "v1.3.0";
+    public static final String CURRENT_VERSION = "v1.4.0";
     /** 最多保留 3 个版本的数据快照（v1.3.0 需求） */
     public static final int MAX_SNAPSHOTS = 3;
 
@@ -99,6 +101,7 @@ public class SystemVersionService {
     private final PointPresetMapper pointPresetMapper;
     private final CourseScheduleMapper scheduleMapper;
     private final CourseScheduleStudentMapper scheduleStudentMapper;
+    private final StudentCoachMapper studentCoachMapper;
     private final DictItemMapper dictMapper;
     private final SysConfigMapper configMapper;
     private final SysUserMapper userMapper;
@@ -208,6 +211,8 @@ public class SystemVersionService {
         consumptionMapper.delete(null);
         renewalMapper.delete(null);
         adjustMapper.delete(null);
+        // 学员-教练归属先于学员清空（v1.4.0）
+        studentCoachMapper.delete(null);
         studentMapper.delete(null);
         coachMapper.delete(null);
         dictMapper.delete(null);
@@ -236,6 +241,10 @@ public class SystemVersionService {
         for (Student s : safeList(payload.getStudents())) {
             studentMapper.insert(s);
         }
+        for (StudentCoach sc : safeList(payload.getStudentCoaches())) {
+            studentCoachMapper.insert(sc);
+        }
+        // v1.3.0 及更早的快照没有归属表：学员只靠 coach_id 关联，读归属时的兜底逻辑会按它认，不必补数据
         for (SysUser u : safeList(payload.getUsers())) {
             if (RoleConst.SUPER_ADMIN.equals(u.getRole())) {
                 continue;
@@ -399,6 +408,7 @@ public class SystemVersionService {
         p.setPointPresets(pointPresetMapper.selectList(new LambdaQueryWrapper<PointPreset>().orderByAsc(PointPreset::getId)));
         p.setSchedules(scheduleMapper.selectList(new LambdaQueryWrapper<CourseSchedule>().orderByAsc(CourseSchedule::getId)));
         p.setScheduleStudents(scheduleStudentMapper.selectList(new LambdaQueryWrapper<CourseScheduleStudent>().orderByAsc(CourseScheduleStudent::getId)));
+        p.setStudentCoaches(studentCoachMapper.selectList(new LambdaQueryWrapper<StudentCoach>().orderByAsc(StudentCoach::getId)));
         return p;
     }
 
@@ -459,5 +469,7 @@ public class SystemVersionService {
         private List<PointPreset> pointPresets;
         private List<CourseSchedule> schedules;
         private List<CourseScheduleStudent> scheduleStudents;
+        /** 学员-教练归属（v1.4.0 起；更早的快照里为空） */
+        private List<StudentCoach> studentCoaches;
     }
 }

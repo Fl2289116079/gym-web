@@ -149,12 +149,24 @@ public class StudentController {
         return Result.ok(pointService.pageLogs(id, query, op));
     }
 
-    /** 批量指派教练 */
+    /**
+     * 批量指派教练（v1.4.0 起为累加式）：学员原有归属不变，这名教练加入归属集合；已在名下的学员跳过。
+     * 返回本次新增归属的学员数。
+     */
     @PostMapping("/assign-coach")
-    public Result<Void> assignCoach(@Valid @RequestBody AssignCoachDTO dto) {
+    public Result<Integer> assignCoach(@Valid @RequestBody AssignCoachDTO dto) {
         LoginUser op = auth.current();
-        studentService.assignCoach(op, dto.getStudentIds(), dto.getCoachId());
-        return Result.ok();
+        return Result.ok(studentService.assignCoach(op, dto.getStudentIds(), dto.getCoachId()));
+    }
+
+    /**
+     * 批量取消教练归属（v1.4.0，学员指派弹窗取消勾选）。学员移除后必须至少还有一名所属教练，
+     * 否则整批不动并提示先指派新教练。
+     */
+    @PostMapping("/unassign-coach")
+    public Result<Integer> unassignCoach(@Valid @RequestBody AssignCoachDTO dto) {
+        LoginUser op = auth.current();
+        return Result.ok(studentService.unassignCoach(op, dto.getStudentIds(), dto.getCoachId()));
     }
 
     /**

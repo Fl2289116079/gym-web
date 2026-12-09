@@ -206,6 +206,7 @@ public class ConsumptionService {
     public PageResult<ConsumptionVO> page(RecordQueryDTO q, LoginUser op) {
         applyScope(q, op);
         normalizeTimeRange(q);
+        applyAlertThresholds(q);
         com.baomidou.mybatisplus.core.metadata.IPage<ConsumptionVO> page = consumptionMapper.pageQuery(
                 Page.of(q.safePageNum(), q.safePageSize()), q);
         return PageResult.of(page.getTotal(), page.getRecords());
@@ -215,6 +216,7 @@ public class ConsumptionService {
     public List<ConsumptionVO> listForExport(RecordQueryDTO q, LoginUser op) {
         applyScope(q, op);
         normalizeTimeRange(q);
+        applyAlertThresholds(q);
         return consumptionMapper.listQuery(q);
     }
 
@@ -251,6 +253,15 @@ public class ConsumptionService {
         if (q.getEnd() != null) {
             q.setEndTime(q.getEnd().plusDays(1).atStartOfDay());
         }
+    }
+
+    /**
+     * 「仅预警学员」的口径参数（v1.4.0）：与学员列表 alertOnly 过滤、DashboardService 预警统计同一套阈值。
+     * 前端即使伪造这两个字段也会被这里覆盖，预警口径只认服务端配置。
+     */
+    private void applyAlertThresholds(RecordQueryDTO q) {
+        q.setLowLessonThreshold(configService.lowLessonThreshold());
+        q.setNearExpireDeadline(java.time.LocalDate.now().plusDays(configService.nearExpireDays()));
     }
 
     /** 数据范围校验：教练仅所带学员，学员仅本人，管理侧放行 */

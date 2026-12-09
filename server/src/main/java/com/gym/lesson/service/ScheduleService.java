@@ -15,6 +15,7 @@ import com.gym.lesson.mapper.StudentMapper;
 import com.gym.lesson.security.LoginUser;
 import com.gym.lesson.security.RoleConst;
 import com.gym.lesson.vo.DashboardVO;
+import com.gym.lesson.vo.MeCourseVO;
 import com.gym.lesson.vo.ScheduleVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -29,6 +30,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -50,6 +52,8 @@ public class ScheduleService {
     private final CoachMapper coachMapper;
     private final DictService dictService;
     private final OperationLogService logService;
+    private final StudentCoachService studentCoachService;
+    private final ConfigService configService;
 
     /** 某天课表：教练只看本人；管理侧看全馆，可按 coachId 只看某位教练 */
     public List<ScheduleVO> listOfDay(LocalDate date, Long coachId, LoginUser op) {
@@ -145,7 +149,7 @@ public class ScheduleService {
             throw BusinessException.bad("有学员不存在或已归档，请重新选择");
         }
         if (RoleConst.COACH.equals(op.getRole())
-                && students.stream().anyMatch(s -> !Objects.equals(s.getCoachId(), coachId))) {
+                && students.stream().anyMatch(s -> !studentCoachService.isCoachOf(coachId, s))) {
             throw BusinessException.forbidden("只能选择自己所带的学员");
         }
 
@@ -238,6 +242,46 @@ public class ScheduleService {
     }
 
     // ==================== 内部工具 ====================
+
+    /**
+     * 学员端「课程内容」（v1.4.0，PRD 4.11）：该学员从今天起 days 天内的排课，按日期、开始时间升序。
+     * 每节课带上「本次课程奖励」——每日首次签到消课的积分额度取当前配置（v1.4.0 可自定义）。
+     */
+    public List<MeCourseVO> upcomingOfStudent(Student student, int days) {
+        LocalDate today = LocalDate.now();
+        List<CourseSchedule> list = scheduleMapper.selectList(new LambdaQueryWrapper<CourseSchedule>()
+                .ge(CourseSchedule::getLessonDate, today)
+                .le(CourseSchedule::getLessonDate, today.plusDays(days - 1L))
+                .orderByAsc(CourseSchedule::getLessonDate)
+                .orderByAsc(CourseSchedule::getStartTime)
+                .orderByAsc(CourseSchedule::getId));
+        if (list.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> mine = scheduleStudentMapper.selectList(new LambdaQueryWrapper<CourseScheduleStudent>()
+                        .eq(CourseScheduleStudent::getStudentId, student.getId())
+                        .in(CourseScheduleStudent::getScheduleId,
+                                list.stream().map(CourseSchedule::getId).toList()))
+                .stream().map(CourseScheduleStudent::getScheduleId).collect(Collectors.toSet());
+        Map<Long, String> coachNames = coachNames(list.stream().map(CourseSchedule::getCoachId).distinct().toList());
+        int reward = Math.max(configService.dailyPointReward(), 0);
+        // 发放日重新读库：调用方手里的 Student 可能是签到消课之前取的旧对象
+        Student fresh = studentMapper.selectById(student.getId());
+        boolean rewardedToday = fresh != null && today.equals(fresh.getLastPointRewardDate());
+
+        return list.stream().filter(c -> mine.contains(c.getId())).map(c -> {
+            MeCourseVO v = new MeCourseVO();
+            v.setScheduleId(c.getId());
+            v.setDate(c.getLessonDate().toString());
+            v.setStartTime(c.getStartTime() == null ? null : c.getStartTime().format(HM));
+            v.setEndTime(c.getEndTime() == null ? null : c.getEndTime().format(HM));
+            v.setProject(c.getProject());
+            v.setCoachName(coachNames.get(c.getCoachId()));
+            v.setReward(reward);
+            v.setRewardedToday(rewardedToday);
+            return v;
+        }).toList();
+    }
 
     private void assertStaff(LoginUser op) {
         if (RoleConst.STUDENT.equals(op.getRole())) {

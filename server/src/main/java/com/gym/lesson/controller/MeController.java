@@ -12,8 +12,10 @@ import com.gym.lesson.security.RoleConst;
 import com.gym.lesson.service.ConfigService;
 import com.gym.lesson.service.ConsumptionService;
 import com.gym.lesson.service.PointService;
+import com.gym.lesson.service.ScheduleService;
 import com.gym.lesson.service.StudentService;
 import com.gym.lesson.vo.ConsumptionVO;
+import com.gym.lesson.vo.MeCourseVO;
 import com.gym.lesson.vo.MeProfileVO;
 import com.gym.lesson.vo.PointLogVO;
 import com.gym.lesson.vo.RenewalVO;
@@ -30,11 +32,15 @@ import java.util.List;
 @RequiredArgsConstructor
 public class MeController {
 
+    /** 课程内容往后看的天数（含今天）：一周一个循环，够看出每周固定的上课时间 */
+    private static final int ME_SCHEDULE_DAYS = 7;
+
     private final Auth auth;
     private final StudentService studentService;
     private final ConsumptionService consumptionService;
     private final PointService pointService;
     private final ConfigService configService;
+    private final ScheduleService scheduleService;
 
     /** 本人基本信息 + 剩余课时 + 预警标记 + 积分余额 */
     @GetMapping("/profile")
@@ -64,6 +70,17 @@ public class MeController {
     public Result<PageResult<PointLogVO>> pointLogs(PageParam query) {
         LoginUser op = me();
         return Result.ok(pointService.pageLogs(op.getStudentId(), query, op));
+    }
+
+    /**
+     * 课程内容（v1.4.0，PRD 4.11）：本人今天起 7 天内的排课——几点到几点、课程类型、所属教练、
+     * 本次课程奖励的积分（每日首次签到消课的额度，取当前配置）。学员 ID 取自登录态。
+     */
+    @GetMapping("/schedule")
+    public Result<List<MeCourseVO>> schedule() {
+        LoginUser op = me();
+        Student s = studentService.scopeChecked(op.getStudentId(), op);
+        return Result.ok(scheduleService.upcomingOfStudent(s, ME_SCHEDULE_DAYS));
     }
 
     /** 学员端只对学员角色开放；学员 ID 一律取自登录态，接口不接受任何「看别人」的入参 */

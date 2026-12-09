@@ -151,7 +151,7 @@ class SmokeBootTest extends ServiceTestBase {
         assertEquals("0", page.get("total"), "清库后总数为 0");
     }
 
-    /** 工作台汇总（FR-02）：登录后可访问，趋势为近 30 天 30 个点，清库后指标为 0 */
+    /** 工作台汇总（FR-02）：登录后可访问，趋势为近 90 天 90 个点（前端按 30/60/90 天截取，v1.4.0），清库后指标为 0 */
     @Test
     void dashboardSummaryWorks() {
         String token = loginAsAdmin();
@@ -163,12 +163,13 @@ class SmokeBootTest extends ServiceTestBase {
         assertEquals(0, resp.getBody().get("code"), "工作台汇总应成功：" + resp.getBody());
         @SuppressWarnings("unchecked")
         Map<String, Object> data = (Map<String, Object>) resp.getBody().get("data");
-        assertEquals(30, ((List<?>) data.get("trend")).size(), "趋势应为 30 个点");
+        // v1.4.0：管理侧消课趋势补上 30/60/90 天切换，接口一次返回 90 天
+        assertEquals(90, ((List<?>) data.get("trend")).size(), "趋势应为 90 个点");
         // Long 全局序列化为字符串（JacksonConfig），与既有契约一致
         assertEquals("0", data.get("todayConsumption"), "清库后今日消课为 0");
         assertEquals("0", data.get("totalStudents"), "清库后在册学员为 0");
         assertEquals(0, data.get("monthRenewalAmount"), "清库后本月续费金额为 0");
-        assertEquals(0, ((List<?>) data.get("expiringList")).size(), "清库后到期预警名单为空");
+        assertEquals(0, ((List<?>) data.get("alertList")).size(), "清库后预警名单为空");
     }
 
     @Test

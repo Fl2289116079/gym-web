@@ -8,6 +8,8 @@ import lombok.Data;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Objects;
 
 /**
  * 学员新增/编辑表单（必填项与 PRD 4.3 字段表一致）。
@@ -49,10 +51,29 @@ public class StudentUpsertDTO {
     /**
      * 所属教练（必填；服务层按最终生效的教练校验是否存在且在职）。
      * 教练本人新增学员时不传——服务端固定为本人，所以这里不加 @NotNull。
+     * v1.4.0 起一名学员可归属多名教练：新页面传 coachIds；这个单值字段保留给旧页面与存量调用，
+     * 两者都传时以 coachIds 为准。
      */
     private Long coachId;
 
+    /** 所属教练集合（v1.4.0，按传入顺序，第一位为主教练）；为空时退回取 coachId */
+    private List<Long> coachIds;
+
     private String remark;
+
+    /**
+     * 最终生效的所属教练 ID（去重、保序）。教练本人新增时不取这里的值。
+     * 兼容两种传法：只传 coachId（旧页面）或传 coachIds（多选）。
+     */
+    public List<Long> resolveCoachIds() {
+        if (coachIds != null) {
+            List<Long> ids = coachIds.stream().filter(Objects::nonNull).distinct().toList();
+            if (!ids.isEmpty()) {
+                return ids;
+            }
+        }
+        return coachId == null ? List.of() : List.of(coachId);
+    }
 
     public boolean hasUnlimitedCard() {
         return Boolean.TRUE.equals(unlimited);

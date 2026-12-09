@@ -5,7 +5,6 @@ import com.gym.lesson.common.BusinessException;
 import com.gym.lesson.dto.RecordQueryDTO;
 import com.gym.lesson.entity.RenewalRecord;
 import com.gym.lesson.entity.Student;
-import com.gym.lesson.mapper.CoachMapper;
 import com.gym.lesson.mapper.RenewalRecordMapper;
 import com.gym.lesson.mapper.StudentMapper;
 import com.gym.lesson.security.LoginUser;
@@ -49,7 +48,7 @@ public class ReportService {
     private final ConsumptionService consumptionService;
     private final RenewalRecordMapper renewalMapper;
     private final StudentMapper studentMapper;
-    private final CoachMapper coachMapper;
+    private final StudentCoachService studentCoachService;
 
     /** 消课汇总：groupBy = project（按项目）或 coach（按教练） */
     public List<ConsumptionReportVO> consumption(LocalDate start, LocalDate end, String groupBy, LoginUser op) {
@@ -123,14 +122,15 @@ public class ReportService {
         }
         List<Student> students = studentMapper.selectList(new LambdaQueryWrapper<Student>()
                 .eq(Student::getIsArchived, 0));
-        Map<Long, String> coachNames = coachNames(students);
+        // v1.4.0：学员可归属多名教练，姓名顿号拼接
+        Map<Long, String> coachNames = studentCoachService.coachNames(students);
         return students.stream()
                 .map(s -> {
                     ActiveStudentVO v = new ActiveStudentVO();
                     v.setStudentId(s.getId());
                     v.setName(s.getName());
                     v.setProject(s.getProject());
-                    v.setCoachName(s.getCoachId() == null ? null : coachNames.get(s.getCoachId()));
+                    v.setCoachName(coachNames.get(s.getId()));
                     v.setConsumeCount(counts.getOrDefault(s.getId(), 0));
                     v.setLastConsumeTime(last.get(s.getId()));
                     return v;
@@ -164,14 +164,5 @@ public class ReportService {
         }
     }
 
-    /** 教练档案 ID → 姓名；没有分配教练的学员用 null 键查，不能返回不可变的 Map.of()（查 null 会抛 NPE） */
-    private Map<Long, String> coachNames(List<Student> students) {
-        List<Long> ids = students.stream()
-                .map(Student::getCoachId).filter(Objects::nonNull).distinct().toList();
-        if (ids.isEmpty()) {
-            return new HashMap<>();
-        }
-        return coachMapper.selectBatchIds(ids).stream()
-                .collect(Collectors.toMap(c -> c.getId(), c -> c.getName(), (a, b) -> a));
-    }
+    /** 教练档案 ID → 姓名的私有辅助已由 StudentCoachService#coachNames 取代（v1.4.0 多教练） */
 }

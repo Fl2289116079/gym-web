@@ -2,9 +2,11 @@ package com.gym.lesson.controller;
 
 import com.gym.lesson.common.Result;
 import com.gym.lesson.dto.CoachUpsertDTO;
+import com.gym.lesson.dto.PasswordConfirmDTO;
 import com.gym.lesson.security.Auth;
 import com.gym.lesson.security.LoginUser;
 import com.gym.lesson.service.CoachService;
+import com.gym.lesson.vo.AccountDeleteResultVO;
 import com.gym.lesson.vo.CoachVO;
 import com.gym.lesson.vo.CreatedAccountVO;
 import com.gym.lesson.vo.StudentVO;
@@ -65,5 +67,16 @@ public class CoachController {
     public Result<List<StudentVO>> students(@PathVariable Long id) {
         LoginUser op = auth.current();
         return Result.ok(coachService.studentsOfCoach(id, op));
+    }
+
+    /**
+     * 删除教练账号（v1.4.0，仅超管，需超管登录密码确认）：名下学员全部释放，今日及之后的排课一并取消。
+     * 停用/启用仍走 PUT /{id}?status=。实际处理与「账号管理」里的删除是同一份逻辑。
+     */
+    @PostMapping("/{id}/delete")
+    public Result<AccountDeleteResultVO> delete(@PathVariable Long id,
+                                                @RequestBody(required = false) PasswordConfirmDTO dto) {
+        LoginUser op = auth.requireSuper();
+        return Result.ok(coachService.delete(op, id, dto == null ? null : dto.getPassword()));
     }
 }

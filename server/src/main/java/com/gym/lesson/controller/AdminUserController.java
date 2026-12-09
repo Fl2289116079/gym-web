@@ -4,6 +4,7 @@ import com.gym.lesson.common.BusinessException;
 import com.gym.lesson.common.PageResult;
 import com.gym.lesson.common.Result;
 import com.gym.lesson.dto.CreateAccountDTO;
+import com.gym.lesson.dto.PasswordConfirmDTO;
 import com.gym.lesson.dto.ResetPasswordDTO;
 import com.gym.lesson.dto.UpdateAccountDTO;
 import com.gym.lesson.security.Auth;
@@ -11,6 +12,7 @@ import com.gym.lesson.security.LoginUser;
 import com.gym.lesson.security.RoleConst;
 import com.gym.lesson.service.AuthService;
 import com.gym.lesson.service.SysUserService;
+import com.gym.lesson.vo.AccountDeleteResultVO;
 import com.gym.lesson.vo.AccountVO;
 import com.gym.lesson.vo.CreatedAccountVO;
 import jakarta.validation.Valid;
@@ -68,6 +70,17 @@ public class AdminUserController {
         LoginUser op = auth.requireManager();
         userService.updateAccount(op, id, dto.getStatus(), dto.getRealName(), dto.getUsername());
         return Result.ok();
+    }
+
+    /**
+     * 删除账号（v1.4.0，仅超管，需超管登录密码确认）：教练账号会释放名下全部学员，学员账号只收回登录。
+     * 「停用」功能保留不变；请求体缺密码时由服务层给出中文提示。
+     */
+    @PostMapping("/{id}/delete")
+    public Result<AccountDeleteResultVO> delete(@PathVariable Long id,
+                                                @RequestBody(required = false) PasswordConfirmDTO dto) {
+        LoginUser op = auth.requireSuper();
+        return Result.ok(userService.deleteAccount(op, id, dto == null ? null : dto.getPassword()));
     }
 
     /**

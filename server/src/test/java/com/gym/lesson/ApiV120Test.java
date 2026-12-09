@@ -187,7 +187,8 @@ class ApiV120Test extends ServiceTestBase {
         Map<String, Object> adminDash = (Map<String, Object>) call(adminToken, HttpMethod.GET,
                 "/api/v1/dashboard/summary", null).get("data");
         assertEquals(90, ((List<?>) adminDash.get("renewalTrend")).size());
-        assertEquals(30, ((List<?>) adminDash.get("trend")).size());
+        // v1.4.0：管理侧消课趋势也支持 30/60/90 天切换，接口统一返回 90 天（此前只有 30 天）
+        assertEquals(90, ((List<?>) adminDash.get("trend")).size());
     }
 
     @Test

@@ -18,6 +18,7 @@ import com.gym.lesson.mapper.PointLogMapper;
 import com.gym.lesson.mapper.PointPresetMapper;
 import com.gym.lesson.mapper.RenewalRecordMapper;
 import com.gym.lesson.mapper.StudentBackupLogMapper;
+import com.gym.lesson.mapper.StudentCoachMapper;
 import com.gym.lesson.mapper.StudentMapper;
 import com.gym.lesson.mapper.SysUserMapper;
 import com.gym.lesson.security.LoginUser;
@@ -65,6 +66,8 @@ abstract class ServiceTestBase {
     protected StudentBackupLogMapper studentBackupLogMapper;
     @Autowired
     protected DataSnapshotMapper dataSnapshotMapper;
+    @Autowired
+    protected StudentCoachMapper studentCoachMapper;
 
     /** 教练联系电话序号：coach.phone 没有唯一约束，编号只为排查方便 */
     private final AtomicInteger coachSeq = new AtomicInteger();
@@ -81,6 +84,7 @@ abstract class ServiceTestBase {
         renewalMapper.delete(null);
         adjustMapper.delete(null);
         logMapper.delete(null);
+        studentCoachMapper.delete(null);
         studentMapper.delete(null);
         userMapper.delete(null);
         coachMapper.delete(null);

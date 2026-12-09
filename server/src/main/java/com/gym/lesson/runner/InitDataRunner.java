@@ -11,6 +11,7 @@ import com.gym.lesson.mapper.GymBranchMapper;
 import com.gym.lesson.mapper.SysConfigMapper;
 import com.gym.lesson.mapper.SysUserMapper;
 import com.gym.lesson.security.RoleConst;
+import com.gym.lesson.service.ConfigService;
 import com.gym.lesson.service.SysUserService;
 import com.gym.lesson.service.SystemVersionService;
 import lombok.RequiredArgsConstructor;
@@ -127,6 +128,11 @@ public class InitDataRunner implements ApplicationRunner {
         }
         if (configMapper.selectById(SysConfig.KEY_NEAR_EXPIRE_DAYS) == null) {
             insertConfig(SysConfig.KEY_NEAR_EXPIRE_DAYS, "7", "临到期预警天数");
+        }
+        // 每日上课积分（v1.4.0 起可配置）：已建库由 V7 脚本写入，这里兜底新装与测试库
+        if (configMapper.selectById(SysConfig.KEY_DAILY_POINT_REWARD) == null) {
+            insertConfig(SysConfig.KEY_DAILY_POINT_REWARD, String.valueOf(ConfigService.DEFAULT_DAILY_POINT_REWARD),
+                    "每日上课积分（每名学员每自然日首次签到消课获得的积分）");
         }
     }
 
