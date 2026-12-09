@@ -1,9 +1,11 @@
 package com.gym.lesson.controller;
 
+import com.gym.lesson.common.PageResult;
 import com.gym.lesson.common.Result;
 import com.gym.lesson.dto.AdjustDTO;
 import com.gym.lesson.dto.AssignCoachDTO;
-import com.gym.lesson.dto.BindAccountDTO;
+import com.gym.lesson.common.PageParam;
+import com.gym.lesson.dto.PointAddDTO;
 import com.gym.lesson.dto.RecordQueryDTO;
 import com.gym.lesson.dto.RenewDTO;
 import com.gym.lesson.dto.StudentQueryDTO;
@@ -11,16 +13,18 @@ import com.gym.lesson.dto.StudentUpsertDTO;
 import com.gym.lesson.security.Auth;
 import com.gym.lesson.security.LoginUser;
 import com.gym.lesson.service.ConsumptionService;
+import com.gym.lesson.service.PointService;
 import com.gym.lesson.service.StudentService;
+import com.gym.lesson.vo.AdjustLogVO;
 import com.gym.lesson.vo.AdjustResultVO;
 import com.gym.lesson.vo.ConsumptionVO;
+import com.gym.lesson.vo.CreatedAccountVO;
+import com.gym.lesson.vo.PointLogVO;
+import com.gym.lesson.vo.PointResultVO;
 import com.gym.lesson.vo.RenewResultVO;
 import com.gym.lesson.vo.RenewalVO;
-import com.gym.lesson.vo.AdjustLogVO;
 import com.gym.lesson.vo.StudentDetailVO;
 import com.gym.lesson.vo.StudentVO;
-import com.gym.lesson.vo.CreatedAccountVO;
-import com.gym.lesson.common.PageResult;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -34,7 +38,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/** 学员管理（PRD FR-03/05/06 + 账号绑定） */
+/** 学员管理（PRD FR-03/05/06 + 账号开通 + 积分 FR-15） */
 @RestController
 @RequestMapping("/api/v1/students")
 @RequiredArgsConstructor
@@ -42,6 +46,7 @@ public class StudentController {
 
     private final StudentService studentService;
     private final ConsumptionService consumptionService;
+    private final PointService pointService;
     private final Auth auth;
 
     /** 分页查询（项目/关键字/仅预警筛选；教练自动限定所带学员） */
@@ -51,6 +56,10 @@ public class StudentController {
         return Result.ok(studentService.page(query, op));
     }
 
+    /**
+     * 新增学员（分馆长/超管/教练）：同时自动开通学员端账号——账号=姓名（重名自动加序号）、初始密码 123。
+     * 实际账号名见学员列表「学员账号」列。
+     */
     @PostMapping
     public Result<Long> create(@Valid @RequestBody StudentUpsertDTO dto) {
         LoginUser op = auth.current();
@@ -79,7 +88,7 @@ public class StudentController {
         return Result.ok();
     }
 
-    /** 续费（事务：加课时 + 更新到期 + 留痕） */
+    /** 续费（事务：加课时 + 更新到期 + 留痕；不限次学员只延长有效期） */
     @PostMapping("/{id}/renew")
     public Result<RenewResultVO> renew(@PathVariable Long id, @Valid @RequestBody RenewDTO dto) {
         LoginUser op = auth.current();
@@ -105,7 +114,7 @@ public class StudentController {
         return Result.ok(consumptionService.page(q, op).getList());
     }
 
-    /** 课时调整（原因必填、留痕、禁负数） */
+    /** 课时调整（原因必填、留痕、禁负数；不限次学员不可调整） */
     @PostMapping("/{id}/adjust")
     public Result<AdjustResultVO> adjust(@PathVariable Long id, @Valid @RequestBody AdjustDTO dto) {
         LoginUser op = auth.current();
@@ -119,6 +128,27 @@ public class StudentController {
         return Result.ok(studentService.adjustLogs(id, op));
     }
 
+    /** 增加积分（PRD FR-15：写流水 + 操作日志；教练仅所带学员，学员 403） */
+    @PostMapping("/{id}/points/add")
+    public Result<PointResultVO> addPoints(@PathVariable Long id, @Valid @RequestBody PointAddDTO dto) {
+        LoginUser op = auth.current();
+        return Result.ok(pointService.addManual(op, id, dto));
+    }
+
+    /** 扣减积分（v1.2.0：余额不足时拒绝；权限同增加） */
+    @PostMapping("/{id}/points/deduct")
+    public Result<PointResultVO> deductPoints(@PathVariable Long id, @Valid @RequestBody PointAddDTO dto) {
+        LoginUser op = auth.current();
+        return Result.ok(pointService.deductManual(op, id, dto));
+    }
+
+    /** 积分流水（分页倒序；数据范围校验同详情） */
+    @GetMapping("/{id}/point-logs")
+    public Result<PageResult<PointLogVO>> pointLogs(@PathVariable Long id, PageParam query) {
+        LoginUser op = auth.current();
+        return Result.ok(pointService.pageLogs(id, query, op));
+    }
+
     /** 批量指派教练 */
     @PostMapping("/assign-coach")
     public Result<Void> assignCoach(@Valid @RequestBody AssignCoachDTO dto) {
@@ -127,17 +157,13 @@ public class StudentController {
         return Result.ok();
     }
 
-    /** 开通学员端账号（初始密码仅返回一次） */
+    /**
+     * 为存量学员开通学员端账号（账号=姓名，初始密码 123）。v1.2.0 起新增学员时已自动开通，
+     * 本接口只用于此前没有账号的老学员；已开通的会提示现有账号。
+     */
     @PostMapping("/{id}/account")
-    public Result<CreatedAccountVO> bindAccount(@PathVariable Long id,
-                                                 @Valid @RequestBody BindAccountDTO dto) {
+    public Result<CreatedAccountVO> openAccount(@PathVariable Long id) {
         LoginUser op = auth.current();
-        String pwd = studentService.bindAccount(op, id, dto.getUsername());
-        CreatedAccountVO vo = new CreatedAccountVO();
-        vo.setUsername(dto.getUsername());
-        vo.setRole("STUDENT");
-        vo.setInitialPassword(pwd);
-        vo.setMustChangePwd(true);
-        return Result.ok(vo);
+        return Result.ok(studentService.openAccount(op, id));
     }
 }

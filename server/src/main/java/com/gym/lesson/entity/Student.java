@@ -21,12 +21,21 @@ public class Student {
     private LocalDate birthDate;
     /** 家长联系方式 */
     private String parentPhone;
-    /** 学员端登录手机号（可开账号） */
+    /**
+     * 学员端登录手机号（旧字段，v1.2.0 起停用）。学员账号改用姓名后，账号开通情况一律以
+     * sys_user(role=STUDENT, student_id) 为准；列保留只为让回滚旧版 jar 时仍可读写，新代码不要再依赖它。
+     */
     private String accountPhone;
     /** 学习项目（字典 PROJECT） */
     private String project;
-    /** 剩余课时（实时余额，非负） */
+    /** 剩余课时（实时余额，非负；不限次学员恒为 0，以 unlimited 为准） */
     private Integer lessonCount;
+    /** 不限次卡（半年卡）：1=签到只记出勤、不扣课时 */
+    private Integer unlimited;
+    /** 积分余额（实时，PRD FR-15） */
+    private Integer pointCount;
+    /** 最近一次发放每日上课积分的日期（同一天只发一次，PRD 6.5.7） */
+    private LocalDate lastPointRewardDate;
     /** 课时到期时间 */
     private LocalDate expireDate;
     /** 课时类型（字典 LESSON_TYPE） */
@@ -40,4 +49,8 @@ public class Student {
     private Integer isArchived;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+    public boolean hasUnlimitedCard() {
+        return unlimited != null && unlimited == 1;
+    }
 }

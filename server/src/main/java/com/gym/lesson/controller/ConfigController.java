@@ -22,14 +22,18 @@ public class ConfigController {
     private final ConfigService configService;
     private final Auth auth;
 
-    /** 阈值配置聚合（前端表单直用：{ lowLessonThreshold, nearExpireDays }） */
+    /**
+     * 阈值配置聚合（{ lowLessonThreshold, nearExpireDays }）。
+     * 任何已登录角色都可读：教练、学员的页面预警同样要按当前阈值计算（阈值改动须同步到全部子账号），
+     * 只有修改才限管理侧。
+     */
     @GetMapping
     public Result<ConfigVO> get() {
-        auth.requireManager();
+        auth.current();
         return Result.ok(configService.aggregate());
     }
 
-    /** 整表单更新两条阈值配置 */
+    /** 整表单更新两条阈值配置（仅分馆长/超管） */
     @PutMapping
     public Result<Void> update(@Valid @RequestBody ConfigVO dto) {
         LoginUser op = auth.requireManager();

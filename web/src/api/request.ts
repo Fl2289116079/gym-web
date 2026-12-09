@@ -38,6 +38,8 @@ request.interceptors.response.use(
       return Promise.reject(new ApiError(401, resp.msg))
     }
     if (resp.code !== 0) {
+      // 业务错误也是 HTTP 200 + body code 返回，这条成功分支同样要提示（各页面的 catch 都依赖这里）
+      message.error(resp.msg || '操作失败')
       return Promise.reject(new ApiError(resp.code, resp.msg))
     }
     // 返回改造：将响应体替换为解包后的结构，供 get/post 泛型读取
@@ -89,13 +91,22 @@ export async function del<T>(url: string, params?: Record<string, unknown>): Pro
   return resp.data.data
 }
 
-/** 文件下载：blob 响应 + Content-Disposition 文件名兜底 */
-export async function download(url: string, params: Record<string, unknown> | undefined, fallbackName: string): Promise<void> {
+/** 获取文件流（blob + 服务端下发文件名），供导出下载或写入本地文件夹共用 */
+export async function fetchBlob(
+  url: string,
+  params: Record<string, unknown> | undefined,
+  fallbackName: string,
+): Promise<{ blob: Blob; filename: string }> {
   const resp = await request.get(url, { params, responseType: 'blob' })
   const blob = new Blob([resp.data])
   const disposition = (resp.headers['content-disposition'] as string | undefined) ?? ''
   const match = disposition.match(/filename\*?=(?:UTF-8''|")?([^";]+)/i)
   const filename = match?.[1] ? decodeURIComponent(match[1]) : fallbackName
+  return { blob, filename }
+}
+
+/** 触发浏览器直接保存文件到本地下载目录 */
+export function triggerBrowserDownload(blob: Blob, filename: string): void {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
   a.download = filename
@@ -103,6 +114,12 @@ export async function download(url: string, params: Record<string, unknown> | un
   a.click()
   URL.revokeObjectURL(a.href)
   a.remove()
+}
+
+/** 文件下载：blob 响应 + Content-Disposition 文件名兜底 */
+export async function download(url: string, params: Record<string, unknown> | undefined, fallbackName: string): Promise<void> {
+  const { blob, filename } = await fetchBlob(url, params, fallbackName)
+  triggerBrowserDownload(blob, filename)
 }
 
 export default request

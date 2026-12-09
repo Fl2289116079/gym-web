@@ -23,9 +23,17 @@ public class DictService {
 
     /** 按类型列出启用项（表单下拉用） */
     public List<DictItemVO> list(String dictType) {
+        return list(dictType, false);
+    }
+
+    /**
+     * @param includeDisabled 是否带上已停用项：字典管理页勾选「显示已停用项」时为 true，
+     *                        否则停用的项目一旦停用就从列表里消失，无法再启用（v1.2.0 学习项目调整后需要能找回）
+     */
+    public List<DictItemVO> list(String dictType, boolean includeDisabled) {
         LambdaQueryWrapper<DictItem> w = new LambdaQueryWrapper<DictItem>()
                 .eq(DictItem::getDictType, dictType)
-                .eq(DictItem::getStatus, 1)
+                .eq(!includeDisabled, DictItem::getStatus, 1)
                 .orderByAsc(DictItem::getSort);
         return dictMapper.selectList(w).stream().map(DictItemVO::from).toList();
     }

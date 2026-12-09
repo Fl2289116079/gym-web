@@ -1,12 +1,14 @@
 /** 教练管理（PRD FR-04 / 4.4）：教练账号 CRUD + 停用 + 学员指派 */
 import { useCallback, useEffect, useState } from 'react'
 import {
-  Button, Card, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography, message,
+  Button, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography, message,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import { coachApi, studentApi } from '@/api/students'
 import { fmtDateTime } from '@/utils/format'
+import { mobileColumns, useIsMobile } from '@/utils/responsive'
+import PageCard from '@/components/PageCard'
 import type { Coach, Student } from '@/types'
 
 const { Text } = Typography
@@ -24,6 +26,7 @@ export default function Coaches() {
   const [formOpen, setFormOpen] = useState(false)
   const [form] = Form.useForm<CoachForm>()
   const [keyword, setKeyword] = useState('')
+  const isMobile = useIsMobile()
 
   // 学员指派（PRD 4.4 规则 3：批量改派）
   const [assignOpen, setAssignOpen] = useState(false)
@@ -48,15 +51,16 @@ export default function Coaches() {
 
   const openCreate = () => {
     form.resetFields()
-    // 系统生成 6 位随机初始密码（PRD 6.5.6 规则 2）
-    form.setFieldsValue({ initialPassword: Math.random().toString(36).slice(2, 8) })
+    // 默认初始密码统一为 123456（PRD 6.5.6 规则 2）
+    form.setFieldsValue({ initialPassword: '123456' })
     setFormOpen(true)
   }
 
   const onCreate = async (values: CoachForm) => {
     try {
-      await coachApi.create({ ...values, name: values.name.trim(), phone: values.phone.trim() })
-      message.success(`教练已创建，初始密码：${values.initialPassword}（请线下告知教练，首登强制改密）`)
+      // 提示用后端实际生效的密码，不用表单值（此前改过表单值时提示的密码登不上，QA D-7）
+      const created = await coachApi.create({ ...values, name: values.name.trim(), phone: values.phone.trim() })
+      message.success(`教练已创建，登录手机号：${values.phone.trim()}，初始密码：${created.initialPassword}（请线下告知教练）`)
       setFormOpen(false)
       load()
     } catch {
@@ -83,8 +87,8 @@ export default function Coaches() {
     setAssignTarget(coach)
     setAssignCoachId(coach.id)
     try {
-      const data = await studentApi.list({ pageNum: 1, pageSize: 500 })
-      setStudents(data.list)
+      const data = await studentApi.listAll()
+      setStudents(data)
     } catch {
       /* 拦截器已提示 */
     }
@@ -135,19 +139,28 @@ export default function Coaches() {
   ]
 
   return (
-    <Card
+    <PageCard
       title="教练管理"
-      extra={
-        <Space>
+      tools={
+        <>
           <Input.Search size="small" style={{ width: 160 }} placeholder="姓名/手机号" allowClear onSearch={setKeyword} />
           <Button size="small" icon={<ReloadOutlined />} onClick={load}>刷新</Button>
           <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建教练</Button>
-        </Space>
+        </>
       }
     >
-      <Table rowKey="id" size="middle" loading={loading} columns={columns} dataSource={rows} pagination={false} />
+      <Table
+        rowKey="id"
+        size="middle"
+        loading={loading}
+        columns={isMobile ? mobileColumns(columns) : columns}
+        dataSource={rows}
+        pagination={false}
+        // 手机窄屏才横向滚动，桌面保持列宽自适应
+        scroll={isMobile ? { x: 800 } : undefined}
+      />
       <Text type="secondary" style={{ marginTop: 8, display: 'inline-block' }}>
-        教练账号创建后下发初始密码，首次登录强制修改；教练登录仅能查看所带学员（数据范围隔离，PRD 3.2）
+        教练账号创建后下发初始密码，可直接登录使用；教练登录仅能查看所带学员（数据范围隔离，PRD 3.2）
       </Text>
 
       <Modal
@@ -169,7 +182,7 @@ export default function Coaches() {
           </Form.Item>
           <Form.Item
             name="initialPassword" label="初始密码 *"
-            extra="创建时下发，教练首次登录强制修改（PRD 3.3 规则 2）"
+            extra="创建时下发给教练，可直接登录使用（PRD 3.3 规则 2）"
             rules={[{ required: true, message: '初始密码不能为空' }]}
           >
             <Input.Password />
@@ -229,7 +242,7 @@ export default function Coaches() {
           }}
         />
       </Modal>
-    </Card>
+    </PageCard>
   )
 }
 

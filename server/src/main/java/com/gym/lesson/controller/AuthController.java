@@ -34,14 +34,14 @@ public class AuthController {
         return Result.ok();
     }
 
-    /** 修改本人密码（首登强制改密也走此接口） */
+    /** 修改本人密码（用户自行发起，不强制） */
     @PutMapping("/password")
     public Result<Void> changePassword(@Valid @RequestBody ChangePasswordDTO dto) {
         authService.changePassword(dto);
         return Result.ok();
     }
 
-    /** 重置他人密码（超管/分管长，权限矩阵见 AuthService#resetPassword） */
+    /** 重置他人密码（超管/分馆长，权限矩阵见 AuthService#resetPassword） */
     @PostMapping("/reset-password")
     public Result<Void> resetPassword(@Valid @RequestBody ResetPasswordDTO dto) {
         authService.resetPassword(dto.getTargetUserId(), dto.getNewPassword(), auth.current());

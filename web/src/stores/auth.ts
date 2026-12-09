@@ -22,6 +22,6 @@ export const useAuthStore = create<AuthState>()(
   ),
 )
 
-/** 是否管理端角色（超管/分管长/教练） */
+/** 是否管理端角色（超管/分馆长/教练） */
 export const isStaff = (user: LoginUser | null): boolean =>
   user !== null && user.role !== 'STUDENT'

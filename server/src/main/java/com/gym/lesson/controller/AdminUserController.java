@@ -24,9 +24,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
-
-/** 账号管理（PRD FR-13）：超管建分管长；分管长建学员账号；启停/重置密码 */
+/**
+ * 账号管理（PRD FR-13）：超管建分馆长；分馆长/超管启停教练、学员账号与重置密码。
+ * v1.2.0 起：教练账号在「教练管理」创建，学员账号随新增学员自动开通（账号=姓名），都不走这里。
+ */
 @RestController
 @RequestMapping("/api/v1/admin/users")
 @RequiredArgsConstructor
@@ -36,7 +37,7 @@ public class AdminUserController {
     private final AuthService authService;
     private final Auth auth;
 
-    /** 账号分页列表（分管长只见教练/学员；keyword 模糊匹配姓名/手机号） */
+    /** 账号分页列表（分馆长只见教练/学员；keyword 模糊匹配姓名/账号） */
     @GetMapping
     public Result<PageResult<AccountVO>> list(@RequestParam(required = false) String role,
                                                @RequestParam(required = false) String keyword,
@@ -47,42 +48,31 @@ public class AdminUserController {
     }
 
     /**
-     * 创建账号：BRANCH_ADMIN 仅超管可建；STUDENT 由分管长/超管建（需绑定学员档案）。
-     * 初始密码留空则系统生成（响应仅返回一次）。
+     * 创建分馆长账号（仅超管）。登录名为手机号；密码留空则使用默认初始密码 123456（响应仅返回一次）。
      */
     @PostMapping
     public Result<CreatedAccountVO> create(@Valid @RequestBody CreateAccountDTO dto) {
-        LoginUser op;
-        if (RoleConst.BRANCH_ADMIN.equals(dto.getRole())) {
-            op = auth.requireSuper();
-        } else {
-            op = auth.requireManager();
-        }
-        String pwd;
-        if (RoleConst.BRANCH_ADMIN.equals(dto.getRole())) {
-            pwd = userService.createBranchAdmin(op, dto.getUsername(), dto.getRealName(), dto.getPassword());
-        } else {
-            pwd = userService.createStudentAccount(op, dto.getStudentId(), dto.getUsername());
-        }
+        LoginUser op = auth.requireSuper();
+        String pwd = userService.createBranchAdmin(op, dto.getUsername(), dto.getRealName(), dto.getPassword());
         CreatedAccountVO vo = new CreatedAccountVO();
         vo.setUsername(dto.getUsername());
         vo.setRealName(dto.getRealName());
-        vo.setRole(dto.getRole());
+        vo.setRole(RoleConst.BRANCH_ADMIN);
         vo.setInitialPassword(pwd);
-        vo.setMustChangePwd(true);
         return Result.ok(vo);
     }
 
-    /** 更新账号（启停/姓名/手机号） */
+    /** 更新账号（启停/姓名） */
     @PutMapping("/{id}")
     public Result<Void> update(@PathVariable Long id, @RequestBody UpdateAccountDTO dto) {
         LoginUser op = auth.requireManager();
-        userService.updateAccount(op, id, dto.getStatus(), dto.getRealName(),
-                dto.getUsername(), Boolean.TRUE.equals(dto.getSyncPhone()));
+        userService.updateAccount(op, id, dto.getStatus(), dto.getRealName(), dto.getUsername());
         return Result.ok();
     }
 
-    /** 重置密码（转发到统一重置逻辑，权限矩阵见 AuthService） */
+    /**
+     * 重置密码（权限矩阵见 AuthService）：学员账号统一重置为 123，其余角色由前端传入 ≥6 位新密码。
+     */
     @PostMapping("/{id}/reset-password")
     public Result<Void> reset(@PathVariable Long id, @Valid @RequestBody ResetPasswordDTO dto) {
         if (dto.getTargetUserId() != null && !dto.getTargetUserId().equals(id)) {

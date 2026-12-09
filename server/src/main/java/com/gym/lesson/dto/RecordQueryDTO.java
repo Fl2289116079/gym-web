@@ -18,6 +18,9 @@ public class RecordQueryDTO extends PageParam {
 
     private Long studentId;
 
+    /** 学员姓名模糊匹配（v1.2.0）；与 studentId 可叠加，且始终受数据范围约束 */
+    private String studentName;
+
     /** 任课教练筛选 */
     private Long coachId;
 

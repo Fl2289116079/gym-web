@@ -5,6 +5,7 @@ import com.gym.lesson.security.Auth;
 import com.gym.lesson.security.LoginUser;
 import com.gym.lesson.service.DashboardService;
 import com.gym.lesson.vo.DashboardVO;
+import com.gym.lesson.vo.MonthRenewalOverviewVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -24,5 +25,12 @@ public class DashboardController {
     public Result<DashboardVO> summary() {
         LoginUser op = auth.current();
         return Result.ok(dashboardService.summary(op));
+    }
+
+    /** 本月续费详情（v1.3.0，工作台第 4 张卡进入）：折线图 + 当月续费学员明细 */
+    @GetMapping("/month-renewals")
+    public Result<MonthRenewalOverviewVO> monthRenewals() {
+        LoginUser op = auth.requireManager();
+        return Result.ok(dashboardService.monthRenewals(op));
     }
 }

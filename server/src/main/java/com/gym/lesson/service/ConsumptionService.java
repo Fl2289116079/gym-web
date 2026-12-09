@@ -22,7 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 
 /**
  * 消课（PRD FR-07 核心 / FR-09）。
@@ -30,7 +32,11 @@ import java.util.Objects;
  * 并发与事务红线（AGENTS §4.1）：
  * 1. 整批一个事务，任一学员课时不足 → 整批回滚（继承单机版语义）；
  * 2. 先 SELECT FOR UPDATE 锁行再扣减，保证 before/after 快照精确；
- * 3. 扣减用条件更新（AND lesson_count > 0）做数据库层兜底，防并发超扣。
+ * 3. 扣减用条件更新（AND lesson_count >= 本次消课数）做数据库层兜底，防并发超扣。
+ *
+ * 记录口径（v1.2.0）：一次签到写一条消课记录，lesson_count 记这次扣了几节课。
+ * 「消课人次」= 记录条数（一人一次消 2 节仍只计 1 人次），「消课总课时」= lesson_count 求和。
+ * 不限次卡学员照常签到（只记出勤、不扣课时，同样发放每日上课积分）。
  */
 @Slf4j
 @Service
@@ -41,6 +47,8 @@ public class ConsumptionService {
     private final ConsumptionRecordMapper consumptionMapper;
     private final ConfigService configService;
     private final OperationLogService logService;
+    private final PointService pointService;
+    private final StudentService studentService;
 
     // ==================== 预检（确认弹窗数据） ====================
 
@@ -55,17 +63,19 @@ public class ConsumptionService {
         int low = configService.lowLessonThreshold();
         int near = configService.nearExpireDays();
         List<PrecheckItemVO> items = new ArrayList<>();
-        for (Long id : studentIds) {
+        for (Long id : studentIds.stream().distinct().toList()) {
             Student s = scopeCheckedStudent(id, op);
             PrecheckItemVO v = new PrecheckItemVO();
             v.setStudentId(s.getId());
             v.setName(s.getName());
             v.setProject(s.getProject());
             v.setLessonCount(s.getLessonCount());
+            v.setUnlimited(s.hasUnlimitedCard());
             v.setTodayCount(consumptionMapper.countBetweenForStudent(
                     s.getId(), AlertUtil.todayStart(), AlertUtil.tomorrowStart()));
-            v.setSufficient(s.getLessonCount() != null && s.getLessonCount() > 0);
-            AlertUtil.Alerts a = AlertUtil.of(s.getLessonCount(), s.getExpireDate(), low, near);
+            v.setPointReward(pointService.dailyRewardPreview(s));
+            v.setSufficient(s.hasUnlimitedCard() || (s.getLessonCount() != null && s.getLessonCount() > 0));
+            AlertUtil.Alerts a = AlertUtil.of(s.getLessonCount(), s.getExpireDate(), low, near, s.hasUnlimitedCard());
             v.setLowLesson(a.lowLesson);
             v.setNearExpire(a.nearExpire);
             v.setExpired(a.expired);
@@ -77,68 +87,117 @@ public class ConsumptionService {
     // ==================== 批量消课 ====================
 
     /**
-     * 批量消课：每名学员一次性消 1 节课。
+     * 批量消课（一次签到）：每人按各自本次消课数扣减（缺省 1 节），不限次学员只签到不扣课时。
      * 事务原子性：任一学员课时不足 → 整批失败回滚，明确提示不足者名单（单机版语义）。
      */
     @Transactional(rollbackFor = Exception.class)
     public List<ConsumeResultVO> consumeBatch(BatchConsumeDTO dto, LoginUser op) {
-        List<Long> ids = dto.getStudentIds();
-        if (ids == null || ids.isEmpty()) {
-            throw BusinessException.bad("未选择任何学员");
-        }
-        // 幂等：同一批次内的重复 ID 去重
-        List<Long> distinct = ids.stream().distinct().sorted().toList();
+        // id → 本次消课数；TreeMap 按 id 升序，全批以固定顺序加锁，避免两批交错持锁造成死锁
+        Map<Long, Integer> plan = resolvePlan(dto);
 
         // 第一遍：锁行校验，收集课时不足名单（整批预检后统一报错，提示更清晰）
-        List<Student> locked = new ArrayList<>(distinct.size());
+        List<Student> locked = new ArrayList<>(plan.size());
         List<String> insufficient = new ArrayList<>();
-        for (Long id : distinct) {
+        for (Long id : plan.keySet()) {
             Student s = studentMapper.selectByIdForUpdate(id);
             if (s == null || s.getIsArchived() == 1) {
                 throw BusinessException.bad("学员不存在或已归档（ID=" + id + "）");
             }
+            // 行锁读到的可能是预检之后才改成不限次的档案：一律以加锁后的行判断卡类型
             locked.add(s);
-            if (s.getLessonCount() <= 0) {
-                insufficient.add(s.getName());
+            if (!s.hasUnlimitedCard() && s.getLessonCount() < plan.get(id)) {
+                insufficient.add(s.getName() + "（剩余 " + s.getLessonCount() + "，本次消 " + plan.get(id) + "）");
             }
         }
         if (!insufficient.isEmpty()) {
             throw BusinessException.bad("学员「" + String.join("、", insufficient)
-                    + "」剩余课时不足，请先续费或取消勾选");
+                    + "」剩余课时不足，请先续费或减少本次消课数");
         }
 
         // 第二遍：逐人扣减 + 写消课记录（同一事务）
         List<ConsumeResultVO> results = new ArrayList<>(locked.size());
+        int totalLessons = 0;
         for (Student s : locked) {
-            int before = s.getLessonCount();
-            int rows = studentMapper.decrementLesson(s.getId());
-            if (rows != 1) {
-                // 行锁下仍失败视为并发异常，整体回滚
-                throw BusinessException.bad("学员「" + s.getName() + "」课时扣减失败，本次操作已回滚");
+            boolean unlimited = s.hasUnlimitedCard();
+            int count = unlimited ? 0 : plan.get(s.getId());
+            int before = unlimited ? 0 : s.getLessonCount();
+            if (!unlimited) {
+                int rows = studentMapper.decrementLesson(s.getId(), count);
+                if (rows != 1) {
+                    // 行锁下仍失败视为并发异常，整体回滚
+                    throw BusinessException.bad("学员「" + s.getName() + "」课时扣减失败，本次操作已回滚");
+                }
             }
             ConsumptionRecord r = new ConsumptionRecord();
             r.setStudentId(s.getId());
             // 任课教练：教练发起时为其本人；管理侧发起时留空
             r.setCoachId(RoleConst.COACH.equals(op.getRole()) ? op.getCoachId() : null);
             r.setBeforeCount(before);
-            r.setAfterCount(before - 1);
+            r.setAfterCount(unlimited ? 0 : before - count);
+            r.setLessonCount(count);
             r.setLessonType(s.getLessonType());
             r.setProject(s.getProject());
             r.setOperatorId(op.getId());
             r.setSource("BATCH");
             consumptionMapper.insert(r);
+            // 每日上课积分与消课同一事务：每自然日首次消课 +300，当天再次消课不重复（PRD 4.13 规则 2）。
+            // 此时已持有学员行锁，满足发放入口的前置条件（PRD 6.5.7）；整批回滚时积分一并回滚。
+            int points = pointService.awardDaily(s, r.getId(), op);
 
             ConsumeResultVO vo = new ConsumeResultVO();
             vo.setStudentId(s.getId());
             vo.setName(s.getName());
+            vo.setUnlimited(unlimited);
+            vo.setCount(count);
             vo.setBefore(before);
-            vo.setAfter(before - 1);
+            vo.setAfter(unlimited ? 0 : before - count);
+            vo.setPointDelta(points);
             results.add(vo);
+            totalLessons += count;
         }
 
         logService.record(op, "CONSUME_BATCH", locked.size() + " 名学员",
-                "批量消课 " + locked.size() + " 节（" + names(locked) + "）");
+                "批量消课 " + locked.size() + " 人（" + totalLessons + " 节）："
+                        + String.join("、", locked.stream().map(ConsumptionService::label).toList()));
         return results;
+    }
+
+    /** 记录里展示的学员名：不限次学员加后缀，便于一眼区分（PRD 4.7.1） */
+    public static String label(Student s) {
+        return s.hasUnlimitedCard() ? s.getName() + "（不限次）" : s.getName();
+    }
+
+    /**
+     * 把请求归一成「学员 ID → 本次消课数」。items 优先；只传 studentIds 时每人 1 节。
+     * 同一学员重复出现时取第一条，后续的忽略。
+     */
+    private Map<Long, Integer> resolvePlan(BatchConsumeDTO dto) {
+        Map<Long, Integer> plan = new TreeMap<>();
+        if (dto == null) {
+            throw BusinessException.bad("未选择任何学员");
+        }
+        if (dto.getItems() != null && !dto.getItems().isEmpty()) {
+            for (BatchConsumeDTO.ConsumeItem item : dto.getItems()) {
+                if (item.getStudentId() == null) {
+                    throw BusinessException.bad("缺少学员 ID");
+                }
+                int count = item.getCount() == null ? 1 : item.getCount();
+                if (count < 1 || count > 99) {
+                    throw BusinessException.bad("本次消课数须为 1–99 的整数");
+                }
+                plan.putIfAbsent(item.getStudentId(), count);
+            }
+        } else if (dto.getStudentIds() != null) {
+            for (Long id : dto.getStudentIds()) {
+                if (id != null) {
+                    plan.putIfAbsent(id, 1);
+                }
+            }
+        }
+        if (plan.isEmpty()) {
+            throw BusinessException.bad("未选择任何学员");
+        }
+        return plan;
     }
 
     // ==================== 记录查询（FR-09） ====================
@@ -159,11 +218,13 @@ public class ConsumptionService {
         return consumptionMapper.listQuery(q);
     }
 
-    /** 今日已消课人次（教练视角=本人所带；管理侧=全馆） */
+    /** 今日已消课人次：一次签到计 1 人次（教练视角=本人所带；管理侧=全馆） */
     public long todayCount(LoginUser op) {
-        RecordQueryDTO q = new RecordQueryDTO();
-        applyScope(q, op);
-        if (q.getScopeCoachId() != null || q.getStudentId() != null) {
+        if (RoleConst.COACH.equals(op.getRole()) || RoleConst.STUDENT.equals(op.getRole())) {
+            RecordQueryDTO q = new RecordQueryDTO();
+            applyScope(q, op);
+            q.setStartTime(AlertUtil.todayStart());
+            q.setEndTime(AlertUtil.tomorrowStart());
             return consumptionMapper.listQuery(q).size();
         }
         return consumptionMapper.countBetween(AlertUtil.todayStart(), AlertUtil.tomorrowStart());
@@ -171,7 +232,7 @@ public class ConsumptionService {
 
     private void applyScope(RecordQueryDTO q, LoginUser op) {
         switch (op.getRole()) {
-            case RoleConst.COACH -> q.setScopeCoachId(op.getCoachId());
+            case RoleConst.COACH -> q.setScopeCoachId(studentService.requireCoachProfile(op));
             case RoleConst.STUDENT -> {
                 if (q.getStudentId() != null && !Objects.equals(q.getStudentId(), op.getStudentId())) {
                     throw BusinessException.forbidden("仅可查询本人记录");
@@ -194,32 +255,6 @@ public class ConsumptionService {
 
     /** 数据范围校验：教练仅所带学员，学员仅本人，管理侧放行 */
     public Student scopeCheckedStudent(Long id, LoginUser op) {
-        Student s = studentMapper.selectById(id);
-        if (s == null || s.getIsArchived() == 1) {
-            throw BusinessException.forbidden("学员不存在或已归档");
-        }
-        switch (op.getRole()) {
-            case RoleConst.COACH -> {
-                if (!Objects.equals(op.getCoachId(), s.getCoachId())) {
-                    throw BusinessException.forbidden("该学员不由您负责");
-                }
-            }
-            case RoleConst.STUDENT -> {
-                if (!Objects.equals(op.getStudentId(), s.getId())) {
-                    throw BusinessException.forbidden("仅可查看本人信息");
-                }
-            }
-            default -> { }
-        }
-        return s;
-    }
-
-    private String names(List<Student> students) {
-        StringBuilder sb = new StringBuilder();
-        for (Student s : students) {
-            if (sb.length() > 0) sb.append("、");
-            sb.append(s.getName());
-        }
-        return sb.toString();
+        return studentService.scopeChecked(id, op);
     }
 }

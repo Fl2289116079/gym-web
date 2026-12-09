@@ -55,14 +55,14 @@ deploy/release.sh --init
 脚本会依次完成：
 
 1. 本地构建后端（含单元测试）与前端；
-2. 上传 `deploy/`、建表脚本、jar、静态资源；
-3. 服务器初始化（`setup-server.sh`）：时区 Asia/Shanghai、2G swap、安装 JDK 17 / MySQL 8.0 / Nginx、MySQL 调优并建库建应用账号、**仅对空库**执行 `V1__init.sql`、生成环境变量文件（随机密码）、安装 systemd 单元与 Nginx 站点、登记每日备份并立即跑一次；
+2. 上传 `deploy/`、迁移脚本、jar、静态资源；
+3. 服务器初始化（`setup-server.sh`）：时区 Asia/Shanghai、2G swap、安装 JDK 17 / MySQL 8.0 / Nginx、MySQL 调优并建库建应用账号、**仅对空库**按版本顺序执行全部迁移脚本（`V1__init.sql` 建表 → `V2__*.sql` 起的增量变更）、生成环境变量文件（随机密码）、安装 systemd 单元与 Nginx 站点、登记每日备份并立即跑一次；
 4. 启动应用并冒烟（本机健康检查 + 经 Nginx 访问接口与首页）。
 
 完成后：
 
 - 浏览器打开 `http://<服务器公网IP>`。
-- 初始账号密码查看：`ssh gym-server cat /opt/gym/gym-server.env`（超管 `GYM_SUPER_*`、分管长 `GYM_ADMIN_*`），**首次登录强制改密**。密码不经过聊天工具传递。
+- 初始账号密码查看：`ssh gym-server cat /opt/gym/gym-server.env`（超管 `GYM_SUPER_*`、分馆长 `GYM_ADMIN_*`）。系统不强制首登改密，移交时请提醒馆方登录后尽快修改（右上角钥匙图标）。密码不经过聊天工具传递。
 - 初始账号只在库内没有该角色账号时创建；此后改环境变量里的这些项不再生效。
 
 ## 5. 日常发布与回滚
@@ -76,7 +76,7 @@ deploy/release.sh --rollback     # 回滚到上一版（服务器上也可执行
 - 流程对应 PRD 7.5：备份数据库 → 停应用 → 替换 → 启动 → 冒烟。新版本启动失败会自动回滚上一版并以非零码退出。
 - **重启后端会让所有在线用户掉线重登**（登录会话存于进程内存），发布请选非营业时段；停机窗口约为 JVM 启动的 10–30 秒。
 - 只保留最近一版产物作回滚用；发布前的库备份在 `/data/backup/prerelease/`（保留 30 天）。
-- 有新增数据库变更脚本（`V2__*.sql` 起）时，先手工在服务器执行再发布：`mysql gym_lesson < Vxx__desc.sql`，禁止线上无脚本改表（AGENTS.md §5.5）。
+- 数据库结构变更一律追加新的 `Vxx__desc.sql`（已执行过的旧脚本不回改），在服务器手工执行，禁止线上无脚本改表（AGENTS.md §5）。`release.sh` 每次都会把 `server/src/main/resources/db/migration/*.sql` 上传到 `/opt/gym/deploy/db/`。**默认先执行脚本、再发布**（新版本代码通常依赖新结构）：`mysql gym_lesson < /opt/gym/deploy/db/Vxx__desc.sql`。例外：脚本删除或改名了**旧版代码仍在使用的列/表**时顺序相反——先发布、再执行脚本，否则旧版会报错；以脚本头部注释为准（首个此类脚本：`V2__remove_must_change_pwd.sql`）。新装环境由 `--init` 自动执行全部脚本，无需手工处理。执行过这类「删旧列」脚本后，`--rollback` 回到旧版 jar 前要先把该列加回，否则旧版登录会报错（V2 对应 `ALTER TABLE sys_user ADD COLUMN must_change_pwd TINYINT NOT NULL DEFAULT 1;`）。
 - 发布请从已提交的工作区进行，脚本会把 commit 写入服务器 `/opt/gym/RELEASE`；有未提交改动时会标注「含未提交改动」。
 
 ## 6. 运维速查（服务器上执行）

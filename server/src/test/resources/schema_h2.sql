@@ -1,10 +1,11 @@
--- H2（MySQL 兼容模式）测试库结构：与 db/migration/V1__init.sql 表结构等价，
+-- H2（MySQL 兼容模式）测试库结构：与 db/migration/ 下全部脚本按序执行后的表结构等价
+-- （V1 建表 + V2 起的增量变更；有新脚本时同步维护本文件），
 -- 去掉 MySQL 专有语法（COMMENT/ON UPDATE/KEY idx）以便 H2 解析。
 -- 基础数据与初始账号由 InitDataRunner 幂等写入。
 
 CREATE TABLE IF NOT EXISTS sys_user (
   id            BIGINT PRIMARY KEY AUTO_INCREMENT,
-  username      VARCHAR(20)  NOT NULL,
+  username      VARCHAR(50)  NOT NULL,
   password      VARCHAR(100) NOT NULL,
   real_name     VARCHAR(50)  NOT NULL,
   role          VARCHAR(20)  NOT NULL,
@@ -12,7 +13,6 @@ CREATE TABLE IF NOT EXISTS sys_user (
   coach_id      BIGINT       NULL,
   student_id    BIGINT       NULL,
   status        TINYINT      NOT NULL DEFAULT 1,
-  must_change_pwd TINYINT    NOT NULL DEFAULT 1,
   login_fail_cnt INT         NOT NULL DEFAULT 0,
   locked_until  DATETIME     NULL,
   last_login_at DATETIME    NULL,
@@ -45,11 +45,14 @@ CREATE TABLE IF NOT EXISTS student (
   id                  BIGINT PRIMARY KEY AUTO_INCREMENT,
   branch_id           BIGINT       NOT NULL DEFAULT 1,
   name                VARCHAR(50)  NOT NULL,
-  birth_date          DATE         NOT NULL,
+  birth_date          DATE         NULL,
   parent_phone        VARCHAR(20)  NOT NULL,
   account_phone       VARCHAR(20)  NULL,
   project             VARCHAR(20)  NOT NULL,
   lesson_count        INT          NOT NULL DEFAULT 0,
+  unlimited           TINYINT      NOT NULL DEFAULT 0,
+  point_count         INT          NOT NULL DEFAULT 0,
+  last_point_reward_date DATE      NULL,
   expire_date         DATE         NOT NULL,
   lesson_type         VARCHAR(20)  NOT NULL,
   registration_price  DECIMAL(10,2) NOT NULL DEFAULT 0,
@@ -70,6 +73,7 @@ CREATE TABLE IF NOT EXISTS renewal_record (
   student_id   BIGINT NOT NULL,
   price        DECIMAL(10,2) NOT NULL,
   lesson_count INT NOT NULL,
+  unlimited    TINYINT NULL,
   expire_date  DATE NULL,
   remark       VARCHAR(500) DEFAULT '',
   operator_id  BIGINT NULL,
@@ -84,6 +88,7 @@ CREATE TABLE IF NOT EXISTS consumption_record (
   coach_id     BIGINT NULL,
   before_count INT NOT NULL,
   after_count  INT NOT NULL,
+  lesson_count INT NOT NULL DEFAULT 1,
   lesson_type  VARCHAR(20) NOT NULL,
   project      VARCHAR(20) NOT NULL,
   operator_id  BIGINT NULL,
@@ -108,6 +113,24 @@ CREATE TABLE IF NOT EXISTS lesson_adjust_log (
 );
 CREATE INDEX IF NOT EXISTS idx_adjust_student ON lesson_adjust_log (student_id);
 
+CREATE TABLE IF NOT EXISTS point_log (
+  id            BIGINT PRIMARY KEY AUTO_INCREMENT,
+  student_id    BIGINT NOT NULL,
+  delta         INT NOT NULL,
+  before_count  INT NOT NULL,
+  after_count   INT NOT NULL,
+  type          VARCHAR(20) NOT NULL,
+  remark        VARCHAR(255) DEFAULT '',
+  operator_id   BIGINT NULL,
+  record_id     BIGINT NULL,
+  reward_date   DATE NULL,
+  created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT uk_point_daily_reward UNIQUE (student_id, reward_date)
+);
+CREATE INDEX IF NOT EXISTS idx_point_log_student ON point_log (student_id);
+CREATE INDEX IF NOT EXISTS idx_point_log_time ON point_log (created_at);
+
+-- 课堂签到会话：功能已于 v1.2.0 下线，表保留（与迁移脚本执行后的线上结构保持等价），代码不再读写
 CREATE TABLE IF NOT EXISTS lesson_session (
   id         BIGINT PRIMARY KEY AUTO_INCREMENT,
   token      VARCHAR(64) NOT NULL,
@@ -119,9 +142,32 @@ CREATE TABLE IF NOT EXISTS lesson_session (
   CONSTRAINT uk_token UNIQUE (token)
 );
 
+CREATE TABLE IF NOT EXISTS course_schedule (
+  id          BIGINT PRIMARY KEY AUTO_INCREMENT,
+  branch_id   BIGINT NOT NULL DEFAULT 1,
+  coach_id    BIGINT NOT NULL,
+  project     VARCHAR(20) NOT NULL,
+  lesson_date DATE NOT NULL,
+  start_time  TIME NOT NULL,
+  end_time    TIME NULL,
+  operator_id BIGINT NULL,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_schedule_date ON course_schedule (lesson_date);
+CREATE INDEX IF NOT EXISTS idx_schedule_coach ON course_schedule (coach_id);
+
+CREATE TABLE IF NOT EXISTS course_schedule_student (
+  id          BIGINT PRIMARY KEY AUTO_INCREMENT,
+  schedule_id BIGINT NOT NULL,
+  student_id  BIGINT NOT NULL,
+  CONSTRAINT uk_schedule_student UNIQUE (schedule_id, student_id)
+);
+CREATE INDEX IF NOT EXISTS idx_css_student ON course_schedule_student (student_id);
+
 CREATE TABLE IF NOT EXISTS operation_log (
   id          BIGINT PRIMARY KEY AUTO_INCREMENT,
-  operator_id BIGINT NOT NULL,
+  -- 系统自动执行的动作没有登录人，操作人允许为空（V5）
+  operator_id BIGINT NULL,
   real_name   VARCHAR(50) NOT NULL,
   action      VARCHAR(50) NOT NULL,
   target      VARCHAR(100) DEFAULT '',
@@ -147,3 +193,39 @@ CREATE TABLE IF NOT EXISTS sys_config (
   remark       VARCHAR(200) DEFAULT '',
   updated_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS point_preset (
+  id         BIGINT PRIMARY KEY AUTO_INCREMENT,
+  branch_id  BIGINT      NOT NULL DEFAULT 1,
+  name       VARCHAR(50) NOT NULL,
+  delta      INT         NOT NULL,
+  sort       INT         NOT NULL DEFAULT 0,
+  created_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_point_preset_branch ON point_preset (branch_id);
+
+CREATE TABLE IF NOT EXISTS student_backup_log (
+  id            BIGINT PRIMARY KEY AUTO_INCREMENT,
+  backup_month  CHAR(7)      NOT NULL,
+  file_name     VARCHAR(120) NOT NULL,
+  folder_name   VARCHAR(120) DEFAULT '',
+  student_count INT          NOT NULL DEFAULT 0,
+  operator_id   BIGINT       NULL,
+  operator_name VARCHAR(50)  NOT NULL DEFAULT '',
+  created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_backup_month ON student_backup_log (backup_month);
+CREATE INDEX IF NOT EXISTS idx_backup_created ON student_backup_log (created_at);
+
+CREATE TABLE IF NOT EXISTS data_snapshot (
+  id            BIGINT PRIMARY KEY AUTO_INCREMENT,
+  version_tag   VARCHAR(30)  NOT NULL,
+  title         VARCHAR(120) NOT NULL,
+  trigger_type  VARCHAR(20)  NOT NULL DEFAULT 'VERSION',
+  summary_json  VARCHAR(500) DEFAULT '',
+  payload_json  CLOB         NOT NULL,
+  operator_name VARCHAR(50)  NOT NULL DEFAULT '系统',
+  created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_snapshot_created ON data_snapshot (created_at);

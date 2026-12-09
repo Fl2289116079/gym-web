@@ -1,6 +1,6 @@
-/** 预警计算 —— 与 PRD 4.3 规则及服务端保持一致（阈值从配置读，默认 3 / 7 天） */
+/** 预警计算 —— 与 PRD 4.3 规则及服务端保持一致（阈值取服务端配置，默认 3 / 7 天） */
 import dayjs from 'dayjs'
-import { useDictStore } from '@/stores/dict'
+import { useConfigStore } from '@/stores/config'
 
 export interface AlertFlags {
   lowLesson: boolean
@@ -8,42 +8,50 @@ export interface AlertFlags {
   expired: boolean
 }
 
+export type Threshold = { lowLessonThreshold: number; nearExpireDays: number }
+
+/**
+ * 三档预警。不限次卡（v1.2.0）没有课时余额：不触发「课时少」，也不会被当成「无课时」；
+ * 临到期与已到期照常按到期时间计算。
+ */
 export function getAlerts(
   lessonCount: number,
   expireDate: string,
-  threshold: { lowLessonThreshold: number; nearExpireDays: number },
+  threshold: Threshold,
+  unlimited = false,
 ): AlertFlags {
   const days = dayjs(expireDate).startOf('day').diff(dayjs().startOf('day'), 'day')
   return {
-    lowLesson: lessonCount <= threshold.lowLessonThreshold,
+    lowLesson: !unlimited && lessonCount <= threshold.lowLessonThreshold,
     nearExpire: days >= 0 && days <= threshold.nearExpireDays,
     expired: days < 0,
   }
 }
 
-/** 当前生效阈值（未加载配置时用单机版默认值 3 / 7，见 PRD 4.3） */
-export function currentThreshold(): { lowLessonThreshold: number; nearExpireDays: number } {
-  const conf = (window as unknown as { gymThreshold?: { lowLessonThreshold: number; nearExpireDays: number } }).gymThreshold
-  return conf ?? { lowLessonThreshold: 3, nearExpireDays: 7 }
+/** 当前生效阈值（服务端配置）。在组件里调用：阈值刷新时组件会跟着重新渲染 */
+export function useThreshold(): Threshold {
+  return useConfigStore((s) => s.threshold)
 }
 
-export function thresholdSetter() {
-  return useDictStore.getState
-}
+/** 课时处的展示文案：不限次学员没有课时数字 */
+export const lessonLabel = (student: { lessonCount: number; unlimited: boolean }): string =>
+  student.unlimited ? '不限次' : `${student.lessonCount}`
 
 /** 预警标签文案（PRD 4.7.1 选中清单） */
-export function alertTags(flags: AlertFlags, lessonCount: number): string[] {
+export function alertTags(flags: AlertFlags, lessonCount: number, unlimited = false): string[] {
   const tags: string[] = []
-  if (lessonCount <= 0) tags.push('[无课时]')
-  else if (flags.lowLesson) tags.push('[课时少]')
+  if (!unlimited) {
+    if (lessonCount <= 0) tags.push('[无课时]')
+    else if (flags.lowLesson) tags.push('[课时少]')
+  }
   if (flags.nearExpire) tags.push('[临到期]')
   if (flags.expired) tags.push('[已到期]')
   return tags
 }
 
 /** 行着色规则：对齐单机版视觉（PRD 4.3 规则 5 + config.py 颜色） */
-export function alertRowStyle(flags: AlertFlags, lessonCount: number): React.CSSProperties {
-  if (lessonCount <= 0) return { color: '#86868B' }
+export function alertRowStyle(flags: AlertFlags, lessonCount: number, unlimited = false): React.CSSProperties {
+  if (!unlimited && lessonCount <= 0) return { color: '#86868B' }
   if (flags.expired) return { background: '#FFE5E5', color: '#FF3B30' }
   if (flags.lowLesson) return { background: '#FFF4E5' }
   if (flags.nearExpire) return { background: '#FFE5E5' }

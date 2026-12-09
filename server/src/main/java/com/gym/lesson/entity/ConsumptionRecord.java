@@ -7,7 +7,10 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
-/** 消课记录（每消 1 课时一条） */
+/**
+ * 消课记录（一次签到一条）。lesson_count 为该次签到扣减的课时数（v1.2.0 起支持一人一次消多节；
+ * 不限次学员签到只记出勤，本列为 0）。「消课人次」按行数计，「消课总课时」按 lesson_count 求和。
+ */
 @Data
 @TableName("consumption_record")
 public class ConsumptionRecord {
@@ -17,10 +20,12 @@ public class ConsumptionRecord {
     private Long studentId;
     /** 任课教练（批量消课时为发起教练，可为空） */
     private Long coachId;
-    /** 消课前课时快照 */
+    /** 消课前课时快照（不限次学员为 0） */
     private Integer beforeCount;
-    /** 消课后课时快照 */
+    /** 消课后课时快照（不限次学员为 0） */
     private Integer afterCount;
+    /** 本次消课数（该次签到扣减的课时；不限次学员为 0） */
+    private Integer lessonCount;
     private String lessonType;
     private String project;
     /** 操作账号（批量消课） */

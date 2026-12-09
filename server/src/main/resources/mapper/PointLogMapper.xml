@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.gym.lesson.mapper.PointLogMapper">
+
+    <!-- 按主键倒序即写入顺序：同一秒内的多条流水也能稳定排列 -->
+    <select id="pageQuery" resultType="com.gym.lesson.vo.PointLogVO">
+        SELECT pl.id, pl.student_id, pl.delta, pl.before_count, pl.after_count, pl.type,
+               pl.remark, pl.operator_id, pl.record_id, pl.created_at,
+               u.real_name AS operator_name
+        FROM point_log pl
+        LEFT JOIN sys_user u ON pl.operator_id = u.id
+        WHERE pl.student_id = #{studentId}
+        ORDER BY pl.id DESC
+    </select>
+</mapper>

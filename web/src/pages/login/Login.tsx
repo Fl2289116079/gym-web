@@ -1,4 +1,5 @@
-/** 登录页（PRD FR-01）：手机号 + 密码，登录后按角色跳转 */
+/** 登录页（PRD FR-01）：账号 + 密码，登录后按角色跳转。
+ *  v1.2.0：输入框「手机号」改为「账号」——教练/分馆长/超管用手机号，学员用姓名登录 */
 import { useState } from 'react'
 import { Button, Card, Form, Input, message } from 'antd'
 import { UserOutlined, LockOutlined } from '@ant-design/icons'
@@ -12,7 +13,7 @@ interface LoginForm {
   password: string
 }
 
-/** 按角色跳转（PRD 4.1 规则 1）：分管长/超管→看板；教练→消课签到；学员→H5 首页 */
+/** 按角色跳转（PRD 4.1 规则 1）：分馆长/超管→看板；教练→消课签到页；学员→H5 首页 */
 function homeOf(role: Role): string {
   switch (role) {
     case 'STUDENT':
@@ -38,14 +39,7 @@ export default function Login() {
         realName: result.realName,
         role: result.role,
         username: result.username,
-        mustChangePwd: result.mustChangePwd,
       })
-      // 首次登录强制修改初始密码（PRD 3.3 规则 2）
-      if (result.mustChangePwd) {
-        message.info('首次登录请先修改初始密码')
-        navigate('/password', { replace: true })
-        return
-      }
       message.success(`欢迎，${result.realName}`)
       navigate(homeOf(result.role), { replace: true })
     } catch {
@@ -57,18 +51,19 @@ export default function Login() {
 
   return (
     <div
+      className="fill-viewport"
       style={{
-        minHeight: '100vh',
+        padding: 16,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         background: 'linear-gradient(135deg, #F5F5F7 0%, #E8F2FF 100%)',
       }}
     >
-      <Card style={{ width: 380, borderRadius: 12 }} title={null}>
+      <Card style={{ width: 380, maxWidth: '100%', borderRadius: 12 }} title={null}>
         <div style={{ textAlign: 'center', marginBottom: 24 }}>
-          <div style={{ fontSize: 20, fontWeight: 700, color: '#1D1D1F' }}>
-            跆拳道馆销课签到管理系统
+          <div style={{ fontSize: 22, fontWeight: 700, color: '#1D1D1F', whiteSpace: 'nowrap' }}>
+            教务统一管理系统
           </div>
           <div style={{ fontSize: 13, color: '#86868B', marginTop: 6 }}>
             馆长 / 教练 / 学员统一登录入口
@@ -77,12 +72,9 @@ export default function Login() {
         <Form<LoginForm> onFinish={onFinish} size="large">
           <Form.Item
             name="username"
-            rules={[
-              { required: true, message: '请输入手机号' },
-              { pattern: /^1\d{10}$/, message: '请输入 11 位手机号' },
-            ]}
+            rules={[{ required: true, message: '请输入账号' }, { max: 50, message: '账号长度不能超过 50 位' }]}
           >
-            <Input prefix={<UserOutlined />} placeholder="手机号" maxLength={11} autoComplete="username" />
+            <Input prefix={<UserOutlined />} placeholder="账号" maxLength={50} autoComplete="username" />
           </Form.Item>
           <Form.Item name="password" rules={[{ required: true, message: '请输入密码' }]}>
             <Input.Password prefix={<LockOutlined />} placeholder="密码" autoComplete="current-password" />
@@ -94,7 +86,7 @@ export default function Login() {
           </Form.Item>
         </Form>
         <div style={{ fontSize: 12, color: '#86868B', textAlign: 'center' }}>
-          连续 5 次失败将锁定 15 分钟；忘记密码请联系分管长重置
+          连续 5 次失败将锁定 15 分钟；忘记密码请联系分馆长重置
         </div>
       </Card>
     </div>

@@ -29,14 +29,15 @@ public class DictController {
     private final DictService dictService;
     private final Auth auth;
 
-    /** 按类型列出启用项（PROJECT / LESSON_TYPE） */
+    /** 按类型列出字典项（PROJECT / LESSON_TYPE）；includeDisabled=true 时连已停用项一起返回（字典管理页用） */
     @GetMapping
-    public Result<List<DictItemVO>> list(@RequestParam String dictType) {
+    public Result<List<DictItemVO>> list(@RequestParam String dictType,
+                                         @RequestParam(defaultValue = "false") boolean includeDisabled) {
         if (!DictItem.TYPE_PROJECT.equals(dictType)
                 && !DictItem.TYPE_LESSON_TYPE.equals(dictType)) {
             return Result.bad("不支持的字典类型：" + dictType);
         }
-        return Result.ok(dictService.list(dictType));
+        return Result.ok(dictService.list(dictType, includeDisabled));
     }
 
     @PostMapping

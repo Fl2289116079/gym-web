@@ -1,11 +1,13 @@
-/** 学员详情抽屉（PRD 4.3 学员详情）：基本信息 + 续费历史 + 消课历史 + 调整留痕 */
+/** 学员详情抽屉（PRD 4.3 学员详情）：基本信息 + 续费历史 + 消课历史 + 调整留痕 + 积分记录。
+ *  v1.2.0：不限次卡（课时处显示「不限次」）、学员账号、消课历史带「消课数」且不限次学员只显示签到时间 */
 import { useEffect, useState } from 'react'
 import { Descriptions, Divider, Drawer, Spin, Table, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { studentApi } from '@/api/students'
-import { getAlerts, alertTags, currentThreshold } from '@/utils/alert'
+import { getAlerts, alertTags, useThreshold } from '@/utils/alert'
 import { fmtDate, fmtDateTime, fmtMoney } from '@/utils/format'
 import type { AdjustLog, Consumption, Renewal, Student } from '@/types'
+import PointSection from './PointSection'
 
 const { Text } = Typography
 
@@ -15,6 +17,9 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
   const [consumptions, setConsumptions] = useState<Consumption[]>([])
   const [adjustLogs, setAdjustLogs] = useState<AdjustLog[]>([])
   const [loading, setLoading] = useState(false)
+  // 积分余额单独持有：抽屉内调整积分后要立刻反映，而 props.student 是打开时的列表行快照
+  const [pointCount, setPointCount] = useState(student.pointCount ?? 0)
+  const threshold = useThreshold()
 
   useEffect(() => {
     let alive = true
@@ -35,16 +40,22 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
     return () => { alive = false }
   }, [student.id])
 
-  const threshold = currentThreshold()
-  const flags = getAlerts(student.lessonCount, student.expireDate, threshold)
-  const tags = alertTags(flags, student.lessonCount)
-  const totalRenewPrice = renewals.reduce((s, r) => s + r.price, 0)
-  const totalRenewLessons = renewals.reduce((s, r) => s + r.lessonCount, 0)
+  const flags = getAlerts(student.lessonCount, student.expireDate, threshold, student.unlimited)
+  const tags = alertTags(flags, student.lessonCount, student.unlimited)
+  const totalRenewPrice = renewals.reduce((s, r) => s + Number(r.price ?? 0), 0)
+  const totalRenewLessons = renewals.reduce((s, r) => s + Number(r.lessonCount ?? 0), 0)
 
   const renewColumns: ColumnsType<Renewal> = [
     { title: '续费时间', dataIndex: 'renewTime', width: 150, render: fmtDateTime },
-    { title: '续费价格', dataIndex: 'price', width: 100, render: fmtMoney },
-    { title: '续费课时', dataIndex: 'lessonCount', width: 90, render: (v: number) => `+${v} 课时` },
+    { title: '续费价格', dataIndex: 'price', width: 100, render: (v: number) => fmtMoney(Number(v)) },
+    {
+      // 续费时支持切换限次/不限次（v1.3.0）：优先看该笔记录自身的 unlimited 标记
+      title: '续费课时', dataIndex: 'lessonCount', width: 110,
+      render: (v: number, r) => {
+        const isUnlim = r.unlimited === true || (r.unlimited == null && student.unlimited && v === 0)
+        return isUnlim ? <Tag color="purple">不限次续期</Tag> : `+${v} 课时`
+      },
+    },
     { title: '新到期时间', dataIndex: 'expireDate', width: 110, render: (v: string | null) => (v ? fmtDate(v) : '-') },
     { title: '操作人', dataIndex: 'operatorName', width: 90 },
     { title: '备注', dataIndex: 'remark', ellipsis: true },
@@ -52,8 +63,19 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
 
   const consumeColumns: ColumnsType<Consumption> = [
     { title: '消课时间', dataIndex: 'consumeTime', width: 150, render: fmtDateTime },
-    { title: '前课时', dataIndex: 'beforeCount', width: 70 },
-    { title: '后课时', dataIndex: 'afterCount', width: 70 },
+    {
+      // 不限次学员的记录只体现签到时间，课时相关列留空（PRD 4.7.1）
+      title: '前课时', dataIndex: 'beforeCount', width: 70,
+      render: (v: number, r) => (r.unlimited ? '—' : v),
+    },
+    {
+      title: '后课时', dataIndex: 'afterCount', width: 70,
+      render: (v: number, r) => (r.unlimited ? '—' : v),
+    },
+    {
+      title: '消课数', dataIndex: 'lessonCount', width: 70,
+      render: (v: number | undefined, r) => (r.unlimited ? '—' : v ?? 1),
+    },
     { title: '课时类型', dataIndex: 'lessonType', width: 90 },
     { title: '项目', dataIndex: 'project', width: 85 },
     { title: '教练', dataIndex: 'coachName', width: 85, render: (v: string | null) => v ?? '-' },
@@ -80,18 +102,33 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
         <Descriptions
           bordered
           size="small"
-          column={2}
+          // 手机窄屏单列，否则标签与值挤在一起看不清
+          column={{ xs: 1, sm: 2 }}
           title="基本信息"
           items={[
             { key: 'name', label: '姓名', children: student.name },
-            { key: 'birth', label: '出生年月', children: fmtDate(student.birthDate) },
             { key: 'phone', label: '家长电话', children: student.parentPhone },
             { key: 'project', label: '学习项目', children: student.project },
-            { key: 'lessonCount', label: '剩余课时', children: <Text strong>{student.lessonCount} 课时</Text> },
+            {
+              key: 'card', label: '卡类型',
+              children: student.unlimited ? <Tag color="purple">不限次卡（半年卡）</Tag> : '课时卡',
+            },
+            {
+              // 不限次学员课时处只看到期时间，不显示课时数字
+              key: 'lessonCount', label: '剩余课时',
+              children: student.unlimited ? <Text type="secondary">不限次</Text> : <Text strong>{student.lessonCount} 课时</Text>,
+            },
+            { key: 'points', label: '积分余额', children: <Text strong style={{ color: '#D48806' }}>{pointCount} 分</Text> },
             { key: 'expire', label: '到期时间', children: fmtDate(student.expireDate) },
             { key: 'price', label: '报名价格', children: fmtMoney(student.registrationPrice) },
             { key: 'type', label: '课时类型', children: student.lessonType },
             { key: 'coach', label: '所属教练', children: student.coachName ?? '未分配' },
+            {
+              key: 'account', label: '学员账号',
+              children: student.accountStatus == null
+                ? '未开通'
+                : `${student.accountName ?? ''}（${student.accountStatus === 1 ? '启用' : '停用'}）`,
+            },
             { key: 'created', label: '报名时间', children: fmtDateTime(student.createdAt) },
             { key: 'alert', label: '预警状态', children: tags.length ? tags.map((t) => <Tag key={t} color="orange">{t}</Tag>) : '正常' },
             { key: 'remark', label: '备注', children: student.remark || '-' },
@@ -103,9 +140,11 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
           <Text type="secondary">暂无续费记录</Text>
         ) : (
           <>
-            <Table rowKey="id" size="small" columns={renewColumns} dataSource={renewals} pagination={false} />
+            <Table rowKey="id" size="small" columns={renewColumns} dataSource={renewals} pagination={false} scroll={{ x: 660 }} />
             <Text type="secondary" style={{ marginTop: 4, display: 'inline-block' }}>
-              共续费 {renewals.length} 次 ｜ 累计 {fmtMoney(totalRenewPrice)} ｜ 累计 +{totalRenewLessons} 课时
+              共续费 {renewals.length} 次 ｜ 累计 {fmtMoney(totalRenewPrice)}
+              {/* 不限次学员的续费不涉及课时，不展示课时小结 */}
+              {student.unlimited ? '' : ` ｜ 累计 +${totalRenewLessons} 课时`}
             </Text>
           </>
         )}
@@ -118,14 +157,26 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
           dataSource={consumptions.slice(0, 20)}
           pagination={false}
           locale={{ emptyText: '暂无消课记录' }}
+          scroll={{ x: 700 }}
         />
 
         {adjustLogs.length > 0 && (
           <>
             <Divider orientation="left">课时调整留痕</Divider>
-            <Table rowKey="id" size="small" columns={adjustColumns} dataSource={adjustLogs} pagination={false} />
+            <Table rowKey="id" size="small" columns={adjustColumns} dataSource={adjustLogs} pagination={false} scroll={{ x: 600 }} />
           </>
         )}
+
+        <Divider orientation="left" plain>积分记录</Divider>
+        <PointSection
+          student={student}
+          pointCount={pointCount}
+          onAdded={(after) => {
+            setPointCount(after)
+            // 列表里的「积分」列同步刷新
+            props.onSaved()
+          }}
+        />
       </Spin>
     </Drawer>
   )

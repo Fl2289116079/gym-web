@@ -1,22 +1,26 @@
-/** 学员新增/编辑表单（PRD 4.3 学员档案字段表） */
+/** 学员新增/编辑表单（PRD 4.3 学员档案字段表）。
+ *  v1.2.0：所属教练必填；可选「不限次卡（半年卡）」；学员账号自动开通（账号=姓名、初始密码 123），不再手工录入登录手机号 */
 import { useEffect } from 'react'
-import { DatePicker, Form, Input, InputNumber, Modal, Select, message } from 'antd'
+import { DatePicker, Form, Input, InputNumber, Modal, Radio, Select, Typography, message } from 'antd'
 import dayjs, { Dayjs } from 'dayjs'
 import { studentApi } from '@/api/students'
 import { useDictStore } from '@/stores/dict'
+import { useAuthStore } from '@/stores/auth'
 import type { Coach, Student, StudentSave } from '@/types'
+
+const { Text } = Typography
 
 interface FormValues {
   name: string
-  birthDate: Dayjs
   parentPhone: string
-  accountPhone?: string
   project: string
-  lessonCount: number
+  unlimited: boolean
+  lessonCount?: number
   registrationPrice: number
   expireDate: Dayjs
   lessonType: string
-  coachId?: number | null
+  /** 教练新增时不填（服务端固定为本人） */
+  coachId?: number
   remark?: string
 }
 
@@ -29,6 +33,8 @@ export default function StudentFormModal(props: {
 }) {
   const { student, coaches, onCancel, onSaved } = props
   const dict = useDictStore()
+  const role = useAuthStore((s) => s.user?.role)
+  const isCoach = role === 'COACH'
   const [form] = Form.useForm<FormValues>()
   const isEdit = student !== null
 
@@ -37,11 +43,10 @@ export default function StudentFormModal(props: {
     if (student) {
       form.setFieldsValue({
         name: student.name,
-        birthDate: dayjs(student.birthDate),
         parentPhone: student.parentPhone,
-        accountPhone: student.accountPhone ?? undefined,
         project: student.project,
-        lessonCount: student.lessonCount,
+        unlimited: student.unlimited,
+        lessonCount: student.unlimited ? undefined : student.lessonCount,
         registrationPrice: student.registrationPrice,
         expireDate: dayjs(student.expireDate),
         lessonType: student.lessonType,
@@ -52,9 +57,9 @@ export default function StudentFormModal(props: {
       form.resetFields()
       // 默认值对齐单机版 StudentDialog：课时 10、价格 0、到期 +3 月（PRD 4.3）
       form.setFieldsValue({
+        unlimited: false,
         lessonCount: 10,
         registrationPrice: 0,
-        birthDate: dayjs('2015-01-01'),
         expireDate: dayjs().add(3, 'month'),
         project: dict.projects[0]?.label,
         lessonType: dict.lessonTypes[0]?.label,
@@ -62,27 +67,33 @@ export default function StudentFormModal(props: {
     }
   }, [props.open, student, form, dict])
 
+  const unlimited = Form.useWatch('unlimited', form) ?? false
+
   const onFinish = async (values: FormValues) => {
     const data: StudentSave = {
       name: values.name.trim(),
-      birthDate: values.birthDate.format('YYYY-MM-DD'),
       parentPhone: values.parentPhone.trim(),
-      accountPhone: values.accountPhone?.trim() || null,
       project: values.project,
-      lessonCount: values.lessonCount,
+      unlimited: values.unlimited,
+      // 不限次卡没有课时余额，不传课时数量（服务端记 0）
+      lessonCount: values.unlimited ? null : values.lessonCount,
       expireDate: values.expireDate.format('YYYY-MM-DD'),
       lessonType: values.lessonType,
       registrationPrice: values.registrationPrice,
-      coachId: values.coachId ?? null,
+      // 教练新增学员时所属教练固定为本人，服务端不取这个值
+      coachId: values.coachId,
       remark: values.remark?.trim() ?? '',
     }
     try {
-      if (isEdit) {
+      if (isEdit && student) {
         await studentApi.update(student.id, data)
         message.success('学员已更新')
       } else {
         await studentApi.create(data)
-        message.success('学员已添加')
+        message.success(
+          `学员已添加。学员端登录账号为「${data.name}」（重名时自动加序号，见列表「学员账号」列），初始密码 123`,
+          6,
+        )
       }
       onSaved()
     } catch {
@@ -103,31 +114,43 @@ export default function StudentFormModal(props: {
         <Form.Item name="name" label="姓名 *" rules={[{ required: true, message: '姓名不能为空' }]}>
           <Input maxLength={50} placeholder="必填" />
         </Form.Item>
-        <Form.Item name="birthDate" label="出生年月 *" rules={[{ required: true, message: '出生年月不能为空' }]}>
-          <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" />
-        </Form.Item>
         <Form.Item
           name="parentPhone" label="家长联系方式 *"
           rules={[{ required: true, message: '家长联系方式不能为空' }]}
         >
           <Input maxLength={20} placeholder="手机/座机" />
         </Form.Item>
-        <Form.Item
-          name="accountPhone" label="学员登录手机号"
-          extra="留空则不开通学员端账号（PRD 4.3）"
-          rules={[{ pattern: /^1\d{10}$/, message: '请输入 11 位手机号' }]}
-        >
-          <Input maxLength={11} placeholder="选填，用于家长登录学员端" />
-        </Form.Item>
         <Form.Item name="project" label="学习项目 *" rules={[{ required: true }]}>
           <Select options={dict.projects.map((p) => ({ label: p.label, value: p.label }))} />
         </Form.Item>
         <Form.Item
-          name="lessonCount" label="课时数量 *"
-          rules={[{ required: true, message: '课时数量不能为空' }, { type: 'integer', min: 0, message: '课时必须是非负整数' }]}
+          name="unlimited" label="卡类型 *"
+          extra="不限次卡（半年卡）：签到只记出勤、不扣课时，课时处只显示到期时间"
+          rules={[{ required: true }]}
         >
-          <InputNumber min={0} max={9999} style={{ width: '100%' }} />
+          <Radio.Group
+            onChange={(e) => {
+              // 新增时按卡类型给出惯例有效期：课时卡 +3 月、半年卡 +6 月；编辑时不改动已有到期时间
+              if (isEdit) return
+              form.setFieldValue('expireDate', dayjs().add(e.target.value ? 6 : 3, 'month'))
+            }}
+            options={[
+              { label: '课时卡', value: false },
+              { label: '不限次卡（半年卡）', value: true },
+            ]}
+          />
         </Form.Item>
+        {!unlimited && (
+          <Form.Item
+            name="lessonCount" label="课时数量 *"
+            rules={[
+              { required: true, message: '课时数量不能为空' },
+              { type: 'integer', min: 0, message: '课时必须是非负整数' },
+            ]}
+          >
+            <InputNumber min={0} max={9999} style={{ width: '100%' }} />
+          </Form.Item>
+        )}
         <Form.Item
           name="registrationPrice" label="报名价格（元）*"
           rules={[{ required: true, message: '报名价格不能为空' }, { type: 'number', min: 0 }]}
@@ -140,17 +163,30 @@ export default function StudentFormModal(props: {
         <Form.Item name="lessonType" label="课时类型 *" rules={[{ required: true }]}>
           <Select options={dict.lessonTypes.map((t) => ({ label: t.label, value: t.label }))} />
         </Form.Item>
-        <Form.Item name="coachId" label="所属教练">
-          <Select
-            allowClear
-            placeholder="未分配"
-            options={coaches.map((c) => ({ label: c.name, value: c.id }))}
-          />
-        </Form.Item>
+        {isCoach ? (
+          // 教练不知道自己的教练档案 ID，也不需要选：服务端把所属教练固定为本人
+          <Form.Item label="所属教练 *" extra="教练新增的学员固定归属本人">
+            <Text strong>{useAuthStore.getState().user?.realName ?? '本人'}</Text>
+          </Form.Item>
+        ) : (
+          <Form.Item
+            name="coachId" label="所属教练 *"
+            rules={[{ required: true, message: '所属教练不能为空' }]}
+          >
+            <Select
+              allowClear
+              placeholder="请选择教练"
+              options={coaches.map((c) => ({ label: c.name, value: c.id }))}
+            />
+          </Form.Item>
+        )}
         <Form.Item name="remark" label="备注">
           <Input.TextArea rows={2} maxLength={200} placeholder="选填" />
         </Form.Item>
       </Form>
+      <Text type="secondary" style={{ fontSize: 12 }}>
+        学员端账号自动开通：登录账号为学员姓名（重名自动加序号），初始密码 123；修改姓名后账号同步更新。
+      </Text>
     </Modal>
   )
 }

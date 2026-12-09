@@ -14,7 +14,7 @@ public class SysUser {
 
     @TableId(type = IdType.AUTO)
     private Long id;
-    /** 登录手机号 */
+    /** 登录账号：教练/分馆长/超管为手机号，学员为姓名（v1.2.0，重名自动加序号） */
     private String username;
     /** BCrypt 哈希 */
     private String password;
@@ -28,8 +28,6 @@ public class SysUser {
     private Long studentId;
     /** 1 启用 0 停用 */
     private Integer status;
-    /** 首次登录强制改密 */
-    private Integer mustChangePwd;
     private Integer loginFailCnt;
     private LocalDateTime lockedUntil;
     private LocalDateTime lastLoginAt;

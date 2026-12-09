@@ -1,0 +1,227 @@
+package com.gym.lesson.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.gym.lesson.common.BusinessException;
+import com.gym.lesson.common.PageParam;
+import com.gym.lesson.common.PageResult;
+import com.gym.lesson.dto.PointAddDTO;
+import com.gym.lesson.entity.Coach;
+import com.gym.lesson.entity.PointLog;
+import com.gym.lesson.entity.Student;
+import com.gym.lesson.mapper.CoachMapper;
+import com.gym.lesson.mapper.PointLogMapper;
+import com.gym.lesson.mapper.StudentMapper;
+import com.gym.lesson.security.LoginUser;
+import com.gym.lesson.security.RoleConst;
+import com.gym.lesson.vo.PointLogVO;
+import com.gym.lesson.vo.PointResultVO;
+import com.gym.lesson.vo.PointStudentVO;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.text.Collator;
+import java.time.LocalDate;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
+
+/**
+ * 积分（PRD FR-15）：每日上课积分随消课自动发放、手工增加/扣减、流水查询、积分栏目。
+ * 余额变动一律写 point_log（只追加），且在学员行锁内进行，与消课/续费同一并发模型。
+ */
+@Service
+@RequiredArgsConstructor
+public class PointService {
+
+    /** 每日上课积分额度：每名学员每自然日首次消课 +300（PRD 4.13 规则 2，固定值） */
+    public static final int DAILY_REWARD = 300;
+    /** 单次手工调整上限（防手滑） */
+    public static final int MANUAL_MAX = 100000;
+
+    /** 学员列表按姓名排序用的中文排序器（拼音序；数据库的 general_ci 对中文按码位排，看起来是乱的） */
+    private static final Collator NAME_COLLATOR = Collator.getInstance(Locale.CHINA);
+
+    private final StudentMapper studentMapper;
+    private final PointLogMapper pointLogMapper;
+    private final CoachMapper coachMapper;
+    private final StudentService studentService;
+    private final OperationLogService logService;
+
+    /**
+     * 每日上课积分。必须在调用方事务内、已对 locked 行加锁（SELECT ... FOR UPDATE）之后调用：
+     * 同一学员的并发消课被行锁串行化，「今日是否已发放」取自已加锁行上的发放日（当前读），
+     * 不受可重复读旧快照影响；point_log(student_id, reward_date) 唯一索引在数据库层兜底（PRD 6.5.7）。
+     *
+     * @param consumeRecordId 本次消课记录 ID（流水回溯用）
+     * @return 本次发放的积分；0 表示今日已发放过
+     */
+    public int awardDaily(Student locked, Long consumeRecordId, LoginUser op) {
+        LocalDate today = LocalDate.now();
+        if (alreadyRewardedToday(locked, today)) {
+            return 0;
+        }
+        int before = balance(locked);
+        if (studentMapper.awardDailyPoints(locked.getId(), DAILY_REWARD, today) != 1) {
+            throw new IllegalStateException("每日上课积分发放失败，学员ID=" + locked.getId());
+        }
+        PointLog l = newLog(locked, DAILY_REWARD, before, PointLog.TYPE_DAILY_REWARD, "", op.getId());
+        l.setRecordId(consumeRecordId);
+        l.setRewardDate(today);
+        pointLogMapper.insert(l);
+        // 回写内存快照：同一批次内的后续逻辑读到的是最新余额
+        locked.setPointCount(before + DAILY_REWARD);
+        locked.setLastPointRewardDate(today);
+        return DAILY_REWARD;
+    }
+
+    /** 预检提示用：本次消课可获得的每日上课积分（0 = 今日已发放）。非锁定读，不用于发放判定 */
+    public int dailyRewardPreview(Student s) {
+        return alreadyRewardedToday(s, LocalDate.now()) ? 0 : DAILY_REWARD;
+    }
+
+    /**
+     * 手工增加积分（教练仅所带学员 / 分馆长 / 超管）：余额累加 + 流水 + 操作日志，同一事务。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public PointResultVO addManual(LoginUser op, Long studentId, PointAddDTO dto) {
+        assertPoints(dto);
+        assertNotStudent(op);
+        // 存在 + 未归档 + 数据范围（教练仅所带学员，越权 403）
+        Student s = studentService.scopeChecked(studentId, op);
+        Student locked = studentMapper.selectByIdForUpdate(studentId);
+        int before = balance(locked);
+        if (studentMapper.addPointCount(studentId, dto.getPoints()) != 1) {
+            throw new IllegalStateException("积分增加失败，学员ID=" + studentId);
+        }
+        String remark = remarkOf(dto);
+        pointLogMapper.insert(newLog(locked, dto.getPoints(), before, PointLog.TYPE_MANUAL, remark, op.getId()));
+        logService.record(op, "POINT_ADD", s.getName(), "增加积分 +" + dto.getPoints()
+                + "（" + before + "→" + (before + dto.getPoints()) + "）"
+                + (remark.isEmpty() ? "" : "，备注：" + remark));
+
+        return result(studentId, s, before, dto.getPoints());
+    }
+
+    /**
+     * 手工扣减积分（v1.2.0，权限同增加）：余额减去指定数量 + 流水 + 操作日志，同一事务。
+     * 余额不足时拒绝，余额不会为负：行锁内先判一次，条件更新 point_count >= delta 在数据库层兜底。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public PointResultVO deductManual(LoginUser op, Long studentId, PointAddDTO dto) {
+        assertPoints(dto);
+        assertNotStudent(op);
+        Student s = studentService.scopeChecked(studentId, op);
+        Student locked = studentMapper.selectByIdForUpdate(studentId);
+        int before = balance(locked);
+        if (before < dto.getPoints()) {
+            throw BusinessException.bad("积分余额不足，无法扣减（当前 " + before + "）");
+        }
+        if (studentMapper.deductPointCount(studentId, dto.getPoints()) != 1) {
+            throw BusinessException.bad("积分余额不足，无法扣减（当前 " + before + "）");
+        }
+        String remark = remarkOf(dto);
+        pointLogMapper.insert(newLog(locked, -dto.getPoints(), before, PointLog.TYPE_MANUAL_DEDUCT, remark, op.getId()));
+        logService.record(op, "POINT_DEDUCT", s.getName(), "扣减积分 -" + dto.getPoints()
+                + "（" + before + "→" + (before - dto.getPoints()) + "）"
+                + (remark.isEmpty() ? "" : "，备注：" + remark));
+
+        return result(studentId, s, before, -dto.getPoints());
+    }
+
+    /** 积分栏目（v1.2.0）：在册学员按姓名排序 + 关键字检索，带积分余额。教练只看所带学员，学员 403 */
+    public PageResult<PointStudentVO> pageStudents(String keyword, PageParam q, LoginUser op) {
+        assertNotStudent(op);
+        LambdaQueryWrapper<Student> w = new LambdaQueryWrapper<Student>().eq(Student::getIsArchived, 0);
+        if (RoleConst.COACH.equals(op.getRole())) {
+            w.eq(Student::getCoachId, studentService.requireCoachProfile(op));
+        }
+        String kw = keyword == null ? "" : keyword.trim();
+        // 学员规模是数百人：全量取出后在 Java 侧按拼音排序再分页，避免把中文排序交给数据库
+        List<Student> sorted = studentMapper.selectList(w).stream()
+                .filter(s -> kw.isEmpty() || s.getName().contains(kw))
+                .sorted(Comparator.comparing(Student::getName, NAME_COLLATOR).thenComparing(Student::getId))
+                .toList();
+        int from = Math.min((q.safePageNum() - 1) * q.safePageSize(), sorted.size());
+        int to = Math.min(from + q.safePageSize(), sorted.size());
+        List<Student> page = sorted.subList(from, to);
+
+        List<Long> coachIds = page.stream().map(Student::getCoachId).filter(Objects::nonNull).distinct().toList();
+        Map<Long, String> coachNames = coachIds.isEmpty() ? Map.of()
+                : coachMapper.selectBatchIds(coachIds).stream()
+                        .collect(Collectors.toMap(Coach::getId, Coach::getName, (a, b) -> a));
+        List<PointStudentVO> list = page.stream().map(s -> {
+            PointStudentVO v = new PointStudentVO();
+            v.setStudentId(s.getId());
+            v.setName(s.getName());
+            v.setProject(s.getProject());
+            v.setCoachName(s.getCoachId() == null ? null : coachNames.get(s.getCoachId()));
+            v.setPointCount(balance(s));
+            return v;
+        }).toList();
+        return PageResult.of(sorted.size(), list);
+    }
+
+    /** 积分流水（倒序分页）：学员仅本人、教练仅所带学员，越权 403 */
+    public PageResult<PointLogVO> pageLogs(Long studentId, PageParam q, LoginUser op) {
+        studentService.scopeChecked(studentId, op);
+        IPage<PointLogVO> page = pointLogMapper.pageQuery(
+                Page.of(q.safePageNum(), q.safePageSize()), studentId);
+        return PageResult.of(page.getTotal(), page.getRecords());
+    }
+
+    // ==================== 内部工具 ====================
+
+    /** Controller 的 Bean Validation 之外的服务端兜底（单测与内部调用不走 Controller） */
+    private void assertPoints(PointAddDTO dto) {
+        if (dto.getPoints() == null || dto.getPoints() <= 0 || dto.getPoints() > MANUAL_MAX) {
+            throw BusinessException.bad("调整的积分数量须为 1–" + MANUAL_MAX + " 的整数");
+        }
+    }
+
+    private void assertNotStudent(LoginUser op) {
+        if (RoleConst.STUDENT.equals(op.getRole())) {
+            throw BusinessException.forbidden("学员不能修改积分");
+        }
+    }
+
+    private static String remarkOf(PointAddDTO dto) {
+        return dto.getRemark() == null ? "" : dto.getRemark().trim();
+    }
+
+    private static PointResultVO result(Long studentId, Student s, int before, int delta) {
+        PointResultVO vo = new PointResultVO();
+        vo.setStudentId(studentId);
+        vo.setName(s.getName());
+        vo.setBefore(before);
+        vo.setAfter(before + delta);
+        vo.setDelta(delta);
+        return vo;
+    }
+
+    private boolean alreadyRewardedToday(Student s, LocalDate today) {
+        return today.equals(s.getLastPointRewardDate());
+    }
+
+    /** 存量行的余额列非空（V4 默认 0）；null 兜底只为防御测试直插数据 */
+    private int balance(Student s) {
+        return s.getPointCount() == null ? 0 : s.getPointCount();
+    }
+
+    private PointLog newLog(Student s, int delta, int before, String type, String remark, Long operatorId) {
+        PointLog l = new PointLog();
+        l.setStudentId(s.getId());
+        l.setDelta(delta);
+        l.setBeforeCount(before);
+        l.setAfterCount(before + delta);
+        l.setType(type);
+        l.setRemark(remark);
+        l.setOperatorId(operatorId);
+        return l;
+    }
+}

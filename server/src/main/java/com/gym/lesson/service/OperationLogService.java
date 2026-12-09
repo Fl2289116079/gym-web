@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 
 /**
@@ -70,11 +71,32 @@ public class OperationLogService {
         return PageResult.of(page.getTotal(), list);
     }
 
+    /**
+     * 客户端真实 IP。线上请求都先经 Nginx 反代到本机 8080，TCP 对端地址恒为 127.0.0.1，
+     * 所以优先取 Nginx 写入的 X-Real-IP（由 Nginx 覆盖写入，客户端伪造不了）；
+     * 没有该头时取 X-Forwarded-For 的最后一跳（最后一跳才是代理追加的，前面的值客户端可以随便填）；
+     * 两个头都没有才退回 TCP 对端地址（本机直连调试）。
+     */
     private String currentIp() {
         try {
             var attrs = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
-            if (attrs != null && attrs.getRequest() != null) {
-                return attrs.getRequest().getRemoteAddr();
+            if (attrs != null) {
+                HttpServletRequest request = attrs.getRequest();
+                String realIp = request.getHeader("X-Real-IP");
+                if (realIp != null && !realIp.isBlank()) {
+                    return realIp.trim();
+                }
+                String forwarded = request.getHeader("X-Forwarded-For");
+                if (forwarded != null) {
+                    String[] hops = forwarded.split(",");
+                    for (int i = hops.length - 1; i >= 0; i--) {
+                        String hop = hops[i].trim();
+                        if (!hop.isEmpty() && !"unknown".equalsIgnoreCase(hop)) {
+                            return hop;
+                        }
+                    }
+                }
+                return request.getRemoteAddr();
             }
         } catch (Exception ignored) {
         }

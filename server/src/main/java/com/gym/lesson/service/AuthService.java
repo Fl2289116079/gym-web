@@ -21,7 +21,7 @@ import java.time.LocalDateTime;
 
 /**
  * 登录与认证（PRD FR-01）：
- * 连续失败 5 次锁定 15 分钟；首登强制改密；BCrypt 存储。
+ * 连续失败 5 次锁定 15 分钟；BCrypt 存储。
  */
 @Slf4j
 @Service
@@ -43,7 +43,7 @@ public class AuthService {
             if (u != null) {
                 recordFail(u);
             }
-            throw BusinessException.bad("手机号或密码错误");
+            throw BusinessException.bad("账号或密码错误");
         }
         if (u.getStatus() == 0) {
             throw BusinessException.bad("账号已停用，请联系馆长");
@@ -68,7 +68,6 @@ public class AuthService {
         vo.setRole(u.getRole());
         vo.setRealName(u.getRealName());
         vo.setUserId(u.getId());
-        vo.setMustChangePwd(u.getMustChangePwd() != null && u.getMustChangePwd() == 1);
         return vo;
     }
 
@@ -96,7 +95,7 @@ public class AuthService {
         StpUtil.logout();
     }
 
-    /** 修改本人密码：校验旧密码，完成后取消强制改密标记 */
+    /** 修改本人密码：校验旧密码后写入新密码 */
     public void changePassword(ChangePasswordDTO dto) {
         LoginUser lu = auth.current();
         if (!dto.getNewPassword().equals(dto.getConfirmPassword())) {
@@ -106,23 +105,25 @@ public class AuthService {
         if (u == null || !BCrypt.checkpw(dto.getOldPassword(), u.getPassword())) {
             throw BusinessException.bad("原密码不正确");
         }
-        applyPassword(u, dto.getNewPassword(), false);
+        applyPassword(u, dto.getNewPassword());
     }
 
-    /** 写入新密码（encode + 取消/设置强制改密标记） */
-    public void applyPassword(SysUser u, String newPwd, boolean mustChangeAfter) {
-        if (newPwd == null || newPwd.length() < 6) {
+    /**
+     * 写入新密码（BCrypt 加密）。长度规则见 SysUserService#isPasswordAcceptable：
+     * 学员账号可用统一密码 123（管理员重置时），其余情况至少 6 位。
+     */
+    public void applyPassword(SysUser u, String newPwd) {
+        if (!SysUserService.isPasswordAcceptable(u.getRole(), newPwd)) {
             throw BusinessException.bad("密码长度至少 6 位");
         }
         SysUser patch = new SysUser();
         patch.setId(u.getId());
         patch.setPassword(BCrypt.hashpw(newPwd, BCrypt.gensalt()));
-        patch.setMustChangePwd(mustChangeAfter ? 1 : 0);
         userMapper.updateById(patch);
     }
 
     /**
-     * 重置他人密码（PRD 权限矩阵）：超管可重置分管长/教练/学员；分管长可重置教练/学员。
+     * 重置他人密码（PRD 权限矩阵）：超管可重置分馆长/教练/学员；分馆长可重置教练/学员。
      */
     public void resetPassword(Long targetUserId, String newPassword, LoginUser operator) {
         SysUser target = userMapper.selectById(targetUserId);
@@ -132,9 +133,9 @@ public class AuthService {
         boolean opSuper = RoleConst.SUPER_ADMIN.equals(operator.getRole());
         boolean targetAdmin = RoleConst.BRANCH_ADMIN.equals(target.getRole());
         if (!opSuper && targetAdmin) {
-            throw BusinessException.forbidden("仅超级管理员可重置分管长密码");
+            throw BusinessException.forbidden("仅超级管理员可重置分馆长密码");
         }
-        applyPassword(target, newPassword, true);
+        applyPassword(target, newPassword);
         logService.record(operator, "RESET_PASSWORD", target.getRealName(),
                 "重置账号密码：" + target.getUsername());
     }

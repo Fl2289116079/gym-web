@@ -1,24 +1,33 @@
-/** 学员端 H5 布局：手机竖屏优先（PRD 4.11），底部 Tab 导航 */
-import { Tabs } from 'antd'
-import { HomeOutlined, FileTextOutlined, PayCircleOutlined } from '@ant-design/icons'
+/** 学员端 H5 布局：手机竖屏优先（PRD 4.11）。
+ *  导航栏放在页面顶部（v1.2.0「菜单上移」：固定在底部时容易被手机浏览器的工具栏挡住，不方便看），
+ *  右上角是带边框的「退出登录」按钮（原来是一行灰色文字，鼠标移上去没有手型、也看不出能点） */
+import { useEffect } from 'react'
+import { Button, Tabs, Typography } from 'antd'
+import { HomeOutlined, FileTextOutlined, PayCircleOutlined, GiftOutlined, LogoutOutlined } from '@ant-design/icons'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { authApi } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
+import { useConfigStore } from '@/stores/config'
 
-/** H5 容器：最大宽 480px 居中，模拟手机视口 */
+const { Text } = Typography
+const SYSTEM_TITLE = '教务统一管理系统'
+
+const ITEMS = [
+  { key: '/h5/home', label: '首页', icon: <HomeOutlined /> },
+  { key: '/h5/records', label: '消课记录', icon: <FileTextOutlined /> },
+  { key: '/h5/renewals', label: '续费记录', icon: <PayCircleOutlined /> },
+  { key: '/h5/points', label: '积分', icon: <GiftOutlined /> },
+]
+
 export default function H5Layout() {
   const navigate = useNavigate()
   const location = useLocation()
   const clear = useAuthStore((s) => s.clear)
+  const loadConfig = useConfigStore((s) => s.load)
 
-  // 扫码签到确认页不带 Tab 栏
-  const isCheckin = location.pathname.startsWith('/h5/checkin')
-
-  const items = [
-    { key: '/h5/home', label: '首页', icon: <HomeOutlined /> },
-    { key: '/h5/records', label: '消课记录', icon: <FileTextOutlined /> },
-    { key: '/h5/renewals', label: '续费记录', icon: <PayCircleOutlined /> },
-  ]
+  useEffect(() => {
+    loadConfig()
+  }, [loadConfig, location.pathname])
 
   const handleLogout = async () => {
     try {
@@ -31,22 +40,31 @@ export default function H5Layout() {
 
   return (
     <div style={{ maxWidth: 480, margin: '0 auto', minHeight: '100vh', background: '#F5F5F7' }}>
-      <Outlet />
-      {!isCheckin && (
-        <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, maxWidth: 480, margin: '0 auto' }}>
-          <Tabs
-            activeKey={location.pathname}
-            items={items}
-            centered
-            tabBarStyle={{ background: '#fff', marginBottom: 0 }}
-            onChange={(key) => navigate(key)}
-          />
+      <div style={{ position: 'sticky', top: 0, zIndex: 10, background: '#fff', borderBottom: '1px solid #f0f0f0' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            padding: '8px 12px 0',
+          }}
+        >
+          <Text strong style={{ fontSize: 15 }}> {SYSTEM_TITLE}</Text>
+          <Button size="small" icon={<LogoutOutlined />} onClick={handleLogout}>
+            退出登录
+          </Button>
         </div>
-      )}
-      <div style={{ textAlign: 'center', padding: 12, color: '#86868B', fontSize: 12 }}>
-        <a onClick={handleLogout}>退出登录</a>
+        <Tabs
+          activeKey={location.pathname}
+          items={ITEMS}
+          centered
+          size="small"
+          tabBarStyle={{ marginBottom: 0 }}
+          onChange={(key) => navigate(key)}
+        />
       </div>
-      <div style={{ height: isCheckin ? 24 : 60 }} />
+      <Outlet />
     </div>
   )
 }

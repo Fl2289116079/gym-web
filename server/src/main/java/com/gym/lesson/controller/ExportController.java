@@ -23,20 +23,20 @@ public class ExportController {
     private final ExportService exportService;
     private final Auth auth;
 
-    /** 学员名单 CSV / Excel（跟随当前筛选条件） */
+    /** 学员名单 Excel / CSV（默认 Excel，PRD 4.10 规则 1；跟随当前筛选条件） */
     @GetMapping("/students")
     public void students(com.gym.lesson.dto.StudentQueryDTO query,
-                         @RequestParam(defaultValue = "csv") String format,
+                         @RequestParam(defaultValue = "xlsx") String format,
                          HttpServletResponse resp) throws IOException {
         LoginUser op = auth.requireManager();
         ExportService.FileVO file = exportService.exportStudents(format, query, op);
         writeFile(resp, file);
     }
 
-    /** 消课记录 CSV / Excel（跟随当前筛选条件） */
+    /** 消课记录 Excel / CSV（默认 Excel；跟随当前筛选条件） */
     @GetMapping("/records")
     public void records(com.gym.lesson.dto.RecordQueryDTO query,
-                         @RequestParam(defaultValue = "csv") String format,
+                         @RequestParam(defaultValue = "xlsx") String format,
                          HttpServletResponse resp) throws IOException {
         LoginUser op = auth.requireManager();
         ExportService.FileVO file = exportService.exportRecords(format, query, op);

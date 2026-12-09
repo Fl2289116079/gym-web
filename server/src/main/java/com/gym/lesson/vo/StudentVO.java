@@ -11,9 +11,15 @@ public class StudentVO {
     private String name;
     private String birthDate;
     private String parentPhone;
-    private String accountPhone;
+    /** 学员端登录账号（=姓名，重名时带序号）；未开通时为空 */
+    private String accountName;
     private String project;
+    /** 剩余课时；不限次学员恒为 0，前端按 unlimited 显示「不限次」 */
     private Integer lessonCount;
+    /** 不限次卡（半年卡）：true=签到不扣课时，课时处只看到期时间 */
+    private Boolean unlimited;
+    /** 积分余额（PRD FR-15） */
+    private Integer pointCount;
     private String expireDate;
     private String lessonType;
     private String registrationPrice;
@@ -22,7 +28,7 @@ public class StudentVO {
     private String remark;
     private String createdAt;
     private String updatedAt;
-    /** 学员端账号状态：null=未开通，1=启用，0=停用（与前端 accountStatus 对齐） */
+    /** 学员端账号状态：null=未开通，1=启用，0=停用（以 sys_user 的学员账号为准） */
     private Integer accountStatus;
 
     // 三档预警（前端着色规则见 PRD 4.3）
@@ -38,9 +44,10 @@ public class StudentVO {
         v.setName(s.getName());
         v.setBirthDate(s.getBirthDate() == null ? null : s.getBirthDate().toString());
         v.setParentPhone(s.getParentPhone());
-        v.setAccountPhone(s.getAccountPhone());
         v.setProject(s.getProject());
         v.setLessonCount(s.getLessonCount());
+        v.setUnlimited(s.hasUnlimitedCard());
+        v.setPointCount(s.getPointCount() == null ? 0 : s.getPointCount());
         v.setExpireDate(s.getExpireDate() == null ? null : s.getExpireDate().toString());
         v.setLessonType(s.getLessonType());
         v.setRegistrationPrice(s.getRegistrationPrice() == null
@@ -50,11 +57,10 @@ public class StudentVO {
         v.setRemark(s.getRemark());
         v.setCreatedAt(s.getCreatedAt() == null ? null : s.getCreatedAt().toString());
         v.setUpdatedAt(s.getUpdatedAt() == null ? null : s.getUpdatedAt().toString());
-        v.setAccountStatus(s.getAccountPhone() == null || s.getAccountPhone().isBlank()
-                ? null : 1);
 
+        // 不限次学员没有「课时少」这一档：课时余额不参与预警，只看到期时间
         com.gym.lesson.common.AlertUtil.Alerts a = com.gym.lesson.common.AlertUtil.of(
-                s.getLessonCount(), s.getExpireDate(), lowLessonThreshold, nearExpireDays);
+                s.getLessonCount(), s.getExpireDate(), lowLessonThreshold, nearExpireDays, s.hasUnlimitedCard());
         v.setLowLesson(a.lowLesson);
         v.setNearExpire(a.nearExpire);
         v.setExpired(a.expired);

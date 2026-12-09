@@ -1,13 +1,17 @@
-/** 看板/报表/导出/扫码签到/系统管理/学员端 API（PRD 附录 A） */
-import { get, post, put, download } from './request'
+/** 看板/报表/导出/排课/积分栏目/月度备份/版本回档/系统管理/学员端 API（PRD 附录 A） */
+import dayjs from 'dayjs'
+import { get, post, put, del, download, fetchBlob } from './request'
 import type {
-  ActiveStudentRow, ConsumptionReportRow, DashboardSummary, DictItem,
-  LessonSession, MeProfile, OperationLog, PageData, Consumption,
-  Renewal, RenewalReportRow, SysConfig,
+  ActiveStudentRow, Consumption, ConsumptionReportRow, DashboardSummary, DictItem,
+  MeProfile, MonthRenewalOverview, MonthlyBackupStatus, OperationLog, PageData, PointLog,
+  PointPreset, PointPresetInput, PointStudent, Renewal, RenewalReportRow, RollbackResult,
+  ScheduleClass, ScheduleSave, SnapshotItem, SnapshotOverview, SysConfig, VersionLog,
 } from '@/types'
 
 export const dashboardApi = {
   summary: () => get<DashboardSummary>('/dashboard/summary'),
+  /** 本月续费详情（v1.3.0，工作台第 4 张卡点击进入） */
+  monthRenewals: () => get<MonthRenewalOverview>('/dashboard/month-renewals'),
 }
 
 export const reportApi = {
@@ -18,32 +22,60 @@ export const reportApi = {
   alertList: () => get<PageData<never>>('/students', { alertOnly: true, pageNum: 1, pageSize: 100 }),
 }
 
-export const exportApi = {
-  /** 学员名单 CSV/Excel（PRD 4.10：UTF-8 BOM，Excel 不乱码） */
-  students: (format: 'csv' | 'excel') =>
-    download('/export/students', { format }, `学员名单_${today()}.${format === 'csv' ? 'csv' : 'xlsx'}`),
+/** 导出格式：取值即接口 format 参数与文件后缀，默认 Excel（PRD 4.10） */
+export type ExportFormat = 'xlsx' | 'csv'
 
-  /** 消课记录 CSV/Excel（跟随当前筛选） */
-  records: (format: 'csv' | 'excel', start?: string, end?: string) =>
-    download('/export/records', { format, start, end }, `消课记录_${start ?? ''}_${end ?? ''}.${format === 'csv' ? 'csv' : 'xlsx'}`),
+export const exportApi = {
+  /** 学员名单 Excel/CSV（PRD 4.10：CSV 带 UTF-8 BOM，Excel 不乱码） */
+  students: (format: ExportFormat) =>
+    download('/export/students', { format }, `学员名单_${today()}.${format}`),
+
+  /** 消课记录 Excel/CSV（跟随当前筛选） */
+  records: (format: ExportFormat, start?: string, end?: string) =>
+    download('/export/records', { format, start, end }, `消课记录_${start ?? ''}_${end ?? ''}.${format}`),
 
   /** 综合报表 Excel 双 Sheet（PRD 4.10：默认最近 1 年） */
   report: () => download('/export/report', undefined, `综合报表_${today()}.xlsx`),
 }
 
-export const sessionApi = {
-  /** 发起课堂签到会话（二维码链接，PRD 4.7.2） */
-  create: (project: string) => post<LessonSession>('/sessions', { project }),
+/** 排课（PRD 4.14 FR-16）：教练只看/只排自己的课，分馆长/超管可给任意教练排课 */
+export const scheduleApi = {
+  list: (date: string, coachId?: number) => get<ScheduleClass[]>('/schedule', { date, coachId }),
+  /** 新增排课，返回生成的节数（选了每周重复时会多于 1） */
+  create: (data: ScheduleSave) => post<number>('/schedule', data),
+  remove: (id: number) => del<null>(`/schedule/${id}`),
+}
 
-  /** 会话详情 + 已签到名单（教练端轮询） */
-  detail: (token: string) => get<LessonSession>(`/sessions/${token}`),
+/** 积分栏目（v1.2.0）与积分快捷设置（v1.3.0） */
+export const pointsApi = {
+  students: (keyword: string | undefined, pageNum = 1, pageSize = 20) =>
+    get<PageData<PointStudent>>('/points/students', { keyword, pageNum, pageSize }),
+  presets: () => get<PointPreset[]>('/points/presets'),
+  createPreset: (data: PointPresetInput) => post<PointPreset>('/points/presets', data),
+  updatePreset: (id: number, data: PointPresetInput) => put<PointPreset>(`/points/presets/${id}`, data),
+  deletePreset: (id: number) => del<null>(`/points/presets/${id}`),
+}
 
-  /** 学员扫码签到（幂等，PRD 6.5.2） */
-  checkin: (token: string) => post<{ studentName: string; afterCount: number }>(`/sessions/${token}/checkin`),
+/** 月度学员数据本地备份（v1.3.0，仅分馆长/超管） */
+export const backupApi = {
+  monthlyStatus: () => get<MonthlyBackupStatus>('/backup/monthly/status'),
+  monthlyFile: () => fetchBlob('/backup/monthly/file', undefined, `学员数据备份_${today().slice(0, 7)}_${today()}.xlsx`),
+  confirmMonthly: (fileName: string, folderName?: string) =>
+    post<MonthlyBackupStatus>('/backup/monthly/confirm', { fileName, folderName: folderName ?? '' }),
+}
+
+/** 超管更新日志与版本数据存档/回档（v1.3.0，仅 SUPER_ADMIN） */
+export const versionApi = {
+  changelog: () => get<VersionLog[]>('/system/changelog'),
+  snapshots: () => get<SnapshotOverview>('/system/snapshots'),
+  createSnapshot: (title?: string) => post<SnapshotItem>('/system/snapshots', { title }),
+  rollback: (id: number, password: string) => post<RollbackResult>(`/system/snapshots/${id}/rollback`, { password }),
 }
 
 export const systemApi = {
-  dictList: (dictType: 'PROJECT' | 'LESSON_TYPE') => get<DictItem[]>('/dict', { dictType }),
+  /** 字典项；includeDisabled=true 时连已停用项一起返回（字典管理页用，各处下拉只取启用项） */
+  dictList: (dictType: 'PROJECT' | 'LESSON_TYPE', includeDisabled = false) =>
+    get<DictItem[]>('/dict', { dictType, includeDisabled }),
 
   dictCreate: (dictType: 'PROJECT' | 'LESSON_TYPE', label: string) =>
     post<DictItem>('/dict', { dictType, label }),
@@ -51,6 +83,7 @@ export const systemApi = {
   dictUpdate: (id: number, label: string, sort: number, status: number) =>
     put<DictItem>(`/dict/${id}`, { label, sort, status }),
 
+  /** 预警阈值：任何已登录角色可读（阈值改动要同步到每个子账号的预警计算） */
   configGet: () => get<SysConfig>('/configs'),
 
   configUpdate: (data: SysConfig) => put<null>('/configs', data),
@@ -65,8 +98,12 @@ export const meApi = {
   consumptions: (pageNum = 1, pageSize = 20) =>
     get<PageData<Consumption>>('/me/consumptions', { pageNum, pageSize }),
   renewals: () => get<Renewal[]>('/me/renewals'),
+  /** 本人积分流水（PRD FR-15） */
+  pointLogs: (pageNum = 1, pageSize = 20) =>
+    get<PageData<PointLog>>('/me/point-logs', { pageNum, pageSize }),
 }
 
+/** 导出文件名里的日期按本地时区取（原实现用 toISOString 取的是 UTC 日期，北京时间 0–8 点会差一天） */
 function today(): string {
-  return new Date().toISOString().slice(0, 10)
+  return dayjs().format('YYYY-MM-DD')
 }

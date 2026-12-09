@@ -43,7 +43,12 @@ export default function H5Records() {
               <List.Item>
                 <List.Item.Meta
                   title={`${fmtDateTime(c.consumeTime)} ｜ ${c.project}`}
-                  description={`课时变化：${c.beforeCount} → ${c.afterCount}${c.coachName ? ` ｜ 教练：${c.coachName}` : ''}`}
+                  // 不限次卡学员的记录只显示签到时间，不显示课时变化（PRD 4.7.1）
+                  description={
+                    c.unlimited
+                      ? (c.coachName ? `教练：${c.coachName}` : '签到')
+                      : `课时变化：${c.beforeCount} → ${c.afterCount}${c.lessonCount && c.lessonCount > 1 ? `（本次消 ${c.lessonCount} 节）` : ''}${c.coachName ? ` ｜ 教练：${c.coachName}` : ''}`
+                  }
                 />
               </List.Item>
             )}

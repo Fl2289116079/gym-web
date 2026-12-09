@@ -1,11 +1,13 @@
 /** 操作日志（PRD FR-14 / 4.12 规则 3）：关键操作留痕查询 */
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Card, DatePicker, Table, Typography } from 'antd'
+import { Button, DatePicker, Table, Typography } from 'antd'
 import type { ColumnsType, TablePaginationConfig } from 'antd/es/table'
 import { ReloadOutlined } from '@ant-design/icons'
 import dayjs, { Dayjs } from 'dayjs'
 import { systemApi } from '@/api/system'
 import { fmtDateTime } from '@/utils/format'
+import { useIsMobile } from '@/utils/responsive'
+import PageCard from '@/components/PageCard'
 import { ROLE_LABEL, type OperationLog } from '@/types'
 
 const { Text } = Typography
@@ -17,6 +19,7 @@ export default function SystemLogs() {
   const [pageNum, setPageNum] = useState(1)
   const [start, setStart] = useState<Dayjs>(dayjs().add(-7, 'day'))
   const [end, setEnd] = useState<Dayjs>(dayjs())
+  const isMobile = useIsMobile()
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -54,21 +57,30 @@ export default function SystemLogs() {
   }
 
   return (
-    <Card
+    <PageCard
       title="操作日志"
-      extra={
-        <div>
+      tools={
+        <>
           <DatePicker size="small" value={start} onChange={(v) => v && setStart(v)} format="YYYY-MM-DD" />
-          <span style={{ margin: '0 4px' }}>至</span>
+          <span>至</span>
           <DatePicker size="small" value={end} onChange={(v) => v && setEnd(v)} format="YYYY-MM-DD" />
-          <Button size="small" icon={<ReloadOutlined />} style={{ marginLeft: 8 }} onClick={() => { setPageNum(1); load() }}>查询</Button>
-        </div>
+          <Button size="small" icon={<ReloadOutlined />} onClick={() => { setPageNum(1); load() }}>查询</Button>
+        </>
       }
     >
-      <Table rowKey="id" size="small" loading={loading} columns={columns} dataSource={rows} pagination={pagination} />
+      <Table
+        rowKey="id"
+        size="small"
+        loading={loading}
+        columns={columns}
+        dataSource={rows}
+        pagination={pagination}
+        // 手机窄屏才横向滚动，桌面保持列宽自适应
+        scroll={isMobile ? { x: 820 } : undefined}
+      />
       <Text type="secondary" style={{ display: 'block', marginTop: 8 }}>
-        记录登录、消课、续费、课时调整、学员增删改等关键操作（PRD 4.12）；分管长可查本馆日志，超管可查全部
+        记录登录、消课、续费、课时调整、学员增删改等关键操作（PRD 4.12）；仅超级管理员可查看
       </Text>
-    </Card>
+    </PageCard>
   )
 }

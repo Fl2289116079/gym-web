@@ -37,6 +37,10 @@ springdoc:
   swagger-ui:
     enabled: true
 
+gym:
+  # 数据回档开关：默认关闭，待馆方明确回档口径后由服务端环境变量 GYM_ROLLBACK_ENABLED=true 启用
+  rollback-enabled: ${GYM_ROLLBACK_ENABLED:false}
+
 logging:
   level:
     root: info

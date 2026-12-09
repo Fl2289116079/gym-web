@@ -27,9 +27,18 @@ public final class AlertUtil {
 
     public static Alerts of(Integer lessonCount, LocalDate expireDate,
                            int lowLessonThreshold, int nearExpireDays) {
+        return of(lessonCount, expireDate, lowLessonThreshold, nearExpireDays, false);
+    }
+
+    /**
+     * 不限次卡没有课时余额，不触发「课时少」；临到期与已到期照常按到期日计算。
+     * 学员列表的 alertOnly 过滤（StudentService#baseWrapper）与这里必须同口径。
+     */
+    public static Alerts of(Integer lessonCount, LocalDate expireDate,
+                           int lowLessonThreshold, int nearExpireDays, boolean unlimited) {
         Alerts a = new Alerts();
         int count = lessonCount == null ? 0 : lessonCount;
-        a.lowLesson = count <= lowLessonThreshold;
+        a.lowLesson = !unlimited && count <= lowLessonThreshold;
         a.daysToExpire = 9999;
         if (expireDate != null) {
             a.daysToExpire = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), expireDate);
