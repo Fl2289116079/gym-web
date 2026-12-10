@@ -152,10 +152,14 @@ public class PointService {
         return result(studentId, s, before, -dto.getPoints());
     }
 
-    /** 积分栏目（v1.2.0）：在册学员按姓名排序 + 关键字检索，带积分余额。教练只看所带学员，学员 403 */
-    public PageResult<PointStudentVO> pageStudents(String keyword, PageParam q, LoginUser op) {
+    /** 积分栏目（v1.2.0）：在册学员按姓名排序 + 关键字检索，带积分余额。教练只看所带学员，学员 403。
+     *  branchId 仅超管有效（v1.5.0：分馆长的查询已在数据层限定为本馆）；不传=超管看全部分馆 */
+    public PageResult<PointStudentVO> pageStudents(String keyword, Long branchId, PageParam q, LoginUser op) {
         assertNotStudent(op);
         LambdaQueryWrapper<Student> w = new LambdaQueryWrapper<Student>().eq(Student::getIsArchived, 0);
+        if (RoleConst.SUPER_ADMIN.equals(op.getRole()) && branchId != null) {
+            w.eq(Student::getBranchId, branchId);
+        }
         if (RoleConst.COACH.equals(op.getRole())) {
             studentCoachService.restrictToCoach(w, studentService.requireCoachProfile(op));
         }
@@ -174,6 +178,7 @@ public class PointService {
         List<PointStudentVO> list = page.stream().map(s -> {
             PointStudentVO v = new PointStudentVO();
             v.setStudentId(s.getId());
+            v.setBranchId(s.getBranchId());
             v.setName(s.getName());
             v.setProject(s.getProject());
             v.setCoachName(coachNames.get(s.getId()));

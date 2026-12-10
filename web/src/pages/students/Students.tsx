@@ -146,6 +146,12 @@ export default function Students() {
     { title: '积分', dataIndex: 'pointCount', width: 70, render: (v: number) => v ?? 0 },
     { title: '到期时间', dataIndex: 'expireDate', width: 105, render: (v: string, r) => renderExpire(v, r) },
     { title: '课时类型', dataIndex: 'lessonType', width: 95 },
+    ...(isSuper
+      ? [{
+          title: '分馆', dataIndex: 'branchId', width: 90, ellipsis: true,
+          render: (v: number | null | undefined) => branches.find((b) => String(b.id) === String(v ?? ''))?.name ?? '-',
+        } as ColumnsType<Student>[number]]
+      : []),
     {
       // 学员可归属多名教练（v1.4.0），姓名用「、」拼接；没有教练时蓝色显示「未设置」
       title: '所属教练', dataIndex: 'coachName', width: 110, ellipsis: true,

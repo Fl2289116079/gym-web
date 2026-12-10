@@ -10,6 +10,8 @@ import java.util.List;
 public class StudentVO {
 
     private Long id;
+    /** 所属分馆（v1.5.0：数据按分馆隔离，超管看全部时据此显示分馆来源） */
+    private Long branchId;
     private String name;
     private String birthDate;
     private String parentPhone;
@@ -57,6 +59,7 @@ public class StudentVO {
                                  int lowLessonThreshold, int nearExpireDays) {
         StudentVO v = new StudentVO();
         v.setId(s.getId());
+        v.setBranchId(s.getBranchId());
         v.setName(s.getName());
         v.setBirthDate(s.getBirthDate() == null ? null : s.getBirthDate().toString());
         v.setParentPhone(s.getParentPhone());

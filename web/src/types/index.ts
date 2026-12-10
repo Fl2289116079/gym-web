@@ -44,6 +44,8 @@ export interface LoginResult extends LoginUser {
 // ---------- 学员（PRD 4.3 字段表 / 附录 B student 表） ----------
 export interface Student {
   id: number
+  /** 所属分馆（v1.5.0）；超管看全部时列表据此显示分馆来源 */
+  branchId?: number | null
   name: string
   parentPhone: string
   /** 学员端登录账号（=姓名，重名时带序号）；未开通时为空（non_null 序列化下可能拿到 undefined） */
@@ -257,6 +259,8 @@ export const POINT_TYPE_LABEL: Record<PointType, string> = {
 /** 积分栏目（v1.2.0）：按姓名排序的学员及其积分余额 */
 export interface PointStudent {
   studentId: number
+  /** 所属分馆（v1.5.0）；超管看全部时列表据此显示分馆来源 */
+  branchId?: number | null
   name: string
   project: string
   /** 所属教练姓名（v1.4.0 起可有多名，顿号拼接） */

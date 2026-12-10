@@ -204,6 +204,12 @@ export default function Coaches() {
       render: (v: string, r) => <Button type="link" size="small" style={{ padding: 0 }} onClick={() => setDetail(r)}>{v}</Button>,
     },
     { title: '登录手机号', dataIndex: 'phone', width: 130 },
+    ...(isSuper
+      ? [{
+          title: '分馆', dataIndex: 'branchId', width: 90, ellipsis: true,
+          render: (v: number | null | undefined) => branches.find((b) => String(b.id) === String(v ?? ''))?.name ?? '-',
+        } as ColumnsType<Coach>[number]]
+      : []),
     {
       title: '名下学员', dataIndex: 'studentCount', width: 90,
       render: (v: number, r) => (

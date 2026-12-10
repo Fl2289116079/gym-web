@@ -66,6 +66,8 @@ class V150FeaturesTest extends ServiceTestBase {
     @Autowired
     private ConsumptionService consumptionService;
     @Autowired
+    private com.gym.lesson.service.PointService pointService;
+    @Autowired
     private GymBranchMapper branchMapper;
 
     private Long seedAccount(String role, Long coachId, Long studentId, Long branchId) {
@@ -82,6 +84,8 @@ class V150FeaturesTest extends ServiceTestBase {
         userMapper.insert(u);
         return u.getId();
     }
+
+    private static final com.gym.lesson.common.PageParam PAGE = new com.gym.lesson.common.PageParam();
 
     /** 今天很早就上完的一节课（已经下课，就等自动签到） */
     private ScheduleClass pastClassToday(Coach coach, Long... studentIds) {
@@ -242,8 +246,13 @@ class V150FeaturesTest extends ServiceTestBase {
         assertEquals(b2.getId(), renewalMapper.selectOne(new LambdaQueryWrapper<RenewalRecord>()
                 .eq(RenewalRecord::getStudentId, s2.getId())).getBranchId());
 
-        // 超级管理员不按分馆过滤，看得到全部
+        // 超级管理员不按分馆过滤，看得到全部；积分栏目可按 branchId 切换（v1.5.0 补充）
         assertEquals(2, studentService.page(new StudentQueryDTO(), superAdmin()).getTotal());
+        assertEquals(2, pointService.pageStudents(null, null, PAGE, superAdmin()).getTotal());
+        assertEquals(List.of("二馆学员"), pointService.pageStudents(null, b2.getId(), PAGE, superAdmin())
+                .getList().stream().map(com.gym.lesson.vo.PointStudentVO::getName).toList());
+        assertEquals(b2.getId(), pointService.pageStudents(null, null, PAGE, superAdmin()).getList().stream()
+                .filter(v -> "二馆学员".equals(v.getName())).findFirst().orElseThrow().getBranchId(), "积分列表挂分馆来源");
         assertNull(BranchScope.get(), "用完上下文要清干净");
     }
 }

@@ -87,8 +87,8 @@ export const notificationApi = {
 
 /** 积分栏目（v1.2.0）与积分快捷设置（v1.3.0） */
 export const pointsApi = {
-  students: (keyword: string | undefined, pageNum = 1, pageSize = 20) =>
-    get<PageData<PointStudent>>('/points/students', { keyword, pageNum, pageSize }),
+  students: (keyword: string | undefined, pageNum = 1, pageSize = 20, branchId?: number | null) =>
+    get<PageData<PointStudent>>('/points/students', { keyword, pageNum, pageSize, branchId: branchId ?? undefined }),
   presets: () => get<PointPreset[]>('/points/presets'),
   createPreset: (data: PointPresetInput) => post<PointPreset>('/points/presets', data),
   updatePreset: (id: number, data: PointPresetInput) => put<PointPreset>(`/points/presets/${id}`, data),
