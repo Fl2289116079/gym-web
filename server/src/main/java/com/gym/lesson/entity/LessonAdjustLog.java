@@ -15,6 +15,8 @@ public class LessonAdjustLog {
     @TableId(type = IdType.AUTO)
     private Long id;
     private Long studentId;
+    /** 所属分馆（v1.5.0，随学员） */
+    private Long branchId;
     /** 调整量（正负） */
     private Integer delta;
     private Integer beforeCount;

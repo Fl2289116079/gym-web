@@ -17,6 +17,8 @@ public class RenewalRecord {
     @TableId(type = IdType.AUTO)
     private Long id;
     private Long studentId;
+    /** 所属分馆（v1.5.0，随学员）：数据层按分馆隔离 */
+    private Long branchId;
     /** 续费金额 */
     private BigDecimal price;
     /** 续费课时数 */

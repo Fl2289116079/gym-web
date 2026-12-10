@@ -160,8 +160,9 @@ class ApiV120Test extends ServiceTestBase {
         Student s = insertStudent("工作台学员", 10, me.getId());
         String coachToken = login(userMapper.selectById(seed(RoleConst.COACH, "pw-123456", me.getId(), null)).getUsername(), "pw-123456");
 
+        // v1.5.0 起排课是每周循环的班级：教练给自己排一个明天那天的班
         Map<String, Object> created = call(coachToken, HttpMethod.POST, "/api/v1/schedule", Map.of(
-                "date", LocalDate.now().toString(), "startTime", "18:00", "endTime", "19:30",
+                "weekday", LocalDate.now().plusDays(1).getDayOfWeek().getValue(), "startTime", "18:00", "endTime", "19:30",
                 "project", "跆拳道", "studentIds", List.of(s.getId())));
         assertEquals(0, created.get("code"), "教练给自己排课应成功：" + created);
 
@@ -169,12 +170,14 @@ class ApiV120Test extends ServiceTestBase {
         assertEquals(0, dash.get("code"));
         Map<String, Object> data = (Map<String, Object>) dash.get("data");
         assertEquals(90, ((List<?>) data.get("trend")).size(), "教练趋势为近三个月");
-        List<?> today = (List<?>) data.get("todaySchedule");
-        assertEquals(1, today.size());
-        assertEquals("跆拳道", ((Map<String, Object>) today.get(0)).get("project"));
-        assertEquals("18:00", ((Map<String, Object>) today.get(0)).get("startTime"));
-        assertEquals(1, ((Map<String, Object>) today.get(0)).get("studentCount"));
-        assertTrue(((List<?>) data.get("tomorrowSchedule")).isEmpty());
+        assertTrue(((List<?>) data.get("todaySchedule")).isEmpty());
+        List<?> tomorrow = (List<?>) data.get("tomorrowSchedule");
+        assertEquals(1, tomorrow.size());
+        assertEquals("跆拳道", ((Map<String, Object>) tomorrow.get(0)).get("project"));
+        assertEquals("18:00", ((Map<String, Object>) tomorrow.get(0)).get("startTime"));
+        assertEquals(LocalDate.now().plusDays(1).getDayOfWeek().getValue(),
+                ((Map<String, Object>) tomorrow.get(0)).get("weekday"), "v1.5.0：带上周几");
+        assertEquals(1, ((Map<String, Object>) tomorrow.get(0)).get("studentCount"));
         assertFalse(data.containsKey("renewalTrend"), "教练不可见续费金额趋势");
 
         // 教练打开「我的学员」「消课记录」用到的列表接口不再依赖 /coaches（那个接口对教练是 403）

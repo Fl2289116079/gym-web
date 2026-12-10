@@ -4,6 +4,7 @@ import com.gym.lesson.common.PageResult;
 import com.gym.lesson.common.Result;
 import com.gym.lesson.dto.AdjustDTO;
 import com.gym.lesson.dto.AssignCoachDTO;
+import com.gym.lesson.dto.StudentClassesDTO;
 import com.gym.lesson.common.PageParam;
 import com.gym.lesson.dto.PointAddDTO;
 import com.gym.lesson.dto.RecordQueryDTO;
@@ -23,6 +24,7 @@ import com.gym.lesson.vo.PointLogVO;
 import com.gym.lesson.vo.PointResultVO;
 import com.gym.lesson.vo.RenewResultVO;
 import com.gym.lesson.vo.RenewalVO;
+import com.gym.lesson.vo.StudentClassVO;
 import com.gym.lesson.vo.StudentDetailVO;
 import com.gym.lesson.vo.StudentVO;
 import jakarta.validation.Valid;
@@ -93,6 +95,18 @@ public class StudentController {
     public Result<RenewResultVO> renew(@PathVariable Long id, @Valid @RequestBody RenewDTO dto) {
         LoginUser op = auth.current();
         return Result.ok(studentService.renew(op, id, dto));
+    }
+
+    /**
+     * 设置学员的固定班级（v1.5.0「课程时间」）：整组覆盖。教练可改自己所带学员的，分馆长 / 超管可改本馆学员的。
+     * 班级已满或已停用时后端拦截并提示。
+     */
+    @PutMapping("/{id}/classes")
+    public Result<List<StudentClassVO>> setClasses(@PathVariable Long id,
+                                                   @Valid @RequestBody StudentClassesDTO dto) {
+        LoginUser op = auth.current();
+        studentService.setClasses(op, id, dto.getClassIds());
+        return Result.ok(studentService.toVOs(List.of(studentService.scopeChecked(id, op))).get(0).getClasses());
     }
 
     /** 续费历史 */

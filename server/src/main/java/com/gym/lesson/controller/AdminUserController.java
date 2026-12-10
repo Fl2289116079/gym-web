@@ -51,11 +51,13 @@ public class AdminUserController {
 
     /**
      * 创建分馆长账号（仅超管）。登录名为手机号；密码留空则使用默认初始密码 123456（响应仅返回一次）。
+     * v1.5.0：branchId 指定这个分馆长管理哪个分馆，登录后只看该分馆的数据；不传取超管的分馆。
      */
     @PostMapping
     public Result<CreatedAccountVO> create(@Valid @RequestBody CreateAccountDTO dto) {
         LoginUser op = auth.requireSuper();
-        String pwd = userService.createBranchAdmin(op, dto.getUsername(), dto.getRealName(), dto.getPassword());
+        String pwd = userService.createBranchAdmin(op, dto.getUsername(), dto.getRealName(), dto.getPassword(),
+                dto.getBranchId());
         CreatedAccountVO vo = new CreatedAccountVO();
         vo.setUsername(dto.getUsername());
         vo.setRealName(dto.getRealName());

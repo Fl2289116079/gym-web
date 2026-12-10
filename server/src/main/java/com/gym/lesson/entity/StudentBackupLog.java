@@ -16,6 +16,8 @@ public class StudentBackupLog {
     private Long id;
     /** 备份月份（yyyy-MM） */
     private String backupMonth;
+    /** 所属分馆（v1.5.0） */
+    private Long branchId;
     private String fileName;
     /** 保存到的本地建档文件夹名（仅作登记；文件由浏览器保存到用户电脑，未填写时为空） */
     private String folderName;

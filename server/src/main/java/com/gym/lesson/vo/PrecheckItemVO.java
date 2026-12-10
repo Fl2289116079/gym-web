@@ -21,4 +21,6 @@ public class PrecheckItemVO {
     private Boolean lowLesson;
     private Boolean nearExpire;
     private Boolean expired;
+    /** 今天还没下的一节课（v1.5.0），如「周四 18:00–19:30 跆拳道」；下课后系统自动签到，无需手动消课。没有则为空 */
+    private String scheduleToday;
 }

@@ -24,4 +24,7 @@ public class CreateAccountDTO {
     /** 初始密码：留空则使用默认初始密码 123456（响应中返回一次） */
     @Size(max = 32, message = "初始密码不能超过 32 位")
     private String password;
+
+    /** 所属分馆（v1.5.0）：这个分馆长管理哪个分馆，登录后只看该分馆的数据；不传取超管的分馆 */
+    private Long branchId;
 }

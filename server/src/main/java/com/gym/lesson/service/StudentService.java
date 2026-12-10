@@ -21,6 +21,7 @@ import com.gym.lesson.mapper.ConsumptionRecordMapper;
 import com.gym.lesson.mapper.LessonAdjustLogMapper;
 import com.gym.lesson.mapper.RenewalRecordMapper;
 import com.gym.lesson.mapper.StudentMapper;
+import com.gym.lesson.security.BranchScope;
 import com.gym.lesson.security.LoginUser;
 import com.gym.lesson.security.RoleConst;
 import com.gym.lesson.vo.AdjustLogVO;
@@ -29,6 +30,7 @@ import com.gym.lesson.vo.ConsumptionVO;
 import com.gym.lesson.vo.CreatedAccountVO;
 import com.gym.lesson.vo.RenewResultVO;
 import com.gym.lesson.vo.RenewalVO;
+import com.gym.lesson.vo.StudentClassVO;
 import com.gym.lesson.vo.StudentDetailVO;
 import com.gym.lesson.vo.StudentVO;
 import lombok.RequiredArgsConstructor;
@@ -56,6 +58,9 @@ import java.util.stream.Collectors;
  * 归属关系在 student_coach 表，student.coach_id 只保留为「主教练」，增删改一律经 StudentCoachService。
  * 教练的数据范围 = 该教练出现在学员的归属集合里；没有任何教练的学员（教练账号被删除后释放出来的）
  * 在页面标蓝色「未设置所属教练」。
+ *
+ * v1.5.0 起：学员可加入班级（课程时间），加入后每周按课表上课、下课后自动签到；
+ * 流水记录（续费 / 消课 / 调整 / 积分）都带学员的分馆，数据按分馆隔离。
  */
 @Service
 @RequiredArgsConstructor
@@ -71,6 +76,7 @@ public class StudentService {
     private final OperationLogService logService;
     private final SysUserService userService;
     private final StudentCoachService studentCoachService;
+    private final ScheduleService scheduleService;
 
     // ==================== 查询 ====================
 
@@ -79,7 +85,7 @@ public class StudentService {
         if (RoleConst.STUDENT.equals(op.getRole())) {
             throw BusinessException.forbidden("学员请使用学员端查看本人信息");
         }
-        LambdaQueryWrapper<Student> w = baseWrapper(q);
+        LambdaQueryWrapper<Student> w = baseWrapper(q, op);
         applyCoachScope(w, op);
         Page<Student> page = studentMapper.selectPage(Page.of(q.safePageNum(), q.safePageSize()), w);
         return PageResult.of(page.getTotal(), toVOs(page.getRecords()));
@@ -87,7 +93,7 @@ public class StudentService {
 
     /** 导出/列表用：不分页（导出当前筛选结果） */
     public List<Student> listForExport(StudentQueryDTO q, LoginUser op) {
-        LambdaQueryWrapper<Student> w = baseWrapper(q);
+        LambdaQueryWrapper<Student> w = baseWrapper(q, op);
         applyCoachScope(w, op);
         return studentMapper.selectList(w);
     }
@@ -104,9 +110,13 @@ public class StudentService {
      * 触发任一档 = （非不限次 且 课时 ≤ 阈值）或 到期日早于等于「今天 + 临到期天数」。
      * 截止日期在 Java 侧计算，保证可移植（MySQL/H2 一致）。
      */
-    private LambdaQueryWrapper<Student> baseWrapper(StudentQueryDTO q) {
+    private LambdaQueryWrapper<Student> baseWrapper(StudentQueryDTO q, LoginUser op) {
         LambdaQueryWrapper<Student> w = new LambdaQueryWrapper<Student>()
                 .eq(Student::getIsArchived, 0);
+        // 分馆筛选只有超管用得上：分馆长的查询已在数据层限定为本馆，传别的分馆也不生效
+        if (RoleConst.SUPER_ADMIN.equals(op.getRole()) && q.getBranchId() != null) {
+            w.eq(Student::getBranchId, q.getBranchId());
+        }
         if (q.getProject() != null && !q.getProject().isBlank() && !"全部".equals(q.getProject())) {
             w.eq(Student::getProject, q.getProject());
         }
@@ -145,12 +155,15 @@ public class StudentService {
         Map<Long, List<Long>> coachIds = studentCoachService.effectiveCoachIds(students);
         Map<Long, SysUser> accounts = userService.accountsByStudentIds(
                 students.stream().map(Student::getId).toList());
+        Map<Long, List<StudentClassVO>> classes = scheduleService.classesOfStudents(
+                students.stream().map(Student::getId).toList());
         return students.stream()
                 .map(s -> {
                     StudentVO v = StudentVO.from(s,
                             coachNames.get(s.getId()),
                             coachIds.getOrDefault(s.getId(), List.of()),
                             lowThreshold, nearExpireDays);
+                    v.setClasses(classes.getOrDefault(s.getId(), List.of()));
                     SysUser account = accounts.get(s.getId());
                     if (account != null) {
                         v.setAccountName(account.getUsername());
@@ -262,10 +275,16 @@ public class StudentService {
         Student s = new Student();
         applyUpsert(s, dto);
         s.setCoachId(coachIds.get(0));
-        s.setBranchId(1L);
+        // 学员跟着第一名所属教练的分馆走：分馆长建的在本馆；超管跨馆建学员时不会落到超管自己的分馆
+        Coach head = coachMapper.selectById(coachIds.get(0));
+        s.setBranchId(head.getBranchId() == null ? BranchScope.of(op) : head.getBranchId());
         s.setIsArchived(0);
         studentMapper.insert(s);
         studentCoachService.replaceCoaches(s.getId(), coachIds);
+        // 课程时间（v1.5.0）：新增学员时可直接选班，之后在学员编辑里改
+        if (dto.getClassIds() != null) {
+            scheduleService.replaceStudentClasses(op, s.getId(), dto.getClassIds());
+        }
         logService.record(op, "STUDENT_CREATE", s.getName(), "新增学员：" + s.getName());
 
         // 账号开不出来（如姓名过长）时整条回滚，避免留下没有账号的学员
@@ -284,6 +303,10 @@ public class StudentService {
         studentMapper.updateById(patch);
         // 教练集合整组覆盖：仍在集合里的教练保留原指派时间，主教练不会因为增删别的教练而换人
         studentCoachService.replaceCoaches(id, coachIds);
+        // 传了课程时间才改（没传表示不动班级）
+        if (dto.getClassIds() != null) {
+            scheduleService.replaceStudentClasses(op, id, dto.getClassIds());
+        }
         logService.record(op, "STUDENT_UPDATE", before.getName(), "编辑学员档案：" + before.getName());
         userService.syncStudentAccount(op, id);
     }
@@ -328,11 +351,17 @@ public class StudentService {
         if (coachIds.isEmpty()) {
             throw BusinessException.bad("所属教练不能为空");
         }
+        // 一名学员和他的教练须在同一个分馆：分馆长的候选教练本来就只有本馆的，这里是拦超管跨馆时选错
+        Student editing = editingId == null ? null : studentMapper.selectById(editingId);
         for (Long coachId : coachIds) {
             Coach coach = coachMapper.selectById(coachId);
             if (coach == null || coach.getStatus() == null || coach.getStatus() != 1
                     || (coach.getIsDeleted() != null && coach.getIsDeleted() == 1)) {
                 throw BusinessException.bad("所属教练不存在或已停用");
+            }
+            if (editing != null && editing.getBranchId() != null && coach.getBranchId() != null
+                    && !editing.getBranchId().equals(coach.getBranchId())) {
+                throw BusinessException.bad("教练「" + coach.getName() + "」与学员不在同一个分馆，请重新选择");
             }
         }
         dictService.assertValid(com.gym.lesson.entity.DictItem.TYPE_PROJECT, dto.getProject());
@@ -413,6 +442,7 @@ public class StudentService {
 
         RenewalRecord r = new RenewalRecord();
         r.setStudentId(id);
+        r.setBranchId(s.getBranchId() == null ? BranchScope.of(op) : s.getBranchId());
         r.setPrice(dto.getPrice());
         r.setLessonCount(added);
         r.setUnlimited(targetUnlimited ? 1 : 0);
@@ -485,6 +515,7 @@ public class StudentService {
 
         LessonAdjustLog log = new LessonAdjustLog();
         log.setStudentId(id);
+        log.setBranchId(s.getBranchId() == null ? BranchScope.of(op) : s.getBranchId());
         log.setDelta(dto.getDelta());
         log.setBeforeCount(before);
         log.setAfterCount(after);
@@ -529,7 +560,15 @@ public class StudentService {
                 || (c.getIsDeleted() != null && c.getIsDeleted() == 1)) {
             throw BusinessException.bad("教练不存在或已停用");
         }
-        List<Student> added = studentCoachService.addCoach(activeStudents(studentIds), coachId);
+        List<Student> targets = activeStudents(studentIds);
+        // 学员与教练须在同一个分馆（拦超管跨馆指派时选错）
+        String foreign = targets.stream()
+                .filter(s -> c.getBranchId() != null && !c.getBranchId().equals(s.getBranchId()))
+                .map(Student::getName).collect(Collectors.joining("、"));
+        if (!foreign.isEmpty()) {
+            throw BusinessException.bad("学员「" + foreign + "」与该教练不在同一个分馆");
+        }
+        List<Student> added = studentCoachService.addCoach(targets, coachId);
         if (!added.isEmpty()) {
             logService.record(op, "ASSIGN_COACH", c.getName(),
                     "指派教练 " + c.getName() + "：" + String.join("、",
@@ -598,6 +637,16 @@ public class StudentService {
             throw BusinessException.forbidden("仅分馆长/超管可开通学员账号");
         }
         return userService.openStudentAccount(op, id);
+    }
+
+    /**
+     * 设置学员的固定班级（v1.5.0「课程时间」）：教练可改自己所带学员的，分馆长 / 超管可改本馆学员的。
+     * 整组覆盖；班级已满或已停用时后端会拦截。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void setClasses(LoginUser op, Long id, List<Long> classIds) {
+        scopeChecked(id, op);
+        scheduleService.replaceStudentClasses(op, id, classIds);
     }
 
     /** 供导出取账号状态用：一批学员里有账号的 → 账号名 */

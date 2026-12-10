@@ -186,10 +186,12 @@ public class StudentCoachService {
         }
         studentCoachMapper.delete(new LambdaQueryWrapper<StudentCoach>()
                 .eq(StudentCoach::getStudentId, studentId));
+        Long branchId = branchOf(studentId);
         LocalDateTime now = LocalDateTime.now();
         for (Long coachId : coachIds) {
             StudentCoach sc = new StudentCoach();
             sc.setStudentId(studentId);
+            sc.setBranchId(branchId);
             sc.setCoachId(coachId);
             sc.setCreatedAt(assignedAt.getOrDefault(coachId, now));
             studentCoachMapper.insert(sc);
@@ -213,6 +215,7 @@ public class StudentCoachService {
             if (s.getCoachId() != null && rows.stream().noneMatch(r -> Objects.equals(r.getCoachId(), s.getCoachId()))) {
                 StudentCoach backfill = new StudentCoach();
                 backfill.setStudentId(s.getId());
+                backfill.setBranchId(s.getBranchId());
                 backfill.setCoachId(s.getCoachId());
                 backfill.setCreatedAt(s.getCreatedAt() == null ? LocalDateTime.now() : s.getCreatedAt());
                 studentCoachMapper.insert(backfill);
@@ -223,6 +226,7 @@ public class StudentCoachService {
             }
             StudentCoach sc = new StudentCoach();
             sc.setStudentId(s.getId());
+            sc.setBranchId(s.getBranchId());
             sc.setCoachId(coachId);
             studentCoachMapper.insert(sc);
             added.add(s);
@@ -275,6 +279,12 @@ public class StudentCoachService {
             syncPrimaryCoach(studentId);
         }
         return ordered;
+    }
+
+    /** 关系行跟着学员的分馆走（v1.5.0）：超管跨馆操作时不能落到超管自己的分馆 */
+    private Long branchOf(Long studentId) {
+        Student s = studentMapper.selectById(studentId);
+        return s == null || s.getBranchId() == null ? com.gym.lesson.security.BranchScope.of(null) : s.getBranchId();
     }
 
     /** 重新计算主教练：集合里最早指派的一位；集合为空则置空（页面上标蓝色「未设置所属教练」） */

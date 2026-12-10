@@ -32,11 +32,11 @@ public class CoachController {
     private final CoachService coachService;
     private final Auth auth;
 
-    /** 教练列表（管理侧；表单下拉可复用） */
+    /** 教练列表（管理侧；表单下拉可复用）。branchId 仅超管有效：只看某一个分馆的教练 */
     @GetMapping
-    public Result<List<CoachVO>> list() {
+    public Result<List<CoachVO>> list(@RequestParam(required = false) Long branchId) {
         LoginUser op = auth.requireManager();
-        return Result.ok(coachService.list(op));
+        return Result.ok(coachService.list(op, branchId));
     }
 
     /** 新建教练（档案 + 自动开通账号，初始密码仅返回一次） */

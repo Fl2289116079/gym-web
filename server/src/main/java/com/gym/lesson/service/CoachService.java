@@ -5,8 +5,11 @@ import com.gym.lesson.common.BusinessException;
 import com.gym.lesson.dto.CoachUpsertDTO;
 import com.gym.lesson.entity.Coach;
 import com.gym.lesson.entity.SysUser;
+import com.gym.lesson.entity.GymBranch;
 import com.gym.lesson.mapper.CoachMapper;
+import com.gym.lesson.mapper.GymBranchMapper;
 import com.gym.lesson.mapper.SysUserMapper;
+import com.gym.lesson.security.BranchScope;
 import com.gym.lesson.security.LoginUser;
 import com.gym.lesson.security.RoleConst;
 import com.gym.lesson.vo.AccountDeleteResultVO;
@@ -28,19 +31,24 @@ import java.util.Objects;
 public class CoachService {
 
     private final CoachMapper coachMapper;
+    private final GymBranchMapper branchMapper;
     private final SysUserMapper userMapper;
     private final SysUserService userService;
     private final OperationLogService logService;
     private final StudentService studentService;
     private final StudentCoachService studentCoachService;
 
-    /** 教练列表（含账号状态与名下学员数）；已被超管删除的教练不再出现 */
-    public List<CoachVO> list(LoginUser op) {
+    /**
+     * 教练列表（含账号状态与名下学员数）；已被超管删除的教练不再出现。
+     * 分馆长只看到本馆的教练（数据层已按本馆过滤）；超管看全部分馆，branchId 可只看某一个分馆。
+     */
+    public List<CoachVO> list(LoginUser op, Long branchId) {
         if (!RoleConst.isManager(op.getRole())) {
             throw BusinessException.forbidden("仅分馆长/超管可查看教练管理");
         }
         List<Coach> coaches = coachMapper.selectList(new LambdaQueryWrapper<Coach>()
                 .eq(Coach::getIsDeleted, 0)
+                .eq(branchId != null && RoleConst.SUPER_ADMIN.equals(op.getRole()), Coach::getBranchId, branchId)
                 .orderByAsc(Coach::getStatus).orderByDesc(Coach::getId));
         if (coaches.isEmpty()) return List.of();
 
@@ -54,6 +62,7 @@ public class CoachService {
         return coaches.stream().map(c -> {
             CoachVO v = new CoachVO();
             v.setId(c.getId());
+            v.setBranchId(c.getBranchId());
             v.setName(c.getName());
             v.setPhone(c.getPhone());
             v.setRemark(c.getRemark());
@@ -76,15 +85,21 @@ public class CoachService {
         if (!RoleConst.isManager(op.getRole())) {
             throw BusinessException.forbidden("仅分馆长/超管可创建教练");
         }
+        // 教练属于哪个分馆：分馆长建的在本馆；超管可以指定分馆（v1.5.0），不指定取超管自己的分馆
+        Long branchId = RoleConst.SUPER_ADMIN.equals(op.getRole()) && dto.getBranchId() != null
+                ? dto.getBranchId() : BranchScope.of(op);
+        if (branchMapper.selectById(branchId) == null) {
+            throw BusinessException.bad("所属分馆不存在");
+        }
         Coach c = new Coach();
-        c.setBranchId(1L);
+        c.setBranchId(branchId);
         c.setName(dto.getName().trim());
         c.setPhone(dto.getPhone().trim());
         c.setRemark(dto.getRemark());
         c.setStatus(1);
         coachMapper.insert(c);
         String pwd = userService.createCoachAccount(op, dto.getPhone().trim(), dto.getName().trim(), c.getId(),
-                dto.getInitialPassword());
+                branchId, dto.getInitialPassword());
         logService.record(op, "COACH_CREATE", c.getName(),
                 "新建教练 " + c.getName() + "（登录手机号 " + c.getPhone() + "）");
         return pwd;
@@ -131,6 +146,10 @@ public class CoachService {
                 && Objects.equals(op.getCoachId(), coachId);
         if (!RoleConst.isManager(op.getRole()) && !self) {
             throw BusinessException.forbidden("仅可查看本人学员");
+        }
+        // 分馆长只能看本馆教练名下的学员：别的分馆的教练在这里查不到（数据层已过滤）
+        if (coachMapper.selectById(coachId) == null) {
+            throw BusinessException.forbidden("教练不存在或无权查看");
         }
         return studentService.toVOs(studentCoachService.studentsOfCoach(coachId));
     }

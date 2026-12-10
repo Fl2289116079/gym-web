@@ -62,6 +62,12 @@ public class StudentUpsertDTO {
     private String remark;
 
     /**
+     * 固定班级 ID（v1.5.0「课程时间」）：可选，按周课表选班，加入后每周按课表上课、下课后自动签到。
+     * 不传表示不改班级；传空数组表示不在任何班级。
+     */
+    private List<Long> classIds;
+
+    /**
      * 最终生效的所属教练 ID（去重、保序）。教练本人新增时不取这里的值。
      * 兼容两种传法：只传 coachId（旧页面）或传 coachIds（多选）。
      */

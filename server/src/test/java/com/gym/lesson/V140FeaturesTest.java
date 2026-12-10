@@ -13,8 +13,6 @@ import com.gym.lesson.dto.StudentQueryDTO;
 import com.gym.lesson.dto.StudentUpsertDTO;
 import com.gym.lesson.entity.Coach;
 import com.gym.lesson.entity.ConsumptionRecord;
-import com.gym.lesson.entity.CourseSchedule;
-import com.gym.lesson.entity.CourseScheduleStudent;
 import com.gym.lesson.entity.Student;
 import com.gym.lesson.entity.StudentCoach;
 import com.gym.lesson.entity.SysConfig;
@@ -159,24 +157,6 @@ class V140FeaturesTest extends ServiceTestBase {
         return u;
     }
 
-    private CourseSchedule scheduleOf(LocalDate date, Coach coach, String start, String end, Long... studentIds) {
-        CourseSchedule c = new CourseSchedule();
-        c.setBranchId(1L);
-        c.setCoachId(coach.getId());
-        c.setProject("跆拳道");
-        c.setLessonDate(date);
-        c.setStartTime(LocalTime.parse(start));
-        c.setEndTime(end == null ? null : LocalTime.parse(end));
-        scheduleMapper.insert(c);
-        for (Long sid : studentIds) {
-            CourseScheduleStudent cs = new CourseScheduleStudent();
-            cs.setScheduleId(c.getId());
-            cs.setStudentId(sid);
-            scheduleStudentMapper.insert(cs);
-        }
-        return c;
-    }
-
     private void consume(Long studentId) {
         BatchConsumeDTO dto = new BatchConsumeDTO();
         dto.setStudentIds(List.of(studentId));
@@ -244,9 +224,9 @@ class V140FeaturesTest extends ServiceTestBase {
         assertThrows(BusinessException.class,
                 () -> studentService.assignCoach(coach(other.getId()), List.of(id), b.getId()));
         // 教练名下学员数：学员归属几名教练，就在几名教练名下各计一次
-        assertEquals(1, coachService.list(manager()).stream()
+        assertEquals(1, coachService.list(manager(), null).stream()
                 .filter(c -> c.getId().equals(other.getId())).findFirst().orElseThrow().getStudentCount());
-        assertEquals(0, coachService.list(manager()).stream()
+        assertEquals(0, coachService.list(manager(), null).stream()
                 .filter(c -> c.getId().equals(a.getId())).findFirst().orElseThrow().getStudentCount());
     }
 
@@ -284,8 +264,9 @@ class V140FeaturesTest extends ServiceTestBase {
         ConsumptionRecord r = insertRecord(onlyLeaving, 10, 9);
         consumptionMapper.update(null, new LambdaUpdateWrapper<ConsumptionRecord>()
                 .eq(ConsumptionRecord::getId, r.getId()).set(ConsumptionRecord::getCoachId, leaving.getId()));
-        scheduleOf(LocalDate.now().minusDays(1), leaving, "18:00", "19:00", onlyLeaving);
-        scheduleOf(LocalDate.now().plusDays(1), leaving, "18:00", "19:00", onlyLeaving, both);
+        // v1.5.0 起排课是每周循环的班级：这个教练有一节课在昨天、一节在明天，分别是两个班
+        insertClass(leaving, LocalDate.now().minusDays(1), "18:00", "19:00", onlyLeaving);
+        insertClass(leaving, LocalDate.now().plusDays(1), "18:00", "19:00", onlyLeaving, both);
 
         // 非超管不能删；密码错误不能删；两种情况下数据都不动
         assertThrows(BusinessException.class,
@@ -300,7 +281,7 @@ class V140FeaturesTest extends ServiceTestBase {
         AccountDeleteResultVO vo = userService.deleteAccount(superUser, coachAccount.getId(), "super-pass");
         assertEquals(2, vo.getReleasedStudents());
         assertEquals(1, vo.getNoCoachStudents(), "只跟离职教练的那名学员变为未设置所属教练");
-        assertEquals(1, vo.getCancelledSchedules(), "明天那节课被取消，昨天那节保留");
+        assertEquals(2, vo.getCancelledSchedules(), "名下两个排课班级一并删除");
 
         // 账号与教练档案都是标记删除，不是物理删除
         SysUser deleted = userMapper.selectById(coachAccount.getId());
@@ -322,13 +303,9 @@ class V140FeaturesTest extends ServiceTestBase {
         assertEquals(staying.getId(), studentMapper.selectById(both).getCoachId());
 
         // 列表里不再出现已删除的教练
-        assertTrue(coachService.list(manager()).stream().noneMatch(c -> c.getId().equals(leaving.getId())));
-        assertEquals(0, scheduleMapper.selectCount(new LambdaQueryWrapper<CourseSchedule>()
-                .eq(CourseSchedule::getCoachId, leaving.getId())
-                .ge(CourseSchedule::getLessonDate, LocalDate.now())));
-        assertEquals(1, scheduleMapper.selectCount(new LambdaQueryWrapper<CourseSchedule>()
-                .eq(CourseSchedule::getCoachId, leaving.getId())
-                .eq(CourseSchedule::getLessonDate, LocalDate.now().minusDays(1))));
+        assertTrue(coachService.list(manager(), null).stream().noneMatch(c -> c.getId().equals(leaving.getId())));
+        assertEquals(0, classMapper.selectCount(new LambdaQueryWrapper<com.gym.lesson.entity.ScheduleClass>()
+                .eq(com.gym.lesson.entity.ScheduleClass::getCoachId, leaving.getId())), "班级随教练账号删除");
 
         // 历史消课记录保留，任课教练姓名仍取得到（这正是不做物理删除的原因）
         List<ConsumptionVO> records = consumptionService.listForExport(new RecordQueryDTO(), manager());
@@ -342,7 +319,7 @@ class V140FeaturesTest extends ServiceTestBase {
                 .filter(v -> v.getId().equals(onlyLeaving)).findFirst().orElseThrow().getNoCoach());
 
         // 登录名已腾出：同一手机号可以再建教练
-        userService.createCoachAccount(manager(), "13700009999", "新教练", insertCoach("新教练").getId(), null);
+        userService.createCoachAccount(manager(), "13700009999", "新教练", insertCoach("新教练").getId(), null, null);
         assertNotNull(userService.getByUsername("13700009999"));
         // 重复删除、删超管自己，都被拒绝
         assertThrows(BusinessException.class,
@@ -478,7 +455,7 @@ class V140FeaturesTest extends ServiceTestBase {
         // 直插的记录不会动学员余额：把余额同步成「消完这节课后」的 9，数据才自洽
         studentMapper.update(null, new LambdaUpdateWrapper<Student>()
                 .eq(Student::getId, s.getId()).set(Student::getLessonCount, 9));
-        scheduleOf(LocalDate.now(), a, "10:00", "11:30", s.getId());
+        insertClass(a, LocalDate.now(), "10:00", "11:30", s.getId());
 
         RecordQueryDTO q = new RecordQueryDTO();
         q.setStudentId(s.getId());
@@ -605,14 +582,13 @@ class V140FeaturesTest extends ServiceTestBase {
         Coach a = insertCoach("排课教练");
         Student s = insertStudent("看课学员", 10, a.getId());
         Student other = insertStudent("别的学员", 10, a.getId());
-        scheduleOf(LocalDate.now().plusDays(1), a, "10:00", "11:30", s.getId());
-        scheduleOf(LocalDate.now().plusDays(1), a, "16:00", null, other.getId());
-        scheduleOf(LocalDate.now().plusDays(8), a, "10:00", "11:30", s.getId());
-        scheduleOf(LocalDate.now().minusDays(1), a, "10:00", "11:30", s.getId());
+        // v1.5.0 起排课是每周循环的班级：只看自己的、今天起 7 天内的课
+        insertClass(a, LocalDate.now().plusDays(1), "10:00", "11:30", s.getId());
+        insertClass(a, LocalDate.now().plusDays(1), "16:00", "17:00", other.getId());
         configService.update(manager(), SysConfig.KEY_DAILY_POINT_REWARD, "800");
 
         List<MeCourseVO> list = scheduleService.upcomingOfStudent(s, 7);
-        assertEquals(1, list.size(), "只看自己的、今天起 7 天内的课");
+        assertEquals(1, list.size(), "只看自己的、今天起 7 天内的课（同一班级一周只出现一次）");
         MeCourseVO c = list.get(0);
         assertEquals(LocalDate.now().plusDays(1).toString(), c.getDate());
         assertEquals("10:00", c.getStartTime());

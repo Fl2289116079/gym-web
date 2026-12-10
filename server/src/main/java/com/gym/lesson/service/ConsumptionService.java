@@ -10,6 +10,7 @@ import com.gym.lesson.entity.ConsumptionRecord;
 import com.gym.lesson.entity.Student;
 import com.gym.lesson.mapper.ConsumptionRecordMapper;
 import com.gym.lesson.mapper.StudentMapper;
+import com.gym.lesson.security.BranchScope;
 import com.gym.lesson.security.LoginUser;
 import com.gym.lesson.security.RoleConst;
 import com.gym.lesson.vo.ConsumeResultVO;
@@ -37,6 +38,8 @@ import java.util.TreeMap;
  * 记录口径（v1.2.0）：一次签到写一条消课记录，lesson_count 记这次扣了几节课。
  * 「消课人次」= 记录条数（一人一次消 2 节仍只计 1 人次），「消课总课时」= lesson_count 求和。
  * 不限次卡学员照常签到（只记出勤、不扣课时，同样发放每日上课积分）。
+ *
+ * v1.5.0 起选了班的学员在下课后由系统自动签到（来源 AUTO，见 ScheduleAutoSignService），批量消课留给没排课的学员。
  */
 @Slf4j
 @Service
@@ -49,6 +52,7 @@ public class ConsumptionService {
     private final OperationLogService logService;
     private final PointService pointService;
     private final StudentService studentService;
+    private final ScheduleService scheduleService;
 
     // ==================== 预检（确认弹窗数据） ====================
 
@@ -75,6 +79,8 @@ public class ConsumptionService {
                     s.getId(), AlertUtil.todayStart(), AlertUtil.tomorrowStart()));
             v.setPointReward(pointService.dailyRewardPreview(s));
             v.setSufficient(s.hasUnlimitedCard() || (s.getLessonCount() != null && s.getLessonCount() > 0));
+            // v1.5.0：选了班的学员下课后会自动签到，提示一下免得再手工消一遍
+            v.setScheduleToday(scheduleService.todayHint(s));
             AlertUtil.Alerts a = AlertUtil.of(s.getLessonCount(), s.getExpireDate(), low, near, s.hasUnlimitedCard());
             v.setLowLesson(a.lowLesson);
             v.setNearExpire(a.nearExpire);
@@ -138,7 +144,9 @@ public class ConsumptionService {
             r.setLessonType(s.getLessonType());
             r.setProject(s.getProject());
             r.setOperatorId(op.getId());
-            r.setSource("BATCH");
+            r.setSource(ConsumptionRecord.SOURCE_BATCH);
+            // 记录跟着学员的分馆走：超管跨馆消课时不落到超管自己的分馆
+            r.setBranchId(s.getBranchId() == null ? BranchScope.of(op) : s.getBranchId());
             consumptionMapper.insert(r);
             // 每日上课积分与消课同一事务：每自然日首次消课 +300，当天再次消课不重复（PRD 4.13 规则 2）。
             // 此时已持有学员行锁，满足发放入口的前置条件（PRD 6.5.7）；整批回滚时积分一并回滚。

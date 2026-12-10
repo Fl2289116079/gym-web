@@ -112,17 +112,19 @@ public class DashboardVO {
         private String coachName;
     }
 
-    /** 一节课的提醒摘要：课程类型、时间、学员数（PRD 4.14） */
+    /** 一节课的提醒摘要（v1.5.0 起来自每周循环的班级）：课程类型、时间、周几、学员数；点整行进入课程详情 */
     @Data
     public static class ScheduleBrief {
-        private Long scheduleId;
+        private Long classId;
         /** 课程类型（学习项目） */
         private String project;
         /** yyyy-MM-dd */
         private String date;
+        /** 周几：1=周一 … 7=周日 */
+        private Integer weekday;
         /** HH:mm */
         private String startTime;
-        /** HH:mm，可空 */
+        /** HH:mm */
         private String endTime;
         private int studentCount;
     }

@@ -2,6 +2,8 @@ package com.gym.lesson;
 
 import com.gym.lesson.entity.ConsumptionRecord;
 import com.gym.lesson.entity.Coach;
+import com.gym.lesson.entity.ScheduleClass;
+import com.gym.lesson.entity.ScheduleClassStudent;
 import com.gym.lesson.entity.LessonAdjustLog;
 import com.gym.lesson.entity.OperationLog;
 import com.gym.lesson.entity.RenewalRecord;
@@ -9,8 +11,13 @@ import com.gym.lesson.entity.Student;
 import com.gym.lesson.entity.SysUser;
 import com.gym.lesson.mapper.CoachMapper;
 import com.gym.lesson.mapper.ConsumptionRecordMapper;
-import com.gym.lesson.mapper.CourseScheduleMapper;
-import com.gym.lesson.mapper.CourseScheduleStudentMapper;
+import com.gym.lesson.mapper.NotificationMapper;
+import com.gym.lesson.mapper.ScheduleBookingMapper;
+import com.gym.lesson.mapper.ScheduleClassMapper;
+import com.gym.lesson.mapper.ScheduleClassStudentMapper;
+import com.gym.lesson.mapper.ScheduleLeaveMapper;
+import com.gym.lesson.mapper.ScheduleLessonMapper;
+import com.gym.lesson.mapper.ScheduleLessonStudentMapper;
 import com.gym.lesson.mapper.DataSnapshotMapper;
 import com.gym.lesson.mapper.LessonAdjustLogMapper;
 import com.gym.lesson.mapper.OperationLogMapper;
@@ -57,9 +64,19 @@ abstract class ServiceTestBase {
     @Autowired
     protected CoachMapper coachMapper;
     @Autowired
-    protected CourseScheduleMapper scheduleMapper;
+    protected ScheduleClassMapper classMapper;
     @Autowired
-    protected CourseScheduleStudentMapper scheduleStudentMapper;
+    protected ScheduleClassStudentMapper classStudentMapper;
+    @Autowired
+    protected ScheduleLessonMapper lessonMapper;
+    @Autowired
+    protected ScheduleLessonStudentMapper lessonStudentMapper;
+    @Autowired
+    protected ScheduleLeaveMapper leaveMapper;
+    @Autowired
+    protected ScheduleBookingMapper bookingMapper;
+    @Autowired
+    protected NotificationMapper notificationMapper;
     @Autowired
     protected PointPresetMapper pointPresetMapper;
     @Autowired
@@ -74,8 +91,13 @@ abstract class ServiceTestBase {
 
     @BeforeEach
     void cleanBusinessTables() {
-        scheduleStudentMapper.delete(null);
-        scheduleMapper.delete(null);
+        notificationMapper.delete(null);
+        lessonStudentMapper.delete(null);
+        lessonMapper.delete(null);
+        bookingMapper.delete(null);
+        leaveMapper.delete(null);
+        classStudentMapper.delete(null);
+        classMapper.delete(null);
         pointLogMapper.delete(null);
         pointPresetMapper.delete(null);
         studentBackupLogMapper.delete(null);
@@ -175,6 +197,29 @@ abstract class ServiceTestBase {
                 .eq(Student::getId, s.getId()).set(Student::getUnlimited, 1));
         s.setUnlimited(1);
         return s;
+    }
+
+    /** 直插入一个每周上课的班级（v1.5.0）：周几取 date 那天；学员在上这节课的前 1 小时已在班里 */
+    protected ScheduleClass insertClass(Coach coach, LocalDate date, String start, String end, Long... studentIds) {
+        ScheduleClass c = new ScheduleClass();
+        c.setBranchId(coach.getBranchId() == null ? 1L : coach.getBranchId());
+        c.setCoachId(coach.getId());
+        c.setProject("跆拳道");
+        c.setWeekday(date.getDayOfWeek().getValue());
+        c.setStartTime(java.time.LocalTime.parse(start));
+        c.setEndTime(java.time.LocalTime.parse(end));
+        c.setStatus(1);
+        c.setValidFrom(LocalDate.now().minusMonths(1));
+        classMapper.insert(c);
+        for (Long sid : studentIds) {
+            ScheduleClassStudent m = new ScheduleClassStudent();
+            m.setBranchId(c.getBranchId());
+            m.setClassId(c.getId());
+            m.setStudentId(sid);
+            m.setCreatedAt(date.atTime(c.getStartTime()).minusHours(1));
+            classStudentMapper.insert(m);
+        }
+        return c;
     }
 
     /** 直插入一条消课记录（默认本次消课 1 节；列默认值即 1，这里显式写出便于阅读） */

@@ -18,6 +18,8 @@ public class StudentCoach {
     @TableId(type = IdType.AUTO)
     private Long id;
     private Long studentId;
+    /** 所属分馆（v1.5.0，随学员） */
+    private Long branchId;
     private Long coachId;
     /** 指派时间：集合里最早的一位是主教练 */
     private LocalDateTime createdAt;

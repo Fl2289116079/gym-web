@@ -11,6 +11,7 @@ import com.gym.lesson.entity.PointLog;
 import com.gym.lesson.entity.Student;
 import com.gym.lesson.mapper.PointLogMapper;
 import com.gym.lesson.mapper.StudentMapper;
+import com.gym.lesson.security.BranchScope;
 import com.gym.lesson.security.LoginUser;
 import com.gym.lesson.security.RoleConst;
 import com.gym.lesson.vo.PointLogVO;
@@ -64,8 +65,18 @@ public class PointService {
      * @return 本次发放的积分；0 表示今日已发放过
      */
     public int awardDaily(Student locked, Long consumeRecordId, LoginUser op) {
-        LocalDate today = LocalDate.now();
-        if (alreadyRewardedToday(locked, today)) {
+        return awardDaily(locked, consumeRecordId, LocalDate.now(), op);
+    }
+
+    /**
+     * 按指定的上课日期发放（v1.5.0：下课后自动签到用，服务停机后补跑时上课日期可能早于今天）。
+     * 发放日只往前走：更晚的一天已经发过时就不再发——否则补跑历史课次会把发放日记回早的一天，今天就能再领一次。
+     *
+     * @param op 操作人；系统自动发放传 null
+     */
+    public int awardDaily(Student locked, Long consumeRecordId, LocalDate rewardDate, LoginUser op) {
+        LocalDate last = locked.getLastPointRewardDate();
+        if (last != null && !last.isBefore(rewardDate)) {
             return 0;
         }
         // 额度取当前配置（v1.4.0 可自定义）；配置为 0 时不发，也不登记发放日
@@ -74,16 +85,16 @@ public class PointService {
             return 0;
         }
         int before = balance(locked);
-        if (studentMapper.awardDailyPoints(locked.getId(), reward, today) != 1) {
+        if (studentMapper.awardDailyPoints(locked.getId(), reward, rewardDate) != 1) {
             throw new IllegalStateException("每日上课积分发放失败，学员ID=" + locked.getId());
         }
-        PointLog l = newLog(locked, reward, before, PointLog.TYPE_DAILY_REWARD, "", op.getId());
+        PointLog l = newLog(locked, reward, before, PointLog.TYPE_DAILY_REWARD, "", op == null ? null : op.getId());
         l.setRecordId(consumeRecordId);
-        l.setRewardDate(today);
+        l.setRewardDate(rewardDate);
         pointLogMapper.insert(l);
         // 回写内存快照：同一批次内的后续逻辑读到的是最新余额
         locked.setPointCount(before + reward);
-        locked.setLastPointRewardDate(today);
+        locked.setLastPointRewardDate(rewardDate);
         return reward;
     }
 
@@ -228,6 +239,8 @@ public class PointService {
         l.setType(type);
         l.setRemark(remark);
         l.setOperatorId(operatorId);
+        // 流水跟着学员的分馆走：超管跨馆操作时不能落到超管自己的分馆
+        l.setBranchId(s.getBranchId() == null ? BranchScope.of(null) : s.getBranchId());
         return l;
     }
 }

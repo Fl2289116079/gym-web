@@ -89,8 +89,8 @@ public class DashboardService {
 
         // 教练：今日 / 明日上课提醒（课程类型、时间、学员数）
         if (coach) {
-            vo.setTodaySchedule(scheduleService.briefsOf(op.getCoachId(), today));
-            vo.setTomorrowSchedule(scheduleService.briefsOf(op.getCoachId(), today.plusDays(1)));
+            vo.setTodaySchedule(scheduleService.briefs(op.getCoachId(), today));
+            vo.setTomorrowSchedule(scheduleService.briefs(op.getCoachId(), today.plusDays(1)));
         }
 
         // 馆级指标仅管理侧可见（PRD 3.2 数据范围）；教练/学员前端隐藏这些卡片，这里防御性置零

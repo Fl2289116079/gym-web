@@ -2,23 +2,34 @@ package com.gym.lesson.vo;
 
 import lombok.Data;
 
-/** 学员端「课程内容」的一节课（v1.4.0，PRD 4.11）：上课时间、课程类型、所属教练、本次课程奖励积分 */
+/**
+ * 学员端「课程内容」的一节课（v1.5.0 重写）：上课时间、课程类型、所属教练、本次课程奖励积分，
+ * 以及这一节的类型（固定班级 / 约课 / 候补）、状态和可做的操作（请假、取消约课）。
+ */
 @Data
 public class MeCourseVO {
 
-    private Long scheduleId;
+    private Long classId;
     /** yyyy-MM-dd */
     private String date;
-    /** HH:mm */
+    /** 周几：1=周一 … 7=周日 */
+    private Integer weekday;
     private String startTime;
-    /** HH:mm，可空（排课时结束时间选填） */
     private String endTime;
-    /** 课程类型（学习项目：跆拳道 / 空手道 / 私教等） */
     private String project;
-    /** 所属教练姓名；教练档案已不存在时为空 */
     private String coachName;
-    /** 本次课程奖励的积分（每日首次签到消课的额度，取当前配置；0 表示当前不发） */
+    /** 本次课程奖励的积分（取当前配置；0 表示当前不发） */
     private int reward;
-    /** 今天的上课积分是否已领取（已领取时这天后面的课不再重复得分） */
+    /** 上课奖励当天是否已领取 */
     private boolean rewardedToday;
+    /** FIXED 固定班级 / BOOKING 约课 / WAITLIST 候补中 */
+    private String type;
+    /** PENDING 待上课 / SIGNED 已签到 / LEAVE 已请假 / SKIPPED 未签到 */
+    private String status;
+    private Long bookingId;
+    private Long leaveId;
+    /** 现在能否请假（上课 1 小时前） */
+    private boolean canLeave;
+    /** 现在能否取消约课（上课前） */
+    private boolean canCancelBooking;
 }

@@ -15,10 +15,19 @@ import java.time.LocalDateTime;
 @TableName("consumption_record")
 public class ConsumptionRecord {
 
+    /** 批量消课 */
+    public static final String SOURCE_BATCH = "BATCH";
+    /** 历史导入 */
+    public static final String SOURCE_IMPORT = "IMPORT";
+    /** 下课后自动签到（v1.5.0：按课表自动消课，没有操作人） */
+    public static final String SOURCE_AUTO = "AUTO";
+
     @TableId(type = IdType.AUTO)
     private Long id;
     private Long studentId;
-    /** 任课教练（批量消课时为发起教练，可为空） */
+    /** 所属分馆（v1.5.0，随学员）：数据层按分馆隔离 */
+    private Long branchId;
+    /** 任课教练（批量消课时为发起教练；自动签到时为班级的教练，可为空） */
     private Long coachId;
     /** 消课前课时快照（不限次学员为 0） */
     private Integer beforeCount;
@@ -34,5 +43,7 @@ public class ConsumptionRecord {
     private String source;
     /** 课堂签到会话 ID（扫码来源） */
     private Long sessionId;
+    /** 自动签到对应的课次（schedule_lesson.id，v1.5.0）；手工消课为空 */
+    private Long scheduleLessonId;
     private LocalDateTime consumeTime;
 }

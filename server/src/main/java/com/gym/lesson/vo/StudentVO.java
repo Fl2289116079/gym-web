@@ -38,6 +38,8 @@ public class StudentVO {
     private String updatedAt;
     /** 学员端账号状态：null=未开通，1=启用，0=停用（以 sys_user 的学员账号为准） */
     private Integer accountStatus;
+    /** 固定班级（v1.5.0「课程时间」）：学员每周固定上的班；为空表示还没选班 */
+    private List<StudentClassVO> classes;
 
     // 三档预警（前端着色规则见 PRD 4.3）
     private Boolean lowLesson;

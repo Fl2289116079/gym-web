@@ -12,12 +12,11 @@ import com.gym.lesson.dto.StudentQueryDTO;
 import com.gym.lesson.entity.ConsumptionRecord;
 import com.gym.lesson.entity.Student;
 import com.gym.lesson.mapper.ConsumptionRecordMapper;
-import com.gym.lesson.mapper.CourseScheduleMapper;
 import com.gym.lesson.mapper.StudentMapper;
+import com.gym.lesson.service.ScheduleService;
 import com.gym.lesson.security.LoginUser;
 import com.gym.lesson.security.RoleConst;
 import com.gym.lesson.vo.ConsumptionVO;
-import com.gym.lesson.vo.ScheduleSlotVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -26,11 +25,9 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -49,7 +46,7 @@ public class ExportService {
     private final ConsumptionService consumptionService;
     private final StudentMapper studentMapper;
     private final ConsumptionRecordMapper consumptionMapper;
-    private final CourseScheduleMapper scheduleMapper;
+    private final ScheduleService scheduleService;
     private final StudentCoachService studentCoachService;
 
     /** 导出产物 */
@@ -158,27 +155,27 @@ public class ExportService {
     /** 每一列的口径，写进导出文件的第二个 Sheet，免得看表的人猜「开课时间」「总课时」指什么 */
     private static final List<List<String>> CONSUMPTION_EXPORT_NOTES = List.of(
             List.of("姓名", "学员姓名；不限次卡学员带「（不限次）」"),
-            List.of("开课时间", "该学员消课当天的排课开始时间；当天没有排课则为空。同一天排了多节课时，取开始时间最接近消课时间的那一节"),
+            List.of("开课时间", "该学员消课当天按周课表该上的那节课的开始时间；当天没有排课则为空。自动签到的记录即这节课；手工消课在同一天有多节课时，取开始时间最接近消课时间的那一节"),
             List.of("消课时间", "这次签到消课实际操作的时间"),
             List.of("剩余课时", "这次消课之后的课时余额；不限次卡显示「不限次」"),
             List.of("到期时间", "学员课时卡的有效期截止日"),
             List.of("总课时", "累计课时 = 历史已消课时 + 当前剩余课时（含课时调整的影响）；不限次卡显示「不限次」"),
-            List.of("截止时间", "当天那节课的排课结束时间；当天没有排课或排课时未填结束时间则为空"),
+            List.of("截止时间", "当天那节课的下课时间；当天没有排课则为空"),
             List.of("课程类型", "学习项目（跆拳道 / 跆拳道私教 / 空手道 / 空手道私教等）"),
             List.of("本次消课数", "这次签到扣了几节课；不限次卡为空"),
             List.of("卡类型", "课时卡 / 不限次卡（按学员当前档案）"),
             List.of("课时类型", "1小时/次、1.5小时/次等"),
             List.of("所属教练", "学员当前归属的教练，多名用「、」分隔；没有教练显示「未设置」"),
-            List.of("任课教练", "发起这次消课的教练；由馆长/前台代为消课时为空"),
+            List.of("任课教练", "发起这次消课的教练；由馆长/前台代为消课时为空，自动签到时是这节课的教练"),
             List.of("操作人", "执行这次消课的登录账号姓名"),
-            List.of("来源", "批量消课 / 扫码签到 / 历史导入"),
+            List.of("来源", "批量消课 / 自动签到 / 扫码签到 / 历史导入"),
             List.of("建档日期", "学员档案的创建日期"));
 
     /**
      * 消课记录导出（v1.4.0 需求，xlsx）：跟随当前筛选条件——批量（检索结果）或单个学员的全部记录。
      *
      * 需求只列了列名，「开课时间 / 截止时间 / 总课时」在系统里没有同名字段，口径是代理的判断（待馆方确认，
-     * 见 PROGRESS §5）：开课时间与截止时间取该学员消课当天那节课的排课起止时间；总课时 = 已消 + 当前剩余。
+     * 见 PROGRESS §5）：开课时间与截止时间取该学员消课当天那节课的起止时间（v1.5.0 起来自周课表）；总课时 = 已消 + 当前剩余。
      * 另给「建档日期」「到期时间」等补充列，万一馆方指的是课时卡意义上的开课/截止，数据也在表里。
      */
     public FileVO exportConsumptions(RecordQueryDTO q, LoginUser op) {
@@ -208,7 +205,7 @@ public class ExportService {
         Map<Long, String> ownerCoaches = students.isEmpty() ? Map.of()
                 : studentCoachService.coachNames(students.values());
 
-        // 开课/截止时间：只取记录所跨日期段内的排课，再按「学员 + 日期」归组
+        // 日期范围只用于文件名
         LocalDate minDate = null;
         LocalDate maxDate = null;
         for (ConsumptionVO r : records) {
@@ -218,21 +215,18 @@ public class ExportService {
                 maxDate = maxDate == null || d.isAfter(maxDate) ? d : maxDate;
             }
         }
-        Map<String, List<ScheduleSlotVO>> slots = new HashMap<>();
-        if (minDate != null) {
-            Set<Long> idSet = new HashSet<>(studentIds);
-            for (ScheduleSlotVO slot : scheduleMapper.slotsBetween(minDate, maxDate)) {
-                if (idSet.contains(slot.getStudentId())) {
-                    slots.computeIfAbsent(slotKey(slot.getStudentId(), slot.getLessonDate()), k -> new ArrayList<>()).add(slot);
-                }
-            }
+        // 开课 / 截止时间（v1.5.0 起读周课表）：自动签到的记录取对应课次，手工消课取当天按课表该上的那节课
+        Map<Long, java.time.LocalTime[]> slotTimes = new HashMap<>();
+        for (ConsumptionRecord record : consumptionMapper.selectList(new LambdaQueryWrapper<ConsumptionRecord>()
+                .in(ConsumptionRecord::getId, records.stream().map(ConsumptionVO::getId).toList()))) {
+            slotTimes.put(record.getId(), scheduleService.timesOf(record));
         }
 
         List<List<String>> rows = new ArrayList<>(records.size());
         for (ConsumptionVO r : records) {
             rows.add(consumptionExportRow(r, students.get(r.getStudentId()),
                     consumed.getOrDefault(r.getStudentId(), 0),
-                    ownerCoaches.get(r.getStudentId()), nearestSlot(slots, r)));
+                    ownerCoaches.get(r.getStudentId()), slotTimes.get(r.getId())));
         }
 
         String filename;
@@ -250,19 +244,19 @@ public class ExportService {
     }
 
     private List<String> consumptionExportRow(ConsumptionVO r, Student s, int consumedLessons,
-                                              String ownerCoaches, ScheduleSlotVO slot) {
+                                              String ownerCoaches, java.time.LocalTime[] slot) {
         boolean unlimited = s != null ? s.hasUnlimitedCard() : Boolean.TRUE.equals(r.getUnlimited());
         LocalDate consumeDate = r.getConsumeTime() == null ? null : r.getConsumeTime().toLocalDate();
         int remaining = s == null || s.getLessonCount() == null ? 0 : s.getLessonCount();
         return List.of(
                 (r.getStudentName() == null ? "" : r.getStudentName()) + (unlimited ? "（不限次）" : ""),
-                slotTime(consumeDate, slot == null ? null : slot.getStartTime()),
+                slotTime(consumeDate, slot == null ? null : slot[0]),
                 r.getConsumeTime() == null ? "" : DTF.format(r.getConsumeTime()),
                 // 剩余课时取这次消课之后的余额（记录上的快照）
                 unlimited ? "不限次" : String.valueOf(r.getAfterCount() == null ? remaining : r.getAfterCount()),
                 s == null || s.getExpireDate() == null ? "" : s.getExpireDate().toString(),
                 unlimited ? "不限次" : String.valueOf(consumedLessons + remaining),
-                slotTime(consumeDate, slot == null ? null : slot.getEndTime()),
+                slotTime(consumeDate, slot == null ? null : slot[1]),
                 r.getProject() == null ? "" : r.getProject(),
                 unlimited || r.getLessonCount() == null ? "" : String.valueOf(r.getLessonCount()),
                 s == null ? "" : s.hasUnlimitedCard() ? "不限次卡" : "课时卡",
@@ -276,35 +270,6 @@ public class ExportService {
 
     private static String slotTime(LocalDate date, java.time.LocalTime time) {
         return date == null || time == null ? "" : date + " " + time.format(HM);
-    }
-
-    private static String slotKey(Long studentId, LocalDate date) {
-        return studentId + "|" + date;
-    }
-
-    /** 当天排课里开始时间最接近这次消课时间的那一节（一天多节课时用来判断记录对应哪节课）；没有排课则为空 */
-    private static ScheduleSlotVO nearestSlot(Map<String, List<ScheduleSlotVO>> slots, ConsumptionVO r) {
-        if (r.getConsumeTime() == null || r.getStudentId() == null) {
-            return null;
-        }
-        List<ScheduleSlotVO> list = slots.get(slotKey(r.getStudentId(), r.getConsumeTime().toLocalDate()));
-        if (list == null || list.isEmpty()) {
-            return null;
-        }
-        long minute = r.getConsumeTime().getHour() * 60L + r.getConsumeTime().getMinute();
-        ScheduleSlotVO best = null;
-        long bestGap = Long.MAX_VALUE;
-        for (ScheduleSlotVO s : list) {
-            if (s.getStartTime() == null) {
-                continue;
-            }
-            long gap = Math.abs(s.getStartTime().getHour() * 60L + s.getStartTime().getMinute() - minute);
-            if (gap < bestGap) {
-                bestGap = gap;
-                best = s;
-            }
-        }
-        return best;
     }
 
     // ==================== 综合报表（双 Sheet，默认最近 1 年，沿用单机版） ====================
@@ -389,6 +354,7 @@ public class ExportService {
         if (source == null) return "";
         return switch (source) {
             case "BATCH" -> "批量消课";
+            case "AUTO" -> "自动签到";
             case "SCAN" -> "扫码签到";
             case "IMPORT" -> "历史导入";
             default -> source;

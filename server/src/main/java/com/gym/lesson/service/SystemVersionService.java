@@ -13,8 +13,12 @@ import com.gym.lesson.dto.RollbackDTO;
 import com.gym.lesson.dto.SnapshotCreateDTO;
 import com.gym.lesson.entity.Coach;
 import com.gym.lesson.entity.ConsumptionRecord;
-import com.gym.lesson.entity.CourseSchedule;
-import com.gym.lesson.entity.CourseScheduleStudent;
+import com.gym.lesson.entity.ScheduleBooking;
+import com.gym.lesson.entity.ScheduleClass;
+import com.gym.lesson.entity.ScheduleClassStudent;
+import com.gym.lesson.entity.ScheduleLeave;
+import com.gym.lesson.entity.ScheduleLesson;
+import com.gym.lesson.entity.ScheduleLessonStudent;
 import com.gym.lesson.entity.DataSnapshot;
 import com.gym.lesson.entity.DictItem;
 import com.gym.lesson.entity.GymBranch;
@@ -28,8 +32,12 @@ import com.gym.lesson.entity.SysConfig;
 import com.gym.lesson.entity.SysUser;
 import com.gym.lesson.mapper.CoachMapper;
 import com.gym.lesson.mapper.ConsumptionRecordMapper;
-import com.gym.lesson.mapper.CourseScheduleMapper;
-import com.gym.lesson.mapper.CourseScheduleStudentMapper;
+import com.gym.lesson.mapper.ScheduleBookingMapper;
+import com.gym.lesson.mapper.ScheduleClassMapper;
+import com.gym.lesson.mapper.ScheduleClassStudentMapper;
+import com.gym.lesson.mapper.ScheduleLeaveMapper;
+import com.gym.lesson.mapper.ScheduleLessonMapper;
+import com.gym.lesson.mapper.ScheduleLessonStudentMapper;
 import com.gym.lesson.mapper.DataSnapshotMapper;
 import com.gym.lesson.mapper.DictItemMapper;
 import com.gym.lesson.mapper.GymBranchMapper;
@@ -80,7 +88,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class SystemVersionService {
 
-    public static final String CURRENT_VERSION = "v1.4.0";
+    public static final String CURRENT_VERSION = "v1.5.0";
     /** 最多保留 3 个版本的数据快照（v1.3.0 需求） */
     public static final int MAX_SNAPSHOTS = 3;
 
@@ -99,8 +107,12 @@ public class SystemVersionService {
     private final LessonAdjustLogMapper adjustMapper;
     private final PointLogMapper pointLogMapper;
     private final PointPresetMapper pointPresetMapper;
-    private final CourseScheduleMapper scheduleMapper;
-    private final CourseScheduleStudentMapper scheduleStudentMapper;
+    private final ScheduleClassMapper classMapper;
+    private final ScheduleClassStudentMapper classStudentMapper;
+    private final ScheduleLessonMapper lessonMapper;
+    private final ScheduleLessonStudentMapper lessonStudentMapper;
+    private final ScheduleLeaveMapper scheduleLeaveMapper;
+    private final ScheduleBookingMapper scheduleBookingMapper;
     private final StudentCoachMapper studentCoachMapper;
     private final DictItemMapper dictMapper;
     private final SysConfigMapper configMapper;
@@ -204,8 +216,12 @@ public class SystemVersionService {
                 DataSnapshot.TRIGGER_PRE_ROLLBACK, operator, Set.of(snapshotId));
 
         // 1) 清空业务表（无外键约束，顺序清晰）
-        scheduleStudentMapper.delete(null);
-        scheduleMapper.delete(null);
+        lessonStudentMapper.delete(null);
+        lessonMapper.delete(null);
+        scheduleBookingMapper.delete(null);
+        scheduleLeaveMapper.delete(null);
+        classStudentMapper.delete(null);
+        classMapper.delete(null);
         pointLogMapper.delete(null);
         pointPresetMapper.delete(null);
         consumptionMapper.delete(null);
@@ -269,11 +285,24 @@ public class SystemVersionService {
         for (PointPreset pp : safeList(payload.getPointPresets())) {
             pointPresetMapper.insert(pp);
         }
-        for (CourseSchedule cs : safeList(payload.getSchedules())) {
-            scheduleMapper.insert(cs);
+        // v1.5.0 课表：更早的快照里这些表为空，不恢复
+        for (ScheduleClass sc : safeList(payload.getClasses())) {
+            classMapper.insert(sc);
         }
-        for (CourseScheduleStudent css : safeList(payload.getScheduleStudents())) {
-            scheduleStudentMapper.insert(css);
+        for (ScheduleClassStudent scs : safeList(payload.getClassStudents())) {
+            classStudentMapper.insert(scs);
+        }
+        for (ScheduleLesson sl : safeList(payload.getLessons())) {
+            lessonMapper.insert(sl);
+        }
+        for (ScheduleLessonStudent sls : safeList(payload.getLessonStudents())) {
+            lessonStudentMapper.insert(sls);
+        }
+        for (ScheduleLeave sl : safeList(payload.getLeaves())) {
+            scheduleLeaveMapper.insert(sl);
+        }
+        for (ScheduleBooking sb : safeList(payload.getBookings())) {
+            scheduleBookingMapper.insert(sb);
         }
 
         int studentCount = safeList(payload.getStudents()).size();
@@ -352,7 +381,7 @@ public class SystemVersionService {
         summary.put("renewals", payload.getRenewals().size());
         summary.put("pointLogs", payload.getPointLogs().size());
         summary.put("coaches", payload.getCoaches().size());
-        summary.put("schedules", payload.getSchedules().size());
+        summary.put("classes", payload.getClasses().size());
 
         DataSnapshot snap = new DataSnapshot();
         snap.setVersionTag(versionTag);
@@ -406,8 +435,12 @@ public class SystemVersionService {
         p.setAdjustLogs(adjustMapper.selectList(new LambdaQueryWrapper<LessonAdjustLog>().orderByAsc(LessonAdjustLog::getId)));
         p.setPointLogs(pointLogMapper.selectList(new LambdaQueryWrapper<PointLog>().orderByAsc(PointLog::getId)));
         p.setPointPresets(pointPresetMapper.selectList(new LambdaQueryWrapper<PointPreset>().orderByAsc(PointPreset::getId)));
-        p.setSchedules(scheduleMapper.selectList(new LambdaQueryWrapper<CourseSchedule>().orderByAsc(CourseSchedule::getId)));
-        p.setScheduleStudents(scheduleStudentMapper.selectList(new LambdaQueryWrapper<CourseScheduleStudent>().orderByAsc(CourseScheduleStudent::getId)));
+        p.setClasses(classMapper.selectList(new LambdaQueryWrapper<ScheduleClass>().orderByAsc(ScheduleClass::getId)));
+        p.setClassStudents(classStudentMapper.selectList(new LambdaQueryWrapper<ScheduleClassStudent>().orderByAsc(ScheduleClassStudent::getId)));
+        p.setLessons(lessonMapper.selectList(new LambdaQueryWrapper<ScheduleLesson>().orderByAsc(ScheduleLesson::getId)));
+        p.setLessonStudents(lessonStudentMapper.selectList(new LambdaQueryWrapper<ScheduleLessonStudent>().orderByAsc(ScheduleLessonStudent::getId)));
+        p.setLeaves(scheduleLeaveMapper.selectList(new LambdaQueryWrapper<ScheduleLeave>().orderByAsc(ScheduleLeave::getId)));
+        p.setBookings(scheduleBookingMapper.selectList(new LambdaQueryWrapper<ScheduleBooking>().orderByAsc(ScheduleBooking::getId)));
         p.setStudentCoaches(studentCoachMapper.selectList(new LambdaQueryWrapper<StudentCoach>().orderByAsc(StudentCoach::getId)));
         return p;
     }
@@ -467,8 +500,13 @@ public class SystemVersionService {
         private List<LessonAdjustLog> adjustLogs;
         private List<PointLog> pointLogs;
         private List<PointPreset> pointPresets;
-        private List<CourseSchedule> schedules;
-        private List<CourseScheduleStudent> scheduleStudents;
+        /** 周课表相关六张表（v1.5.0 起；更早的快照里为空） */
+        private List<ScheduleClass> classes;
+        private List<ScheduleClassStudent> classStudents;
+        private List<ScheduleLesson> lessons;
+        private List<ScheduleLessonStudent> lessonStudents;
+        private List<ScheduleLeave> leaves;
+        private List<ScheduleBooking> bookings;
         /** 学员-教练归属（v1.4.0 起；更早的快照里为空） */
         private List<StudentCoach> studentCoaches;
     }

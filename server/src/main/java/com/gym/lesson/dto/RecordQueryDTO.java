@@ -32,7 +32,7 @@ public class RecordQueryDTO extends PageParam {
 
     private String project;
 
-    /** 来源筛选：BATCH / SCAN / IMPORT */
+    /** 来源筛选：BATCH / AUTO / SCAN / IMPORT */
     private String source;
 
     /** 查询起始日期（含） */
