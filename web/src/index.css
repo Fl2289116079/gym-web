@@ -13,6 +13,17 @@ body,
   min-height: 100dvh;
 }
 
+/* H5 学员端顶部导航：v1.5.0 加了「约课」后共五项，窄屏下去掉图标、收窄间距，
+   五项在一屏内放得下，不用点「…」才看到约课 */
+@media (max-width: 480px) {
+  .h5-tabs .ant-tabs-tab {
+    margin-inline: 8px !important;
+  }
+  .h5-tabs .ant-tabs-tab-btn .anticon {
+    display: none;
+  }
+}
+
 /* H5 学员端：手机竖屏优先（PRD 4.11） */
 @media (max-width: 480px) {
   body {

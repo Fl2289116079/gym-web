@@ -68,6 +68,8 @@ export interface Student {
   noCoach?: boolean
   /** 学员账号状态：null=未开通，1=启用，0=停用 */
   accountStatus: number | null
+  /** 课程时间（v1.5.0）：学员每周固定上的班级；空数组 = 还没选班 */
+  classes?: StudentClass[]
   remark: string
   createdAt: string
   updatedAt: string
@@ -78,6 +80,8 @@ export interface StudentQuery {
   keyword?: string
   alertOnly?: boolean
   accountStatus?: number | null
+  /** 按分馆筛选（v1.5.0，仅超管有效） */
+  branchId?: number | null
   pageNum: number
   pageSize: number
 }
@@ -110,6 +114,8 @@ export interface StudentSave {
   coachIds?: number[]
   /** 单值写法（旧页面兼容）；与 coachIds 同时传时以 coachIds 为准 */
   coachId?: number | null
+  /** 课程时间（v1.5.0）：固定班级 ID 列表，覆盖式设置；空数组表示不选班 */
+  classIds?: number[]
   remark?: string
 }
 
@@ -168,7 +174,8 @@ export interface Consumption {
   project: string
   operatorId: number | null
   operatorName: string | null
-  source: 'BATCH' | 'SCAN' | 'IMPORT'
+  /** AUTO：课程结束后系统自动签到（v1.5.0） */
+  source: 'BATCH' | 'SCAN' | 'IMPORT' | 'AUTO'
   consumeTime: string
 }
 
@@ -176,6 +183,7 @@ export const SOURCE_LABEL: Record<Consumption['source'], string> = {
   BATCH: '批量消课',
   SCAN: '扫码签到',
   IMPORT: '历史导入',
+  AUTO: '自动签到',
 }
 
 export interface ConsumptionQuery {
@@ -193,6 +201,8 @@ export interface ConsumptionQuery {
   project?: string
   operatorId?: number
   source?: Consumption['source']
+  /** 按分馆筛选（v1.5.0，仅超管有效） */
+  branchId?: number | null
   pageNum: number
   pageSize: number
 }
@@ -231,6 +241,8 @@ export interface ConsumePrecheckItem {
   pointReward: number
   /** 是否满足消课条件（不限次，或课时 > 0） */
   sufficient: boolean
+  /** 今天还没下的一节课（v1.5.0），如「周四 18:00–19:30 跆拳道」：下课后系统会自动签到；没有则为空 */
+  scheduleToday?: string | null
 }
 
 // ---------- 积分（PRD 4.13 FR-15 / point_log 表） ----------
@@ -295,6 +307,8 @@ export interface RenewResult {
 // ---------- 教练（PRD 4.4 / coach 表） ----------
 export interface Coach {
   id: number
+  /** 所属分馆（v1.5.0） */
+  branchId?: number | null
   name: string
   phone: string
   status: number // 1 在职 0 停用
@@ -307,6 +321,8 @@ export interface CoachSave {
   name: string
   phone: string
   initialPassword?: string
+  /** 所属分馆（v1.5.0，仅超管可指定；不传取操作人的分馆） */
+  branchId?: number | null
   remark?: string
   status?: number
 }
@@ -319,41 +335,180 @@ export interface CoachCreateResult {
   initialPassword: string
 }
 
-// ---------- 排课（PRD 4.14 FR-16 / course_schedule：课堂签到已于 v1.2.0 下线） ----------
+// ---------- 排课（v1.5.0，PRD 4.14 FR-16：每周固定时间上课的班级，下课后自动签到） ----------
+/** 周几名称，下标 1=周一 … 7=周日 */
+export const WEEKDAY_NAMES = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日']
+
+/** 班级（schedule_class）：每周 weekday 那天 startTime–endTime 上课 */
 export interface ScheduleClass {
-  scheduleId: number
+  classId: number
   coachId: number
   coachName: string | null
   /** 课程类型（学习项目） */
   project: string
-  lessonDate: string // yyyy-MM-dd
+  /** 周几：1=周一 … 7=周日 */
+  weekday: number
   startTime: string // HH:mm
-  endTime?: string | null // HH:mm
+  endTime: string // HH:mm
+  /** 最高人数；空=不限人数 */
+  capacity: number | null
+  /** 1 启用 0 停用 */
+  status: number
+  /** 生效日期（含，yyyy-MM-dd）：从这天起每周上课 */
+  validFrom?: string
   studentCount: number
-  students: { studentId: number; name: string }[]
+  students: ScheduleStudent[]
 }
 
-/** 新增排课入参 */
-export interface ScheduleSave {
-  date: string
-  startTime: string
-  endTime?: string
+/** 班级里的一名固定学员 */
+export interface ScheduleStudent {
+  studentId: number
+  name: string
   project: string
+  lessonCount: number | null
+  unlimited: boolean | null
+}
+
+/** 新增 / 修改班级入参。修改时只传要改的字段；capacity 传 0 表示不限人数 */
+export interface ScheduleSave {
   /** 上课教练（教练本人调用时不传，服务端固定为本人） */
   coachId?: number
-  studentIds: number[]
-  /** 每周同一时间重复，直到该日期（选填） */
-  repeatUntil?: string
+  project?: string
+  weekday?: number
+  startTime?: string
+  endTime?: string
+  /** 最高人数；null=不限人数 */
+  capacity?: number | null
+  studentIds?: number[]
+  /** 编辑用：1 启用 0 停用 */
+  status?: number
 }
 
-/** 教练工作台的一节课提醒：课程类型、时间、学员数 */
-export interface ScheduleBrief {
-  scheduleId: number
+/** 周课表的一个行标题：同一个开始时间一行 */
+export interface TimetableSlot {
+  startTime: string
+  /** 行标题：这一行的课结束时间相同时为「HH:mm–HH:mm」，否则只有开始时间 */
+  label: string
+}
+
+/** 周课表的一个格子（某个班） */
+export interface TimetableCell {
+  classId: number
+  weekday: number
+  startTime: string
+  endTime: string
   project: string
+  coachId: number
+  coachName: string | null
+  /** 最高人数；空=不限人数 */
+  capacity: number | null
+  studentCount: number
+}
+
+/** 周课表：行是上课时间，列是周一到周日 */
+export interface Timetable {
+  /** 这一周的周一 */
+  weekStart: string
+  /** 周一到周日的日期 */
+  days: string[]
+  slots: TimetableSlot[]
+  cells: TimetableCell[]
+}
+
+/** 课程详情里的一名学员在这节课的情况 */
+export interface ClassRosterStudent {
+  studentId: number
+  name: string
+  lessonCount: number | null
+  unlimited: boolean | null
+  /** FIXED 固定班级 / BOOKING 约课 / WAITLIST 候补补进 */
+  source: 'FIXED' | 'BOOKING' | 'WAITLIST'
+  /** WAITING 待上课 / SIGNED 已签到 / LEAVE 请假 / SKIPPED 未签到 */
+  status: 'WAITING' | 'SIGNED' | 'LEAVE' | 'SKIPPED'
+  /** 未签到的原因 */
+  message?: string | null
+  bookingId?: number | null
+  leaveId?: number | null
+}
+
+/** 课程详情（某班某天的一节课） */
+export interface ClassRoster {
+  classId: number
+  project: string
+  coachId: number
+  coachName: string | null
+  weekday: number
+  /** yyyy-MM-dd */
   date: string
   startTime: string
-  endTime?: string | null
+  endTime: string
+  /** 最高人数；空=不限人数 */
+  capacity: number | null
+  /** 这节课已下课后处理完（已自动签到） */
+  processed: boolean
+  students: ClassRosterStudent[]
+}
+
+/** 教练工作台的一节课提醒：课程类型、周几、时间、学员数 */
+export interface ScheduleBrief {
+  classId: number
+  project: string
+  /** yyyy-MM-dd */
+  date: string
+  /** 周几：1=周一 … 7=周日 */
+  weekday: number
+  startTime: string
+  endTime: string
   studentCount: number
+}
+
+/** 学员所在的一个固定班级（学员列表、详情与编辑表单里的「课程时间」） */
+export interface StudentClass {
+  classId: number
+  weekday: number
+  startTime: string
+  endTime: string
+  project: string
+  coachName: string | null
+  /** 班级状态：1 启用 0 停用 */
+  status: number
+}
+
+// ---------- 分馆（v1.5.0：数据按分馆隔离） ----------
+export interface Branch {
+  id: number
+  name: string
+  /** 1 启用 0 停用 */
+  status: number
+}
+
+// ---------- 站内通知（v1.5.0） ----------
+export type NotificationType =
+  | 'LEAVE'
+  | 'BOOKING'
+  | 'BOOKING_CANCEL'
+  | 'WAITLIST_OK'
+  | 'AUTO_SIGNED'
+  | 'AUTO_SIGN_FAILED'
+
+export const NOTIFICATION_TYPE_LABEL: Record<NotificationType, string> = {
+  LEAVE: '学员请假',
+  BOOKING: '新约课',
+  BOOKING_CANCEL: '取消约课',
+  WAITLIST_OK: '候补成功',
+  AUTO_SIGNED: '自动签到',
+  AUTO_SIGN_FAILED: '未能签到',
+}
+
+export interface Notification {
+  id: number
+  type: NotificationType
+  title: string
+  content: string
+  /** 点击跳转的页面路径；空串不跳 */
+  link: string
+  read: boolean
+  createdAt: string
 }
 
 // ---------- 看板（PRD 4.2） ----------
@@ -432,6 +587,8 @@ export interface BranchAdminCreate {
   username: string
   realName: string
   password?: string
+  /** 所辖分馆（v1.5.0，仅超管可建分馆长；不传取超管自己的分馆） */
+  branchId?: number | null
 }
 
 // ---------- 字典/配置/日志（PRD 4.12 / dict_item、sys_config、operation_log） ----------
@@ -477,19 +634,66 @@ export interface MeProfile {
   pointCount: number
 }
 
-/** 学员端「课程内容」的一节课（v1.4.0）：上课时间、课程类型、所属教练、本次课程奖励积分 */
+/** 学员端「课程内容」的一节课（v1.5.0）：周几、时间、课程类型、教练、奖励积分，及请假 / 取消约课入口 */
 export interface MeCourse {
-  scheduleId: number
+  classId: number
   /** yyyy-MM-dd */
   date: string
+  /** 周几：1=周一 … 7=周日 */
+  weekday: number
   startTime: string
-  endTime?: string | null
+  endTime: string
   project: string
   coachName?: string | null
   /** 本次课程奖励的积分（取当前配置；0 表示当前不发） */
   reward: number
   /** 今天的上课积分已领取 */
   rewardedToday: boolean
+  /** FIXED 固定班级 / BOOKING 约课 / WAITLIST 候补中 */
+  type: 'FIXED' | 'BOOKING' | 'WAITLIST'
+  /** PENDING 待上课 / SIGNED 已签到 / LEAVE 已请假 / SKIPPED 未签到；候补中固定为 WAITING */
+  status: 'WAITING' | 'SIGNED' | 'LEAVE' | 'SKIPPED'
+  bookingId?: number | null
+  leaveId?: number | null
+  /** 现在能否请假（上课 1 小时前） */
+  canLeave: boolean
+  /** 现在能否取消约课（上课前） */
+  canCancelBooking: boolean
+}
+
+/** 约课页里可选的一节课（v1.5.0）：某天某个班及名额情况 */
+export interface BookingOption {
+  classId: number
+  /** yyyy-MM-dd */
+  date: string
+  weekday: number
+  startTime: string
+  endTime: string
+  project: string
+  coachName?: string | null
+  /** 最高人数；空=不限人数 */
+  capacity: number | null
+  /** 剩余名额；不限人数或本人已在班内时为空 */
+  seatsLeft?: number | null
+  /** 是否已在本班（固定班级、已约或候补中） */
+  mine: boolean
+  bookingId?: number | null
+  /** 已约 / 候补中：BOOKED / WAITING */
+  bookingStatus?: string | null
+  /** 现在可以直接约 */
+  bookable: boolean
+  /** 班级已满，现在可以候补 */
+  waitlistable: boolean
+  /** 不能约的原因 */
+  note?: string | null
+  /** 可被调换的原课程（这一周本人的固定课程，还没上） */
+  fromOptions?: { classId: number; label: string }[]
+}
+
+/** 约课结果（v1.5.0）：BOOKED 已约上 / WAITING 候补中 */
+export interface BookingResult {
+  status: 'BOOKED' | 'WAITING'
+  message: string
 }
 
 // ---------- 超管删除账号（v1.4.0） ----------
@@ -502,7 +706,7 @@ export interface AccountDeleteResult {
   releasedStudents?: number
   /** 教练账号：释放后没有任何教练的学员数（页面标蓝色「未设置所属教练」） */
   noCoachStudents?: number
-  /** 教练账号：随删除取消的排课节数（今日及之后） */
+  /** 教练账号：随删除取消的排课节数（v1.5.0 起是删除的班级数） */
   cancelledSchedules?: number
 }
 

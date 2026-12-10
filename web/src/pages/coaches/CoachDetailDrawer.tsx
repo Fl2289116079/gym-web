@@ -8,15 +8,20 @@ import { useNavigate } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { coachApi, consumptionApi } from '@/api/students'
 import { dashboardApi, scheduleApi } from '@/api/system'
+import { lessonTimeText } from '@/components/Timetable'
 import { getAlerts, alertRowStyle, useThreshold } from '@/utils/alert'
 import { fmtDate, fmtDateTime, fmtMoney } from '@/utils/format'
-import type { Consumption, MonthRenewalRecord, ScheduleClass, Student } from '@/types'
+import type { Consumption, MonthRenewalRecord, Student, TimetableCell } from '@/types'
 
 const { Text } = Typography
 /** 各摘要最多显示的条数，超出给「查看全部」 */
 const BRIEF = 5
 
-const timeText = (c: ScheduleClass) => (c.endTime ? `${c.startTime}–${c.endTime}` : c.startTime)
+/** 这位教练今天要上的课：取自每周课表里「今天周几」的那一列（v1.5.0 排课改为每周循环的班级） */
+function todayClasses(data: { cells: TimetableCell[] } | null, today: string): TimetableCell[] {
+  const weekday = dayjs(today).day() || 7
+  return (data?.cells ?? []).filter((c) => c.weekday === weekday).sort((a, b) => a.startTime.localeCompare(b.startTime))
+}
 
 export default function CoachDetailDrawer(props: { coach: { id: number; name: string; phone: string; status: number }; onClose: () => void }) {
   const { coach } = props
@@ -26,7 +31,7 @@ export default function CoachDetailDrawer(props: { coach: { id: number; name: st
   const monthStart = dayjs().format('YYYY-MM-01')
   const monthEnd = dayjs().format('YYYY-MM-DD')
 
-  const [schedule, setSchedule] = useState<ScheduleClass[] | null>(null)
+  const [schedule, setSchedule] = useState<TimetableCell[] | null>(null)
   const [consumptions, setConsumptions] = useState<{ list: Consumption[]; total: number } | null>(null)
   const [renewals, setRenewals] = useState<MonthRenewalRecord[] | null>(null)
   const [students, setStudents] = useState<Student[] | null>(null)
@@ -34,7 +39,7 @@ export default function CoachDetailDrawer(props: { coach: { id: number; name: st
 
   useEffect(() => {
     let alive = true
-    scheduleApi.list(today, coach.id).then((d) => alive && setSchedule(d)).catch(() => undefined)
+    scheduleApi.timetable({ coachId: coach.id, date: today }).then((d) => alive && setSchedule(todayClasses(d, today))).catch(() => undefined)
     consumptionApi.list({ ownerCoachId: coach.id, start: monthStart, end: monthEnd, pageNum: 1, pageSize: BRIEF })
       .then((d) => alive && setConsumptions({ list: d.list, total: d.total }))
       .catch(() => undefined)
@@ -44,11 +49,10 @@ export default function CoachDetailDrawer(props: { coach: { id: number; name: st
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coach.id])
 
-  const scheduleColumns: ColumnsType<ScheduleClass> = [
-    { title: '时间', key: 'time', width: 110, render: (_, c) => <Text strong>{timeText(c)}</Text> },
+  const scheduleColumns: ColumnsType<TimetableCell> = [
+    { title: '时间', key: 'time', width: 150, render: (_, c) => <Text strong>{lessonTimeText(c)}</Text> },
     { title: '课程类型', dataIndex: 'project', width: 100, render: (v: string) => <Tag color="blue">{v}</Tag> },
     { title: '学员数', dataIndex: 'studentCount', width: 70, render: (v: number) => `${v} 人` },
-    { title: '上课学员', key: 'students', ellipsis: true, render: (_, c) => c.students.map((s) => s.name).join('、') || '-' },
   ]
 
   const consumeColumns: ColumnsType<Consumption> = [
@@ -106,11 +110,16 @@ export default function CoachDetailDrawer(props: { coach: { id: number; name: st
       children: (
         <>
           <Table
-            rowKey="scheduleId" size="small" loading={loading(schedule)} pagination={false}
-            columns={scheduleColumns} dataSource={schedule ?? []} scroll={{ x: 460 }}
+            rowKey="classId" size="small" loading={loading(schedule)} pagination={false}
+            columns={scheduleColumns} dataSource={schedule ?? []}
             locale={{ emptyText: '今天没有排课' }}
+            // 点一行进入这一节课的课程详情（学员姓名、签到情况）
+            onRow={(c) => ({
+              style: { cursor: 'pointer' },
+              onClick: () => navigate(`/schedule/class/${c.classId}?date=${today}`),
+            })}
           />
-          {jump(`/schedule?date=${today}&coachId=${coach.id}`, '排课')}
+          {jump(`/schedule?coachId=${coach.id}`, '排课')}
         </>
       ),
     },

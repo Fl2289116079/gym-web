@@ -1,25 +1,38 @@
 /** H5 首页（PRD FR-12 / 4.11）：剩余课时大数字 + 到期时间 + 三档预警提示 + 我的积分。
  *  v1.2.0：不限次卡学员课时处显示「半年卡不限次」；去掉扫码签到说明。
  *  v1.3.0：移除「积分记录 ›」与「查看消课记录」按钮（统一通过顶部导航栏切换）。
- *  v1.4.0：下方新增「课程内容」——今天起 7 天内的排课（几点到几点、课程类型、所属教练、本次课程奖励积分） */
+ *  v1.5.0：「课程内容」重做——上课时间前面带周几；选了班的学员下课后由系统自动签到，不用再手动签到；
+ *  当天最晚上课一小时前可以请假（这节课不扣课时）；约的课可以取消。约课 / 调课从「约课」页进 */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Button, Card, Result, Skeleton, Tag, Typography } from 'antd'
-import { ReloadOutlined } from '@ant-design/icons'
+import { Alert, Button, Card, Form, Input, Modal, Popconfirm, Result, Skeleton, Tag, Typography, message } from 'antd'
+import { CalendarOutlined, ReloadOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
+import { useNavigate } from 'react-router-dom'
 import { meApi } from '@/api/system'
 import { fmtDate } from '@/utils/format'
 import { POINT_COLOR } from '@/utils/constants'
-import type { MeCourse, MeProfile } from '@/types'
+import { WEEKDAY_NAMES, type MeCourse, type MeProfile } from '@/types'
 
 const { Text } = Typography
-const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
-/** 课程日期的标题：今天 / 明天，其余带星期 */
+/** 课程日期的标题：今天 / 明天，其余只写日期（每节课前面已带周几） */
 function courseDateLabel(date: string, today: string, tomorrow: string): string {
   if (date === today) return `今天 ${date.slice(5).replace('-', '月')}日`
   if (date === tomorrow) return `明天 ${date.slice(5).replace('-', '月')}日`
-  const d = dayjs(date)
-  return `${d.format('M月D日')} ${WEEKDAYS[d.day()]}`
+  return `${date.slice(5).replace('-', '月')}日`
+}
+
+/** 这一节课的类型与状态标签 */
+function CourseTags({ c }: { c: MeCourse }) {
+  if (c.type === 'WAITLIST') return <Tag color="gold" style={{ marginRight: 0 }}>候补中</Tag>
+  return (
+    <>
+      {c.type === 'BOOKING' && <Tag color="blue" style={{ marginRight: c.status === 'WAITING' ? 0 : undefined }}>约课</Tag>}
+      {c.status === 'SIGNED' && <Tag color="green" style={{ marginRight: 0 }}>已签到</Tag>}
+      {c.status === 'LEAVE' && <Tag color="orange" style={{ marginRight: 0 }}>已请假</Tag>}
+      {c.status === 'SKIPPED' && <Tag color="red" style={{ marginRight: 0 }}>未签到</Tag>}
+    </>
+  )
 }
 
 export default function H5Home() {
@@ -27,6 +40,10 @@ export default function H5Home() {
   const [courses, setCourses] = useState<MeCourse[]>([])
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
+  const navigate = useNavigate()
+  const [leaveFor, setLeaveFor] = useState<MeCourse | null>(null)
+  const [leaving, setLeaving] = useState(false)
+  const [leaveForm] = Form.useForm<{ reason: string }>()
   const profileRef = useRef<MeProfile | null>(null)
   const today = dayjs().format('YYYY-MM-DD')
   const tomorrow = dayjs().add(1, 'day').format('YYYY-MM-DD')
@@ -47,6 +64,32 @@ export default function H5Home() {
       .finally(() => setLoading(false))
     // 课程内容独立加载：排课接口失败不影响首页其余部分
     meApi.schedule().then(setCourses).catch(() => undefined)
+  }
+
+  /** 请假：这节课不自动签到、不扣课时；须在上课 1 小时前 */
+  const submitLeave = async ({ reason }: { reason?: string }) => {
+    if (!leaveFor) return
+    setLeaving(true)
+    try {
+      await meApi.leave({ classId: leaveFor.classId, date: leaveFor.date, reason: reason?.trim() || undefined })
+      message.success('已请假，这节课不扣课时')
+      setLeaveFor(null)
+      load(true)
+    } catch {
+      /* 拦截器已提示 */
+    } finally {
+      setLeaving(false)
+    }
+  }
+
+  const cancelBooking = async (c: MeCourse) => {
+    try {
+      await meApi.cancelBooking(c.bookingId!)
+      message.success('已取消约课')
+      load(true)
+    } catch {
+      /* 拦截器已提示 */
+    }
   }
 
   // 按日期分组（接口已按日期、开始时间排好）
@@ -134,26 +177,36 @@ export default function H5Home() {
         </span>
       </Card>
 
-      {/* 课程内容（v1.4.0）：今天起 7 天内的排课 */}
+      {/* 课程内容（v1.5.0）：今天起 7 天内的课，下课后系统自动签到 */}
       <Card
         size="small"
         style={{ marginTop: 16 }}
         title={`课程内容${courses.length > 0 ? `（${courses.length} 节）` : ''}`}
+        extra={(
+          <Button size="small" type="link" icon={<CalendarOutlined />} style={{ padding: 0 }} onClick={() => navigate('/h5/booking')}>
+            约课 / 调课
+          </Button>
+        )}
       >
+        <Text type="secondary" style={{ display: 'block', fontSize: 12, marginBottom: 8 }}>
+          课程结束后系统自动签到并扣课时；有事来不了，请在最晚一节课上课 1 小时前请假，请假不扣课时。
+        </Text>
         {courseGroups.length === 0 ? (
-          <Text type="secondary">近 7 天没有排课，请联系教练或前台排课</Text>
+          <Text type="secondary">近 7 天没有课程，请联系教练或前台选班</Text>
         ) : (
           courseGroups.map((g) => (
             <div key={g.date} style={{ marginBottom: 12 }}>
               <Text strong>{courseDateLabel(g.date, today, tomorrow)}</Text>
               {g.items.map((c) => (
                 <div
-                  key={c.scheduleId}
+                  key={`${c.classId}-${c.date}`}
                   style={{ marginTop: 6, padding: '8px 10px', background: '#FAFAFA', borderRadius: 6 }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <Text strong>{c.startTime}{c.endTime ? `–${c.endTime}` : ''}</Text>
-                    <Tag color="blue" style={{ marginRight: 0 }}>{c.project}</Tag>
+                    {/* 上课时间前面带周几（V5.0 需求文档） */}
+                    <Text strong>{WEEKDAY_NAMES[c.weekday]} {c.startTime}–{c.endTime}</Text>
+                    <Tag color="blue">{c.project}</Tag>
+                    <CourseTags c={c} />
                   </div>
                   <Text type="secondary" style={{ display: 'block', fontSize: 13 }}>
                     所属教练：{c.coachName ?? '-'}
@@ -165,19 +218,53 @@ export default function H5Home() {
                     ) : (
                       <Text type="secondary">当前未开启上课积分</Text>
                     )}
-                    {/* 上课积分每个自然日发一次：今天的课已签到领过就标出来，其余到店签到后发放 */}
+                    {/* 上课积分每个自然日发一次：今天的课已签到领过就标出来，其余课后自动签到时发放 */}
                     {c.reward > 0 && (c.date === today ? (
-                      c.rewardedToday ? <Text type="secondary">（今日已领取）</Text> : <Text type="secondary">（今天签到后发放）</Text>
+                      c.rewardedToday ? <Text type="secondary">（今日已领取）</Text> : <Text type="secondary">（下课后自动签到时发放）</Text>
                     ) : (
-                      <Text type="secondary">（当天签到后发放）</Text>
+                      <Text type="secondary">（当天课后自动签到时发放）</Text>
                     ))}
                   </Text>
+                  {(c.canLeave || c.canCancelBooking) && (
+                    <div style={{ marginTop: 6, display: 'flex', gap: 8 }}>
+                      {c.canLeave && <Button size="small" danger onClick={() => { leaveForm.resetFields(); setLeaveFor(c) }}>请假</Button>}
+                      {c.canCancelBooking && (
+                        <Popconfirm title="取消这节课的约课？" okText="确认取消" onConfirm={() => cancelBooking(c)}>
+                          <Button size="small">取消约课</Button>
+                        </Popconfirm>
+                      )}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
           ))
         )}
       </Card>
+
+      <Modal
+        open={leaveFor !== null}
+        title="请假"
+        onCancel={() => setLeaveFor(null)}
+        onOk={() => leaveForm.submit()}
+        confirmLoading={leaving}
+        okText="确认请假"
+        destroyOnClose
+      >
+        {leaveFor && (
+          <>
+            <Text strong style={{ display: 'block', marginBottom: 8 }}>
+              {courseDateLabel(leaveFor.date, today, tomorrow)} {WEEKDAY_NAMES[leaveFor.weekday]} {leaveFor.startTime}–{leaveFor.endTime}　{leaveFor.project}
+            </Text>
+            <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>请假后这节课不自动签到、不扣课时，教练会收到通知</Text>
+            <Form form={leaveForm} layout="vertical" onFinish={submitLeave}>
+              <Form.Item name="reason" label="请假原因">
+                <Input maxLength={100} placeholder="选填" />
+              </Form.Item>
+            </Form>
+          </>
+        )}
+      </Modal>
 
       <div style={{ marginTop: 16, display: 'flex', gap: 12 }}>
         <Button icon={<ReloadOutlined />} onClick={() => load()}>刷新</Button>

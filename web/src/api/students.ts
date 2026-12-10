@@ -2,12 +2,16 @@
 import { get, post, put, del, download } from './request'
 import type {
   AccountDeleteResult, AdjustLog, Coach, CoachCreateResult, CoachSave, ConsumeItem, ConsumePrecheckItem, ConsumeResult, Consumption, ConsumptionQuery,
-  PageData, PointAddResult, PointLog, Renewal, RenewInput, RenewResult, Student, StudentDetail, StudentImportResult, StudentQuery, StudentSave,
+  PageData, PointAddResult, PointLog, Renewal, RenewInput, RenewResult, Student, StudentClass, StudentDetail, StudentImportResult, StudentQuery,
+  StudentSave,
 } from '@/types'
 
 export const studentApi = {
   list: (q: Partial<StudentQuery>) =>
     get<PageData<Student>>('/students', { pageNum: 1, pageSize: 20, ...q }),
+
+  /** 设置学员的课程时间（v1.5.0）：覆盖式选择固定班级，返回学员的全部班级 */
+  setClasses: (id: number, classIds: number[]) => put<StudentClass[]>(`/students/${id}/classes`, { classIds }),
 
   /**
    * 取出筛选条件下的全部学员（逐页取完）。后端单页上限是 100，
@@ -89,7 +93,8 @@ export const studentApi = {
 }
 
 export const coachApi = {
-  list: (keyword?: string) => get<Coach[]>('/coaches', { keyword }),
+  /** branchId 按分馆筛选（v1.5.0，仅超管有效） */
+  list: (keyword?: string, branchId?: number | null) => get<Coach[]>('/coaches', { keyword, branchId: branchId ?? undefined }),
 
   create: (data: CoachSave) => post<CoachCreateResult>('/coaches', data),
 

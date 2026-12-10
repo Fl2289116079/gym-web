@@ -1,5 +1,6 @@
 /** 学员管理 / 我的学员（PRD FR-03）：列表筛选 + 预警着色 + 全部操作。
- *  v1.2.0：不限次卡、学员账号列（姓名即账号）、教练可新增学员、存量学员一键开通账号 */
+ *  v1.2.0：不限次卡、学员账号列（姓名即账号）、教练可新增学员、存量学员一键开通账号。
+ *  v1.5.0：数据按分馆隔离——分馆长只看本馆学员；超管看全部，分馆多于一个时可按分馆筛选 */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button, Card, Checkbox, Input, Popconfirm, Select, Space, Table,
   Tag, Typography, message,
@@ -8,13 +9,14 @@ import type { ColumnsType, TablePaginationConfig } from 'antd/es/table'
 import { PlusOutlined, ReloadOutlined, UploadOutlined } from '@ant-design/icons'
 import { useSearchParams } from 'react-router-dom'
 import { coachApi, studentApi } from '@/api/students'
+import { branchApi } from '@/api/system'
 import { useDictStore } from '@/stores/dict'
 import { useAuthStore } from '@/stores/auth'
 import { getAlerts, alertRowStyle, useThreshold } from '@/utils/alert'
 import { NO_COACH_COLOR, NO_COACH_LABEL, hasNoCoach } from '@/utils/constants'
 import { fmtDate } from '@/utils/format'
 import { mobileColumns, useIsMobile } from '@/utils/responsive'
-import type { Coach, Student } from '@/types'
+import type { Branch, Coach, Student } from '@/types'
 import StudentFormModal from './StudentFormModal'
 import StudentDetailDrawer from './StudentDetailDrawer'
 import StudentImportModal from './StudentImportModal'
@@ -45,9 +47,12 @@ export default function Students() {
   const [rows, setRows] = useState<Student[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(false)
-  const [query, setQuery] = useState<{ project?: string; keyword?: string; alertOnly?: boolean }>(() => ({
+  const [query, setQuery] = useState<{ project?: string; keyword?: string; alertOnly?: boolean; branchId?: number }>(() => ({
     alertOnly: alertParam || undefined,
   }))
+  // 超管按分馆筛选（v1.5.0）；只有一个分馆时不显示
+  const isSuper = role === 'SUPER_ADMIN'
+  const [branches, setBranches] = useState<Branch[]>([])
   const [pageNum, setPageNum] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const [coaches, setCoaches] = useState<Coach[]>([])
@@ -90,13 +95,18 @@ export default function Students() {
 
   // 教练列表只用于管理侧的表单下拉。/coaches 对教练是 403，教练页（「我的学员」）不请求它，
   // 否则一点开就弹「无权限执行该操作，请联系馆长」
+  const branchId = isSuper ? query.branchId : undefined
   useEffect(() => {
     if (!manager) {
       setCoaches([])
       return
     }
-    coachApi.list().then(setCoaches).catch(() => undefined)
-  }, [manager])
+    coachApi.list(undefined, branchId).then(setCoaches).catch(() => undefined)
+  }, [manager, branchId])
+
+  useEffect(() => {
+    if (isSuper) branchApi.list().then(setBranches).catch(() => undefined)
+  }, [isSuper])
 
   /** 预警统计（PRD 4.3：底部统计行），与行着色同一口径 */
   const alertCount = useMemo(
@@ -252,6 +262,16 @@ export default function Students() {
           allowClear
           onSearch={(v) => { setQuery((q) => ({ ...q, keyword: v })); setPageNum(1) }}
         />
+        {isSuper && branches.length > 1 && (
+          <Select
+            style={{ width: 120 }}
+            placeholder="全部分馆"
+            allowClear
+            value={query.branchId}
+            onChange={(v) => { setQuery((q) => ({ ...q, branchId: v })); setPageNum(1) }}
+            options={branches.map((b) => ({ label: b.name, value: b.id }))}
+          />
+        )}
         <Checkbox
           checked={Boolean(query.alertOnly)}
           onChange={(e) => {

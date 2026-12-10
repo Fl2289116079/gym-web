@@ -328,6 +328,8 @@ export default function Consume() {
                 </>
               )}
               {p.pointReward > 0 && <Tag color="gold" style={{ marginLeft: 4 }}>+{p.pointReward} 积分</Tag>}
+              {/* 选了班的学员今天有课：下课后系统会自动签到扣课时，这里提示一下免得重复消课（v1.5.0） */}
+              {p.scheduleToday && <Tag color="blue" style={{ marginLeft: 4 }}>今天 {p.scheduleToday} 下课后自动签到</Tag>}
               {p.todayCount > 0 && <Tag color="orange" style={{ marginLeft: 4 }}>今日已消课 {p.todayCount} 次</Tag>}
             </div>
           ))}

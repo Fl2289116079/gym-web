@@ -22,7 +22,8 @@ export default function H5Renewals() {
     meApi.profile().then((p: MeProfile) => setUnlimited(p.unlimited)).catch(() => undefined)
   }, [])
 
-  const totalPrice = rows.reduce((s, r) => s + r.price, 0)
+  // 金额字段后端按 DECIMAL 序列化成字符串（如 "4880.00"），直接相加会拼成 "04880.00"
+  const totalPrice = rows.reduce((s, r) => s + Number(r.price ?? 0), 0)
   const totalLessons = rows.reduce((s, r) => s + r.lessonCount, 0)
 
   return (

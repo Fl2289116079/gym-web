@@ -1,6 +1,7 @@
 /** 工作台看板（PRD FR-02 / 4.2）。
  *  管理侧（超管/分馆长）：指标卡 + 消课趋势（近 30 / 60 / 90 天可切换）+ 预警名单 + 续费金额趋势（30 / 60 / 90 天可切换）。
  *  教练：今日消课人次 + 今日 / 明日课程提醒（课程类型、时间、学员数）+ 签到数量趋势折线图。
+ *  v1.5.0：上课时间前面带周几；今日 / 明日课程整行可点，进入课程详情；教练新增「我的课表」（与分馆账号排课页的课表同一套排版）。
  *  v1.4.0：两张折线图点某一天，直接跳到那一天的消课记录 / 续费详情；消课趋势补上 30 / 60 / 90 天切换（教练同样可切）；
  *  预警名单覆盖三档（已到期 / 临到期 / 课时少·无课时），与「预警学员数」和学员管理同一口径 */
 import { useEffect, useRef, useState, type RefObject } from 'react'
@@ -12,14 +13,15 @@ import {
   CheckCircleOutlined, TeamOutlined, WarningOutlined, PayCircleOutlined,
 } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
-import { dashboardApi } from '@/api/system'
+import { dashboardApi, scheduleApi } from '@/api/system'
 import { alertRowStyle } from '@/utils/alert'
 import { NO_COACH_COLOR, hasNoCoach } from '@/utils/constants'
 import { fmtMoney } from '@/utils/format'
 import { useIsMobile } from '@/utils/responsive'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
-import type { DashboardSummary } from '@/types'
+import Timetable from '@/components/Timetable'
+import { WEEKDAY_NAMES, type DashboardSummary, type Timetable as TimetableData } from '@/types'
 
 const { Text } = Typography
 
@@ -67,10 +69,13 @@ function useChartDayClick(
   }, [ref, dates.length])
 }
 
-/** 一天的课程提醒列表（教练工作台） */
+type ScheduleItem = NonNullable<DashboardSummary['todaySchedule']>[number]
+
+/** 一天的课程提醒列表（教练工作台）。整行可点，进入这一节课的课程详情（v1.5.0） */
 function ScheduleCard(props: { title: string; list: DashboardSummary['todaySchedule'] | undefined; emptyText: string }) {
   const navigate = useNavigate()
   const list = props.list ?? []
+  const open = (c: ScheduleItem) => navigate(`/schedule/class/${c.classId}?date=${c.date}`)
   return (
     <Card
       title={`${props.title}（${list.length} 节）`}
@@ -82,17 +87,49 @@ function ScheduleCard(props: { title: string; list: DashboardSummary['todaySched
       ) : (
         list.map((c) => (
           <div
-            key={c.scheduleId}
-            style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 0', borderBottom: '1px solid #f0f0f0' }}
+            key={`${c.classId}-${c.date}`}
+            role="button"
+            tabIndex={0}
+            style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 0', borderBottom: '1px solid #f0f0f0', cursor: 'pointer' }}
+            onClick={() => open(c)}
+            onKeyDown={(e) => { if (e.key === 'Enter') open(c) }}
           >
-            <Text strong style={{ width: 96, flex: 'none' }}>
-              {c.startTime}{c.endTime ? `–${c.endTime}` : ''}
+            {/* 上课时间前面带周几（V5.0 需求文档） */}
+            <Text strong style={{ flex: 'none' }}>
+              {WEEKDAY_NAMES[c.weekday]} {c.startTime}–{c.endTime}
             </Text>
-            <Tag color="blue">{c.project}</Tag>
-            <Text type="secondary">{c.studentCount} 名学员</Text>
+            <Tag color="blue" style={{ marginRight: 0 }}>{c.project}</Tag>
+            <Text type="secondary" style={{ marginLeft: 'auto', flex: 'none' }}>{c.studentCount} 名学员 ›</Text>
           </div>
         ))
       )}
+    </Card>
+  )
+}
+
+/** 教练工作台「我的课表」（v1.5.0）：本人每周的班级，排版与分馆账号排课页的课表一致 */
+function CoachTimetable() {
+  const navigate = useNavigate()
+  const narrow = useIsMobile()
+  const [data, setData] = useState<TimetableData | null>(null)
+  const [loading, setLoading] = useState(true)
+  useEffect(() => {
+    scheduleApi.timetable().then(setData).catch(() => undefined).finally(() => setLoading(false))
+  }, [])
+  return (
+    <Card
+      title="我的课表"
+      extra={<Button type="link" size="small" onClick={() => navigate('/schedule')}>去排课</Button>}
+      // 手机上收窄卡片内边距，七列课表才放得下、不用横向滑动
+      styles={narrow ? { body: { padding: '12px 8px' } } : undefined}
+    >
+      <Timetable
+        data={data}
+        loading={loading}
+        emptyText="这一周没有排课"
+        onSelect={(cell, date) => navigate(`/schedule/class/${cell.classId}?date=${date}`)}
+      />
+      <Text type="secondary" style={{ fontSize: 12 }}>点格子查看课程详情（学员姓名、上课时间、课程类型）</Text>
     </Card>
   )
 }
@@ -209,13 +246,19 @@ export default function Dashboard() {
           </Col>
         </Row>
 
-        {/* 今日 / 明日上课提醒：课程类型、时间、学员数（数据来自「排课」） */}
+        {/* 今日 / 明日上课提醒：周几、时间、课程类型、学员数；整行可点进课程详情（数据来自「排课」） */}
         <Row gutter={16} style={{ marginTop: 16 }}>
           <Col xs={24} lg={12}>
             <ScheduleCard title="今日课程" list={data?.todaySchedule} emptyText="今天没有排课" />
           </Col>
           <Col xs={24} lg={12}>
             <ScheduleCard title="明日课程" list={data?.tomorrowSchedule} emptyText="明天没有排课" />
+          </Col>
+        </Row>
+
+        <Row gutter={16} style={{ marginTop: 16 }}>
+          <Col xs={24}>
+            <CoachTimetable />
           </Col>
         </Row>
 

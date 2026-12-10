@@ -1,6 +1,7 @@
 /** 教练管理（PRD FR-04 / 4.4）：教练账号 CRUD + 停用 + 学员指派。
  *  v1.4.0：点教练姓名看详情（今日课程 / 当月消课 / 续费 / 所属学员）；指派可在原归属上增减（一名学员可多名教练）；
- *  超管可删除教练（需超管登录密码），名下学员全部释放并在学员管理里标蓝色 */
+ *  超管可删除教练（需超管登录密码），名下学员全部释放并在学员管理里标蓝色。
+ *  v1.5.0：数据按分馆隔离——分馆长只看本馆教练；超管看全部，分馆多于一个时可按分馆筛选、新建教练时指定分馆 */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Button, Checkbox, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography, message,
@@ -8,6 +9,7 @@ import {
 import type { ColumnsType } from 'antd/es/table'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import { coachApi, studentApi } from '@/api/students'
+import { branchApi } from '@/api/system'
 import { useAuthStore } from '@/stores/auth'
 import { NO_COACH_COLOR, NO_COACH_LABEL, coachIdsOf, hasNoCoach } from '@/utils/constants'
 import { fmtDateTime } from '@/utils/format'
@@ -15,7 +17,7 @@ import { mobileColumns, useIsMobile } from '@/utils/responsive'
 import PageCard from '@/components/PageCard'
 import SuperPasswordModal from '@/components/SuperPasswordModal'
 import CoachDetailDrawer from './CoachDetailDrawer'
-import type { AccountDeleteResult, Coach, Student } from '@/types'
+import type { AccountDeleteResult, Branch, Coach, Student } from '@/types'
 
 const { Text } = Typography
 
@@ -24,6 +26,8 @@ interface CoachForm {
   phone: string
   initialPassword?: string
   remark?: string
+  /** 所属分馆（v1.5.0，仅超管；不传取超管自己的分馆） */
+  branchId?: number
 }
 
 export default function Coaches() {
@@ -33,7 +37,14 @@ export default function Coaches() {
   const [formOpen, setFormOpen] = useState(false)
   const [form] = Form.useForm<CoachForm>()
   const [keyword, setKeyword] = useState('')
+  // 超管按分馆筛选（v1.5.0）；只有一个分馆时不显示
+  const [branchId, setBranchId] = useState<number | undefined>()
+  const [branches, setBranches] = useState<Branch[]>([])
   const isMobile = useIsMobile()
+
+  useEffect(() => {
+    if (isSuper) branchApi.list().then(setBranches).catch(() => undefined)
+  }, [isSuper])
 
   // 教练详情（v1.4.0）
   const [detail, setDetail] = useState<Coach | null>(null)
@@ -54,13 +65,13 @@ export default function Coaches() {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      setRows(await coachApi.list(keyword || undefined))
+      setRows(await coachApi.list(keyword || undefined, isSuper ? branchId : undefined))
     } catch {
       /* 拦截器已提示 */
     } finally {
       setLoading(false)
     }
-  }, [keyword])
+  }, [keyword, branchId, isSuper])
 
   useEffect(() => {
     load()
@@ -247,6 +258,17 @@ export default function Coaches() {
       tools={
         <>
           <Input.Search size="small" style={{ width: 160 }} placeholder="姓名/手机号" allowClear onSearch={setKeyword} />
+          {isSuper && branches.length > 1 && (
+            <Select
+              size="small"
+              style={{ width: 120 }}
+              placeholder="全部分馆"
+              allowClear
+              value={branchId}
+              onChange={setBranchId}
+              options={branches.map((b) => ({ label: b.name, value: b.id }))}
+            />
+          )}
           <Button size="small" icon={<ReloadOutlined />} onClick={load}>刷新</Button>
           <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建教练</Button>
         </>
@@ -291,6 +313,11 @@ export default function Coaches() {
           >
             <Input.Password />
           </Form.Item>
+          {isSuper && branches.length > 1 && (
+            <Form.Item name="branchId" label="所属分馆 *" rules={[{ required: true, message: '请选择分馆' }]}>
+              <Select placeholder="请选择分馆" options={branches.filter((b) => b.status === 1).map((b) => ({ label: b.name, value: b.id }))} />
+            </Form.Item>
+          )}
           <Form.Item name="remark" label="备注">
             <Input.TextArea rows={2} maxLength={200} />
           </Form.Item>

@@ -1,7 +1,8 @@
 /** 账号管理（PRD FR-13 / 4.12）：账号列表、启停、重置密码；超管可创建分馆长账号。
  *  v1.2.0：教练账号在「教练管理」创建、学员账号随新增学员自动开通（账号=姓名、初始密码 123），
  *  这里不再手工建这两类账号（原「新建账号」因前后端字段不匹配实际不可用）；学员账号重置密码统一重置为 123。
- *  v1.4.0：超管可删除账号（需输入超管登录密码；「停用」保留）——教练账号会释放名下学员，学员账号只收回登录 */
+ *  v1.4.0：超管可删除账号（需输入超管登录密码；「停用」保留）——教练账号会释放名下学员，学员账号只收回登录。
+ *  v1.5.0：数据按分馆隔离，超管新建分馆长时指定所辖分馆 */
 import { useCallback, useEffect, useState } from 'react'
 import {
   Button, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography, message,
@@ -9,13 +10,14 @@ import {
 import type { ColumnsType, TablePaginationConfig } from 'antd/es/table'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import { accountApi } from '@/api/auth'
+import { branchApi } from '@/api/system'
 import { useAuthStore } from '@/stores/auth'
 import { NO_COACH_COLOR } from '@/utils/constants'
 import { fmtDateTime } from '@/utils/format'
 import { mobileColumns, useIsMobile } from '@/utils/responsive'
 import PageCard from '@/components/PageCard'
 import SuperPasswordModal from '@/components/SuperPasswordModal'
-import { ROLE_LABEL, type Account, type AccountDeleteResult, type Role } from '@/types'
+import { ROLE_LABEL, type Account, type AccountDeleteResult, type Branch, type Role } from '@/types'
 
 const { Text } = Typography
 
@@ -23,6 +25,8 @@ interface AccountForm {
   username: string
   realName: string
   initialPassword: string
+  /** 所辖分馆（v1.5.0） */
+  branchId?: number
 }
 
 export default function SystemUsers() {
@@ -38,6 +42,12 @@ export default function SystemUsers() {
   const [deleting, setDeleting] = useState<Account | null>(null)
   const [form] = Form.useForm<AccountForm>()
   const isMobile = useIsMobile()
+  // 分馆多于一个时，新建分馆长要选所辖分馆（v1.5.0）
+  const [branches, setBranches] = useState<Branch[]>([])
+
+  useEffect(() => {
+    if (isSuper) branchApi.list().then(setBranches).catch(() => undefined)
+  }, [isSuper])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -69,6 +79,7 @@ export default function SystemUsers() {
         username: values.username.trim(),
         realName: values.realName.trim(),
         password: values.initialPassword,
+        branchId: values.branchId,
       })
       message.success(`分馆长账号 ${created.username} 已创建，初始密码：${created.initialPassword}（请线下告知本人）`)
       setCreateOpen(false)
@@ -242,6 +253,15 @@ export default function SystemUsers() {
           <Form.Item name="realName" label="姓名 *" rules={[{ required: true, message: '姓名不能为空' }]}>
             <Input maxLength={50} />
           </Form.Item>
+          {isSuper && branches.length > 1 && (
+            <Form.Item
+              name="branchId" label="所辖分馆 *"
+              extra="分馆长登录后只看得到这个分馆的学员、教练和积分等数据"
+              rules={[{ required: true, message: '请选择分馆' }]}
+            >
+              <Select placeholder="请选择分馆" options={branches.filter((b) => b.status === 1).map((b) => ({ label: b.name, value: b.id }))} />
+            </Form.Item>
+          )}
           <Form.Item
             name="initialPassword" label="初始密码 *"
             extra="默认 123456，可修改（至少 6 位）；创建时下发给本人，可直接登录使用（PRD 3.3 规则 2）"

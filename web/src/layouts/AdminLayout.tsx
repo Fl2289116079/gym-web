@@ -14,6 +14,7 @@ import { authApi } from '@/api/auth'
 import { ROLE_LABEL } from '@/types'
 import { useIsMobile } from '@/utils/responsive'
 import MonthlyBackupReminder from '@/components/MonthlyBackupReminder'
+import NotificationBell from '@/components/NotificationBell'
 
 const { Sider, Header, Content } = Layout
 
@@ -46,7 +47,8 @@ const MENU: MenuDef[] = [
       { key: '/system/users', label: '账号管理', roles: MANAGERS },
       { key: '/system/dict', label: '字典管理', roles: MANAGERS },
       { key: '/system/config', label: '阈值配置', roles: MANAGERS },
-      // 操作日志与更新日志/回档仅超管可见（服务端同步限定）
+      // 分馆管理、操作日志与更新日志/回档仅超管可见（服务端同步限定）
+      { key: '/system/branches', label: '分馆管理', roles: ['SUPER_ADMIN'] },
       { key: '/system/logs', label: '操作日志', roles: ['SUPER_ADMIN'] },
       { key: '/system/versions', label: '更新日志与回档', roles: ['SUPER_ADMIN'] },
     ],
@@ -171,6 +173,8 @@ export default function AdminLayout() {
             />
           )}
           <Space>
+            {/* 站内通知（v1.5.0）：学员请假、新约课、候补补进、有人没能自动签到 */}
+            <NotificationBell />
             <Button
               type="text"
               aria-label="修改密码"

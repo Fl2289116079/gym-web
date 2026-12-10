@@ -1,13 +1,16 @@
 /** 学员新增/编辑表单（PRD 4.3 学员档案字段表）。
  *  v1.2.0：所属教练必填；可选「不限次卡（半年卡）」；学员账号自动开通（账号=姓名、初始密码 123），不再手工录入登录手机号。
- *  v1.4.0：所属教练可多选（一名学员可同时指派多名教练），编辑时可在原归属基础上增减 */
-import { useEffect } from 'react'
+ *  v1.4.0：所属教练可多选（一名学员可同时指派多名教练），编辑时可在原归属基础上增减。
+ *  v1.5.0：新增「课程时间」——选每周固定上的班级，选课后课程结束系统自动签到扣课时（V5.0 需求文档） */
+import { useEffect, useState } from 'react'
 import { DatePicker, Form, Input, InputNumber, Modal, Radio, Select, Typography, message } from 'antd'
 import dayjs, { Dayjs } from 'dayjs'
 import { studentApi } from '@/api/students'
+import { scheduleApi } from '@/api/system'
+import { classLabel } from '@/components/Timetable'
 import { useDictStore } from '@/stores/dict'
 import { useAuthStore } from '@/stores/auth'
-import type { Coach, Student, StudentSave } from '@/types'
+import type { Coach, ScheduleClass, Student, StudentSave } from '@/types'
 
 const { Text } = Typography
 
@@ -22,6 +25,8 @@ interface FormValues {
   lessonType: string
   /** 教练新增时不填（服务端固定为本人） */
   coachIds?: number[]
+  /** 固定班级（v1.5.0「课程时间」）；空数组表示不选班 */
+  classIds?: number[]
   remark?: string
 }
 
@@ -38,9 +43,22 @@ export default function StudentFormModal(props: {
   const isCoach = role === 'COACH'
   const [form] = Form.useForm<FormValues>()
   const isEdit = student !== null
+  // 可选的班级（启用中的；教练拿到的是自己教的班）
+  const [classes, setClasses] = useState<ScheduleClass[]>([])
 
   useEffect(() => {
     if (!props.open) return
+    scheduleApi
+      .options()
+      .then((opts) => {
+        setClasses(opts)
+        // 已停用的班不在选项里：编辑时只保留还选得到的，免得下拉框显示成裸数字
+        if (isEdit && student) {
+          const pickable = new Set(opts.map((c) => String(c.classId)))
+          form.setFieldValue('classIds', (student.classes ?? []).filter((c) => pickable.has(String(c.classId))).map((c) => c.classId))
+        }
+      })
+      .catch(() => undefined)
     if (student) {
       form.setFieldsValue({
         name: student.name,
@@ -53,6 +71,7 @@ export default function StudentFormModal(props: {
         lessonType: student.lessonType,
         // 老数据只有一名主教练：接口会给 coachIds；拿不到时退回 coachId。released 学员（无教练）为空数组，须重新指派
         coachIds: student.coachIds?.length ? student.coachIds : student.coachId ? [student.coachId] : [],
+        classIds: (student.classes ?? []).map((c) => c.classId),
         remark: student.remark,
       })
     } else {
@@ -65,9 +84,10 @@ export default function StudentFormModal(props: {
         expireDate: dayjs().add(3, 'month'),
         project: dict.projects[0]?.label,
         lessonType: dict.lessonTypes[0]?.label,
+        classIds: [],
       })
     }
-  }, [props.open, student, form, dict])
+  }, [props.open, student, form, dict, isEdit])
 
   const unlimited = Form.useWatch('unlimited', form) ?? false
 
@@ -84,6 +104,7 @@ export default function StudentFormModal(props: {
       registrationPrice: values.registrationPrice,
       // 教练新增学员时不传，服务端把所属教练固定为本人
       coachIds: values.coachIds,
+      classIds: values.classIds ?? [],
       remark: values.remark?.trim() ?? '',
     }
     try {
@@ -191,6 +212,19 @@ export default function StudentFormModal(props: {
             />
           </Form.Item>
         )}
+        <Form.Item
+          name="classIds" label="课程时间"
+          extra="选课后，学员每周按这个时间上课，课程结束后系统自动签到并扣课时；约课时只能调到课表里已有的班级。可多选，也可以先不选"
+        >
+          <Select
+            mode="multiple"
+            placeholder={classes.length ? '请选择班级' : '还没有排课，请先在「排课」里新增'}
+            disabled={classes.length === 0}
+            maxTagCount="responsive"
+            optionFilterProp="label"
+            options={classes.map((c) => ({ label: classLabel(c), value: c.classId }))}
+          />
+        </Form.Item>
         <Form.Item name="remark" label="备注">
           <Input.TextArea rows={2} maxLength={200} placeholder="选填" />
         </Form.Item>

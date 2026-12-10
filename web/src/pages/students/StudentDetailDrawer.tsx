@@ -1,17 +1,19 @@
 /** 学员详情抽屉（PRD 4.3 学员详情）：基本信息 + 续费历史 + 消课历史 + 调整留痕 + 积分记录。
  *  v1.2.0：不限次卡（课时处显示「不限次」）、学员账号、消课历史带「消课数」且不限次学员只显示签到时间。
- *  v1.4.0：多名所属教练、未设置教练标蓝、该学员全部消课记录导出（xlsx） */
+ *  v1.4.0：多名所属教练、未设置教练标蓝、该学员全部消课记录导出（xlsx）。
+ *  v1.5.0：基本信息里显示「课程时间」（固定班级），可在这里改选班级；约课只是临时的，要长期换课在这里改 */
 import { useEffect, useState } from 'react'
-import { Button, Descriptions, Divider, Drawer, Space, Spin, Table, Tag, Typography } from 'antd'
+import { Button, Descriptions, Divider, Drawer, Modal, Select, Space, Spin, Table, Tag, Typography, message } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { DownloadOutlined } from '@ant-design/icons'
 import { studentApi } from '@/api/students'
-import { exportApi } from '@/api/system'
+import { exportApi, scheduleApi } from '@/api/system'
+import { classLabel } from '@/components/Timetable'
 import { useAuthStore } from '@/stores/auth'
 import { getAlerts, alertTags, useThreshold } from '@/utils/alert'
 import { NO_COACH_COLOR, NO_COACH_LABEL, POINT_COLOR, hasNoCoach } from '@/utils/constants'
 import { fmtDate, fmtDateTime, fmtMoney } from '@/utils/format'
-import type { AdjustLog, Consumption, Renewal, Student } from '@/types'
+import { SOURCE_LABEL, type AdjustLog, type Consumption, type Renewal, type ScheduleClass, type Student, type StudentClass } from '@/types'
 import PointSection from './PointSection'
 
 const { Text } = Typography
@@ -31,7 +33,34 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
   const [loading, setLoading] = useState(false)
   // 积分余额单独持有：抽屉内调整积分后要立刻反映，而 props.student 是打开时的列表行快照
   const [pointCount, setPointCount] = useState(student.pointCount ?? 0)
+  // 课程时间（固定班级）：改选后立刻在这里反映，不等列表刷新
+  const [classes, setClasses] = useState<StudentClass[]>(student.classes ?? [])
+  const [classEditOpen, setClassEditOpen] = useState(false)
+  const [classOptions, setClassOptions] = useState<ScheduleClass[]>([])
+  const [picking, setPicking] = useState<number[]>([])
+  const [savingClasses, setSavingClasses] = useState(false)
   const threshold = useThreshold()
+
+  const openClassEdit = () => {
+    setPicking(classes.map((c) => c.classId))
+    setClassEditOpen(true)
+    scheduleApi.options().then(setClassOptions).catch(() => undefined)
+  }
+
+  const saveClasses = async () => {
+    setSavingClasses(true)
+    try {
+      const next = await studentApi.setClasses(student.id, picking)
+      setClasses(next)
+      setClassEditOpen(false)
+      message.success('课程时间已更新')
+      props.onSaved()
+    } catch {
+      /* 拦截器已提示 */
+    } finally {
+      setSavingClasses(false)
+    }
+  }
 
   useEffect(() => {
     let alive = true
@@ -103,7 +132,7 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
     { title: '课时类型', dataIndex: 'lessonType', width: 90 },
     { title: '项目', dataIndex: 'project', width: 85 },
     { title: '教练', dataIndex: 'coachName', width: 85, render: (v: string | null) => v ?? '-' },
-    { title: '来源', dataIndex: 'source', width: 85 },
+    { title: '来源', dataIndex: 'source', width: 85, render: (v: Consumption['source']) => SOURCE_LABEL[v] ?? v },
   ]
 
   const adjustColumns: ColumnsType<AdjustLog> = [
@@ -158,6 +187,23 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
                 ? '未开通'
                 : `${student.accountName ?? ''}（${student.accountStatus === 1 ? '启用' : '停用'}）`,
             },
+            {
+              key: 'classes', label: '课程时间',
+              children: (
+                <Space size={[4, 4]} wrap>
+                  {classes.length === 0 ? (
+                    <Text type="secondary">未选班</Text>
+                  ) : (
+                    classes.map((c) => (
+                      <Tag key={String(c.classId)} color={c.status === 1 ? 'blue' : 'default'}>
+                        {classLabel(c)}{c.status === 1 ? '' : '（已停用）'}
+                      </Tag>
+                    ))
+                  )}
+                  <Button size="small" type="link" style={{ padding: 0 }} onClick={openClassEdit}>修改</Button>
+                </Space>
+              ),
+            },
             { key: 'created', label: '报名时间', children: fmtDateTime(student.createdAt) },
             { key: 'alert', label: '预警状态', children: tags.length ? tags.map((t) => <Tag key={t} color="orange">{t}</Tag>) : '正常' },
             { key: 'remark', label: '备注', children: student.remark || '-' },
@@ -202,6 +248,30 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
             <Table rowKey="id" size="small" columns={adjustColumns} dataSource={adjustLogs} pagination={false} scroll={{ x: 600 }} />
           </>
         )}
+
+        <Modal
+          open={classEditOpen}
+          title={`修改课程时间 - ${student.name}`}
+          onCancel={() => setClassEditOpen(false)}
+          onOk={saveClasses}
+          confirmLoading={savingClasses}
+          okText="保存"
+          destroyOnClose
+        >
+          <Select
+            mode="multiple"
+            style={{ width: '100%' }}
+            placeholder="请选择班级"
+            maxTagCount="responsive"
+            optionFilterProp="label"
+            value={picking}
+            onChange={setPicking}
+            options={classOptions.map((c) => ({ label: classLabel(c), value: c.classId }))}
+          />
+          <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 8 }}>
+            这是每周固定上的班级，长期有效；学员端约课只临时改当次课程，不影响这里。
+          </Text>
+        </Modal>
 
         <Divider orientation="left" plain>积分记录</Divider>
         <PointSection

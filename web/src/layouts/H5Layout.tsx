@@ -2,12 +2,13 @@
  *  导航栏放在页面顶部（v1.2.0「菜单上移」：固定在底部时容易被手机浏览器的工具栏挡住，不方便看），
  *  右上角是带边框的「退出登录」按钮（原来是一行灰色文字，鼠标移上去没有手型、也看不出能点） */
 import { useEffect } from 'react'
-import { Button, Tabs, Typography } from 'antd'
-import { HomeOutlined, FileTextOutlined, PayCircleOutlined, GiftOutlined, LogoutOutlined } from '@ant-design/icons'
+import { Button, Space, Tabs, Typography } from 'antd'
+import { HomeOutlined, FileTextOutlined, PayCircleOutlined, GiftOutlined, LogoutOutlined, CalendarOutlined } from '@ant-design/icons'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { authApi } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
+import NotificationBell from '@/components/NotificationBell'
 
 const { Text } = Typography
 const SYSTEM_TITLE = '教务统一管理系统'
@@ -17,6 +18,8 @@ const ITEMS = [
   { key: '/h5/records', label: '消课记录', icon: <FileTextOutlined /> },
   { key: '/h5/renewals', label: '续费记录', icon: <PayCircleOutlined /> },
   { key: '/h5/points', label: '积分', icon: <GiftOutlined /> },
+  // 约课 / 调课（v1.5.0）
+  { key: '/h5/booking', label: '约课', icon: <CalendarOutlined /> },
 ]
 
 export default function H5Layout() {
@@ -51,11 +54,16 @@ export default function H5Layout() {
           }}
         >
           <Text strong style={{ fontSize: 15 }}> {SYSTEM_TITLE}</Text>
-          <Button size="small" icon={<LogoutOutlined />} onClick={handleLogout}>
-            退出登录
-          </Button>
+          <Space size={4}>
+            {/* 站内通知（v1.5.0）：候补成功、自动签到结果 */}
+            <NotificationBell size="small" />
+            <Button size="small" icon={<LogoutOutlined />} onClick={handleLogout}>
+              退出登录
+            </Button>
+          </Space>
         </div>
         <Tabs
+          className="h5-tabs"
           activeKey={location.pathname}
           items={ITEMS}
           centered
