@@ -15,6 +15,10 @@ public class StudentVO {
     private String name;
     private String birthDate;
     private String parentPhone;
+    /** 学员卡号（v1.6.0，选填） */
+    private String cardNo;
+    /** 性别：男/女（v1.6.0，选填；未填写为空） */
+    private String gender;
     /** 学员端登录账号（=姓名，重名时带序号）；未开通时为空 */
     private String accountName;
     private String project;
@@ -63,6 +67,8 @@ public class StudentVO {
         v.setName(s.getName());
         v.setBirthDate(s.getBirthDate() == null ? null : s.getBirthDate().toString());
         v.setParentPhone(s.getParentPhone());
+        v.setCardNo(s.getCardNo());
+        v.setGender(s.getGender());
         v.setProject(s.getProject());
         v.setLessonCount(s.getLessonCount());
         v.setUnlimited(s.hasUnlimitedCard());

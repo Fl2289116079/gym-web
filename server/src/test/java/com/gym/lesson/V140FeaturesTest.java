@@ -13,6 +13,7 @@ import com.gym.lesson.dto.StudentQueryDTO;
 import com.gym.lesson.dto.StudentUpsertDTO;
 import com.gym.lesson.entity.Coach;
 import com.gym.lesson.entity.ConsumptionRecord;
+import com.gym.lesson.entity.GymBranch;
 import com.gym.lesson.entity.Student;
 import com.gym.lesson.entity.StudentCoach;
 import com.gym.lesson.entity.SysConfig;
@@ -49,6 +50,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
@@ -94,6 +96,8 @@ class V140FeaturesTest extends ServiceTestBase {
     private StudentImportService importService;
     @Autowired
     private com.gym.lesson.service.AuthService authService;
+    @Autowired
+    private com.gym.lesson.mapper.GymBranchMapper branchMapper;
 
     // ==================== 工具 ====================
 
@@ -503,63 +507,136 @@ class V140FeaturesTest extends ServiceTestBase {
 
     @Test
     void importStudentsFromTemplateFile() throws Exception {
-        Coach a = insertCoach("导入甲");
-        Coach b = insertCoach("导入乙");
-        String expire = LocalDate.now().plusMonths(6).toString();
+        // 预置一名本馆在册学员（带教练/项目/课时类型/到期），验证覆盖更新只动文件里填了的字段
+        Coach keptCoach = insertCoach("在册教练");
+        Student kept = insertStudent("在册学员", 9, keptCoach.getId());
+        studentMapper.update(null, new LambdaUpdateWrapper<Student>()
+                .eq(Student::getId, kept.getId())
+                .set(Student::getParentPhone, "13911111111")
+                .set(Student::getExpireDate, LocalDate.of(2027, 1, 31))
+                .set(Student::getRemark, "旧备注"));
+
         List<List<String>> rows = List.of(
-                List.of("导入一号", "13800000001", "跆拳道", "课时卡", "20", "2000", expire, "1小时/次", "导入甲、导入乙", ""),
-                List.of("导入二号", "13800000002", "空手道", "不限次卡", "", "1800", "2027/6/30", "1.5小时/次", a.getPhone(), "用手机号匹配教练"),
-                List.of("导入三号", "13800000003", "跆拳道", "课时卡", "20", "2000", "2027-06-30", "1小时/次", "不存在的教练", ""));
+                // 全字段的行：卡号/教练列/性别/生日/报名时间都给上（教练列暂不自动关联）
+                List.of("导入一号", "13800000001", "6008561160", "胡教练", "男", "2016-06-13", "", "", "备注一", "2025-06-15 18:08"),
+                // 只填必填的行
+                List.of("导入二号", "13800000002", "", "", "", "", "", "", "", ""),
+                // 覆盖更新的行：姓名+手机号与在册学员相同，只填到期与备注
+                List.of("在册学员", "13911111111", "", "", "", "", "2027-12-31", "", "新备注", ""),
+                // 性别不合法的行：整份文件不导入
+                List.of("导入三号", "13800000003", "", "", "未知", "", "", "", "", ""));
 
         // 有一行错误：整份都不导入，错误按行号返回
-        StudentImportResultVO failed = importService.importStudents(manager(), xlsx(rows));
-        assertEquals(3, failed.getTotal());
+        StudentImportResultVO failed = importService.importStudents(manager(), null, xlsx(rows));
+        assertEquals(4, failed.getTotal());
         assertEquals(0, failed.getImported());
         assertEquals(1, failed.getErrors().size());
-        assertEquals(4, failed.getErrors().get(0).getRow(), "Excel 行号（表头是第 1 行）");
+        assertEquals(5, failed.getErrors().get(0).getRow(), "Excel 行号（表头是第 1 行）");
         assertEquals("导入三号", failed.getErrors().get(0).getName());
-        assertEquals(0, studentMapper.selectCount(null), "有错时一行都不导入");
+        assertEquals(1, studentMapper.selectCount(null), "有错时一行都不导入");
 
-        // 改正后重传：两行导入；多教练、手机号匹配教练、文本日期、不限次卡都生效；自动开通账号
-        StudentImportResultVO ok = importService.importStudents(manager(), xlsx(rows.subList(0, 2)));
+        // 改正后重传：三行成功——两行新增、一行覆盖更新
+        List<List<String>> okRows = List.of(rows.get(0), rows.get(1), rows.get(2));
+        StudentImportResultVO ok = importService.importStudents(manager(), null, xlsx(okRows));
         assertEquals(2, ok.getImported());
+        assertEquals(1, ok.getUpdated());
+        assertEquals(1, ok.getUpdatedRows().size());
         assertTrue(ok.getErrors().isEmpty());
-        assertTrue(ok.getSkipped().isEmpty(), "首次导入没有跳过");
+        assertEquals(3, studentMapper.selectCount(null), "重复行是覆盖更新，不产生新学员（1 预置 + 2 新增）");
+
+        // 新增行：卡号/性别/生日入库、报名时间写入 createdAt、无教练、账号自动开通
         Student one = studentMapper.selectOne(new LambdaQueryWrapper<Student>().eq(Student::getName, "导入一号"));
-        assertEquals(List.of(a.getId(), b.getId()), coachIdsOf(one.getId()));
-        assertEquals(a.getId(), one.getCoachId());
-        assertEquals(20, one.getLessonCount());
+        assertEquals("6008561160", one.getCardNo());
+        assertEquals("男", one.getGender());
+        assertEquals(LocalDate.of(2016, 6, 13), one.getBirthDate());
+        assertNull(one.getExpireDate(), "到期时间没填就是未设置");
+        assertEquals(0, one.getLessonCount(), "剩余课时没填按 0");
+        assertNull(one.getProject(), "项目旧表里没有，留空待补");
+        assertNull(one.getLessonType());
+        assertEquals(0, one.getRegistrationPrice().compareTo(BigDecimal.ZERO));
+        assertNull(one.getCoachId(), "教练列暂不自动关联");
+        assertEquals(List.of(), coachIdsOf(one.getId()));
+        assertEquals(LocalDateTime.of(2025, 6, 15, 18, 8), one.getCreatedAt(), "报名时间写入 createdAt");
         assertEquals("导入一号", userService.accountOfStudent(one.getId()).getUsername());
+        assertEquals(Long.valueOf(1L), one.getBranchId(), "分馆长导入落到本馆");
+
         Student two = studentMapper.selectOne(new LambdaQueryWrapper<Student>().eq(Student::getName, "导入二号"));
-        assertTrue(two.hasUnlimitedCard());
-        assertEquals(a.getId(), two.getCoachId());
-        assertEquals(LocalDate.of(2027, 6, 30), two.getExpireDate());
+        assertNull(two.getCardNo());
+        assertNull(two.getGender());
 
-        // 同一份再传一次：全部跳过，不产生重复学员
-        StudentImportResultVO again = importService.importStudents(manager(), xlsx(rows.subList(0, 2)));
+        // 覆盖更新行：只更新文件里填了的字段（到期/备注），项目/课时/价格/教练/账号/报名时间都保留
+        Student keptAfter = studentMapper.selectById(kept.getId());
+        assertEquals(LocalDate.of(2027, 12, 31), keptAfter.getExpireDate(), "文件里填了的字段覆盖");
+        assertEquals("新备注", keptAfter.getRemark());
+        assertEquals("跆拳道", keptAfter.getProject(), "文件里空着的字段保留系统原值");
+        assertEquals("1小时/次", keptAfter.getLessonType());
+        assertEquals(9, keptAfter.getLessonCount());
+        assertEquals(keptCoach.getId(), keptAfter.getCoachId());
+        assertNull(userService.accountOfStudent(kept.getId()), "覆盖更新不额外开通账号");
+
+        // 同一份再传一次：仍然只是覆盖，数量不变
+        StudentImportResultVO again = importService.importStudents(manager(), null, xlsx(okRows));
         assertEquals(0, again.getImported());
-        assertEquals(2, again.getSkipped().size());
-        assertEquals(2, studentMapper.selectCount(null));
+        assertEquals(3, again.getUpdated());
+        assertEquals(3, studentMapper.selectCount(null));
 
-        // 文件内重复、缺必填项也是按行报错
-        StudentImportResultVO dup = importService.importStudents(manager(), xlsx(List.of(
+        // 文件内姓名+手机号重复按行报错
+        StudentImportResultVO dup = importService.importStudents(manager(), null, xlsx(List.of(
                 rows.get(0),
-                List.of("导入一号", "13800000001", "跆拳道", "课时卡", "20", "2000", expire, "1小时/次", "导入甲", ""),
-                List.of("缺教练学员", "13800000009", "跆拳道", "课时卡", "20", "2000", expire, "1小时/次", "", ""),
-                List.of("课时不是整数", "13800000010", "跆拳道", "课时卡", "2.5", "2000", expire, "1小时/次", "导入甲", ""))));
+                List.of("导入一号", "13800000001", "", "", "", "", "", "", "", ""))));
         assertEquals(0, dup.getImported());
-        assertEquals(3, dup.getErrors().size());
+        assertEquals(1, dup.getErrors().size());
+        assertTrue(dup.getErrors().get(0).getReason().contains("重复"));
 
-        // 教练不能导入；非模板文件、缺列的文件给出中文提示
+        // 教练不能导入；分馆长不能导入到别的分馆；超管必须指定分馆
+        Coach anyCoach = insertCoach("导入教练");
         assertThrows(BusinessException.class,
-                () -> importService.importStudents(coach(a.getId()), xlsx(rows.subList(0, 1))));
+                () -> importService.importStudents(coach(anyCoach.getId()), null, xlsx(okRows)));
+        GymBranch branch = new GymBranch();
+        branch.setName("导入测试分馆");
+        branch.setStatus(1);
+        branchMapper.insert(branch);
+        BusinessException cross = assertThrows(BusinessException.class,
+                () -> importService.importStudents(manager(), branch.getId(), xlsx(okRows)));
+        assertTrue(cross.getMessage().contains("本馆"), cross.getMessage());
+        // superOp() 会插一条超管账号：只建一次，下面两处复用
+        LoginUser superOp = superOp();
+        BusinessException noBranch = assertThrows(BusinessException.class,
+                () -> importService.importStudents(superOp, null, xlsx(okRows)));
+        assertTrue(noBranch.getMessage().contains("请选择要导入的分馆"), noBranch.getMessage());
+
+        // 超管指定分馆：新学员落到所选分馆
+        StudentImportResultVO bySuper = importService.importStudents(superOp, branch.getId(),
+                xlsx(List.of(List.of("超管导入学员", "13800000009", "", "", "", "", "", "", "", ""))));
+        assertEquals(1, bySuper.getImported());
+        assertEquals(branch.getId(), studentMapper.selectOne(
+                new LambdaQueryWrapper<Student>().eq(Student::getName, "超管导入学员")).getBranchId());
+
+        // 非模板文件、认不出表头、缺列的文件给出中文提示
         assertThrows(BusinessException.class,
-                () -> importService.importStudents(manager(), new ByteArrayInputStream("not an excel file".getBytes())));
+                () -> importService.importStudents(manager(), null, new ByteArrayInputStream("not an excel file".getBytes())));
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        EasyExcel.write(bos).sheet("学员").head(List.of(List.of("姓名"), List.of("随便"))).doWrite(List.of());
+        EasyExcel.write(bos).sheet("学员")
+                .head(List.of(List.of("随便一"), List.of("随便二"), List.of("随便三"))).doWrite(List.of());
+        BusinessException noHead = assertThrows(BusinessException.class,
+                () -> importService.importStudents(manager(), null, new ByteArrayInputStream(bos.toByteArray())));
+        assertTrue(noHead.getMessage().contains("没有找到表头"), noHead.getMessage());
+        ByteArrayOutputStream missing = new ByteArrayOutputStream();
+        EasyExcel.write(missing).sheet("学员")
+                .head(List.of(List.of("学员姓名"), List.of("手机号码"), List.of("生日"))).doWrite(List.of());
         BusinessException bad = assertThrows(BusinessException.class,
-                () -> importService.importStudents(manager(), new ByteArrayInputStream(bos.toByteArray())));
+                () -> importService.importStudents(manager(), null, new ByteArrayInputStream(missing.toByteArray())));
         assertTrue(bad.getMessage().contains("缺少列"), bad.getMessage());
+
+        // 旧系统导出文件前面有标题行（第 1 行不是表头）：自动往后找表头
+        ByteArrayOutputStream titled = new ByteArrayOutputStream();
+        EasyExcel.write(titled).sheet("Sheet1")
+                .head(List.of(List.of("学员信息-在读学员")))
+                .doWrite(List.of(StudentImportService.HEADERS, rows.get(1)));
+        StudentImportResultVO withTitle = importService.importStudents(manager(), null, new ByteArrayInputStream(titled.toByteArray()));
+        assertEquals(1, withTitle.getTotal(), "标题行不算数据行");
+        assertEquals(0, withTitle.getImported(), "标题行不影响表头识别");
+        assertEquals(1, withTitle.getUpdated(), "标题行文件同样按姓名+手机号覆盖");
 
         // 空白模板：表头齐全、数据区为空、附填写说明
         ExportService.FileVO tpl = importService.template();
@@ -568,8 +645,8 @@ class V140FeaturesTest extends ServiceTestBase {
             assertEquals(2, wb.getNumberOfSheets());
             Sheet sheet = wb.getSheetAt(0);
             assertEquals(StudentImportService.HEADERS.size(), sheet.getRow(0).getLastCellNum());
-            assertEquals("姓名", sheet.getRow(0).getCell(0).getStringCellValue());
-            assertEquals("所属教练", sheet.getRow(0).getCell(8).getStringCellValue());
+            assertEquals("学员姓名", sheet.getRow(0).getCell(0).getStringCellValue());
+            assertEquals("报名时间", sheet.getRow(0).getCell(9).getStringCellValue());
             assertNull(sheet.getRow(1), "模板是空白的");
             assertTrue(wb.getSheetAt(1).getLastRowNum() >= 5, "填写说明");
         }

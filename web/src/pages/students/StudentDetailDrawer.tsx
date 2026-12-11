@@ -161,7 +161,10 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
           items={[
             { key: 'name', label: '姓名', children: student.name },
             { key: 'phone', label: '家长电话', children: student.parentPhone },
-            { key: 'project', label: '学习项目', children: student.project },
+            { key: 'cardNo', label: '学员卡号', children: student.cardNo || '-' },
+            { key: 'gender', label: '性别', children: student.gender || '-' },
+            // v1.6.0 起可为空：导入的历史学员留空，等续费或编辑档案时补
+            { key: 'project', label: '学习项目', children: student.project || '-' },
             {
               key: 'card', label: '卡类型',
               children: student.unlimited ? <Tag color="purple">不限次卡（半年卡）</Tag> : '课时卡',
@@ -174,7 +177,7 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
             { key: 'points', label: '积分余额', children: <Text strong style={{ color: POINT_COLOR }}>{pointCount} 分</Text> },
             { key: 'expire', label: '到期时间', children: fmtDate(student.expireDate) },
             { key: 'price', label: '报名价格', children: fmtMoney(student.registrationPrice) },
-            { key: 'type', label: '课时类型', children: student.lessonType },
+            { key: 'type', label: '课时类型', children: student.lessonType || '-' },
             {
               key: 'coach', label: '所属教练',
               children: hasNoCoach(student)

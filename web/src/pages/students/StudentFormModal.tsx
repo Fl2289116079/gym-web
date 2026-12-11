@@ -17,6 +17,10 @@ const { Text } = Typography
 interface FormValues {
   name: string
   parentPhone: string
+  /** 学员卡号（v1.6.0，选填） */
+  cardNo?: string
+  /** 性别（v1.6.0，选填） */
+  gender?: string
   project: string
   unlimited: boolean
   lessonCount?: number
@@ -63,12 +67,15 @@ export default function StudentFormModal(props: {
       form.setFieldsValue({
         name: student.name,
         parentPhone: student.parentPhone,
-        project: student.project,
+        cardNo: student.cardNo ?? undefined,
+        gender: student.gender ?? undefined,
+        project: student.project ?? undefined,
         unlimited: student.unlimited,
         lessonCount: student.unlimited ? undefined : student.lessonCount,
         registrationPrice: student.registrationPrice,
-        expireDate: dayjs(student.expireDate),
-        lessonType: student.lessonType,
+        // 导入的历史学员可能没有到期时间/项目/课时类型：留空待补，保存时按必填校验
+        expireDate: student.expireDate ? dayjs(student.expireDate) : undefined,
+        lessonType: student.lessonType ?? undefined,
         // 老数据只有一名主教练：接口会给 coachIds；拿不到时退回 coachId。released 学员（无教练）为空数组，须重新指派
         coachIds: student.coachIds?.length ? student.coachIds : student.coachId ? [student.coachId] : [],
         classIds: (student.classes ?? []).map((c) => c.classId),
@@ -95,6 +102,8 @@ export default function StudentFormModal(props: {
     const data: StudentSave = {
       name: values.name.trim(),
       parentPhone: values.parentPhone.trim(),
+      cardNo: values.cardNo?.trim() || null,
+      gender: values.gender || null,
       project: values.project,
       unlimited: values.unlimited,
       // 不限次卡没有课时余额，不传课时数量（服务端记 0）
@@ -148,6 +157,16 @@ export default function StudentFormModal(props: {
           rules={[{ required: true, message: '家长联系方式不能为空' }]}
         >
           <Input maxLength={20} placeholder="手机/座机" />
+        </Form.Item>
+        <Form.Item name="cardNo" label="学员卡号" rules={[{ max: 50, message: '卡号不能超过 50 个字符' }]}>
+          <Input maxLength={50} placeholder="选填，旧系统实体卡号" />
+        </Form.Item>
+        <Form.Item name="gender" label="性别">
+          <Select
+            allowClear
+            placeholder="选填"
+            options={[{ label: '男', value: '男' }, { label: '女', value: '女' }]}
+          />
         </Form.Item>
         <Form.Item name="project" label="学习项目 *" rules={[{ required: true }]}>
           <Select options={dict.projects.map((p) => ({ label: p.label, value: p.label }))} />
@@ -226,7 +245,7 @@ export default function StudentFormModal(props: {
           />
         </Form.Item>
         <Form.Item name="remark" label="备注">
-          <Input.TextArea rows={2} maxLength={200} placeholder="选填" />
+          <Input.TextArea rows={2} maxLength={500} placeholder="选填" />
         </Form.Item>
       </Form>
       <Text type="secondary" style={{ fontSize: 12 }}>

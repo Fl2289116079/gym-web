@@ -28,6 +28,12 @@ public class StudentUpsertDTO {
     @NotBlank(message = "家长联系方式不能为空")
     private String parentPhone;
 
+    /** 学员卡号（v1.6.0，选填；旧系统迁移来的实体卡号） */
+    private String cardNo;
+
+    /** 性别（v1.6.0，选填）：男 / 女 */
+    private String gender;
+
     @NotBlank(message = "学习项目不能为空")
     private String project;
 

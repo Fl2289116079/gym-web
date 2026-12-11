@@ -12,19 +12,21 @@ export type Threshold = { lowLessonThreshold: number; nearExpireDays: number }
 
 /**
  * 三档预警。不限次卡（v1.2.0）没有课时余额：不触发「课时少」，也不会被当成「无课时」；
- * 临到期与已到期照常按到期时间计算。
+ * 临到期与已到期照常按到期时间计算。到期时间为空（v1.6.0 导入的历史学员）不算临到期/已到期。
  */
 export function getAlerts(
   lessonCount: number,
-  expireDate: string,
-  threshold: Threshold,
+  expireDate?: string | null,
+  threshold?: Threshold,
   unlimited = false,
 ): AlertFlags {
-  const days = dayjs(expireDate).startOf('day').diff(dayjs().startOf('day'), 'day')
+  const low = threshold?.lowLessonThreshold ?? 3
+  const near = threshold?.nearExpireDays ?? 7
+  const days = expireDate ? dayjs(expireDate).startOf('day').diff(dayjs().startOf('day'), 'day') : null
   return {
-    lowLesson: !unlimited && lessonCount <= threshold.lowLessonThreshold,
-    nearExpire: days >= 0 && days <= threshold.nearExpireDays,
-    expired: days < 0,
+    lowLesson: !unlimited && lessonCount <= low,
+    nearExpire: days !== null && days >= 0 && days <= near,
+    expired: days !== null && days < 0,
   }
 }
 

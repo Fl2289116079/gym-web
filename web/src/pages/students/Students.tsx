@@ -141,11 +141,12 @@ export default function Students() {
       render: (v: string, r) => <Text strong style={hasNoCoach(r) ? { color: NO_COACH_COLOR } : undefined}>{v}</Text>,
     },
     { title: '家长电话', dataIndex: 'parentPhone', width: 120 },
-    { title: '项目', dataIndex: 'project', width: 100 },
+    // v1.6.0 起项目/课时类型/到期时间可为空（导入的历史学员留空，等续费或编辑档案时补）
+    { title: '项目', dataIndex: 'project', width: 100, render: (v: string | null) => v || '-' },
     { title: '剩余课时', dataIndex: 'lessonCount', width: 85, render: (_: number, r) => <LessonCell student={r} /> },
     { title: '积分', dataIndex: 'pointCount', width: 70, render: (v: number) => v ?? 0 },
-    { title: '到期时间', dataIndex: 'expireDate', width: 105, render: (v: string, r) => renderExpire(v, r) },
-    { title: '课时类型', dataIndex: 'lessonType', width: 95 },
+    { title: '到期时间', dataIndex: 'expireDate', width: 105, render: (v: string | null, r) => renderExpire(v, r) },
+    { title: '课时类型', dataIndex: 'lessonType', width: 95, render: (v: string | null) => v || '-' },
     ...(isSuper
       ? [{
           title: '分馆', dataIndex: 'branchId', width: 90, ellipsis: true,
@@ -234,7 +235,7 @@ export default function Students() {
   ]
 
   // 整行预警着色（PRD 4.3 规则 5）：通过 onRow 注入样式
-  function renderExpire(v: string, r: Student): React.ReactNode {
+  function renderExpire(v: string | null, r: Student): React.ReactNode {
     const flags = getAlerts(r.lessonCount, r.expireDate, threshold, r.unlimited)
     return flags.expired ? <Text type="danger">{fmtDate(v)}</Text> : fmtDate(v)
   }
@@ -334,7 +335,14 @@ export default function Students() {
         <AdjustModal student={adjustTarget} onCancel={() => setAdjustTarget(null)} onSaved={() => { setAdjustTarget(null); load() }} />
       )}
 
-      {importOpen && <StudentImportModal onCancel={() => setImportOpen(false)} onImported={load} />}
+      {/* 超管导入时选目标分馆；分馆长不传 branches，固定本馆 */}
+      {importOpen && (
+        <StudentImportModal
+          branches={isSuper ? branches.filter((b) => b.status === 1) : []}
+          onCancel={() => setImportOpen(false)}
+          onImported={load}
+        />
+      )}
     </Card>
   )
 }

@@ -21,6 +21,10 @@ public class Student {
     private LocalDate birthDate;
     /** 家长联系方式 */
     private String parentPhone;
+    /** 学员卡号（v1.6.0 旧系统数据迁移，选填） */
+    private String cardNo;
+    /** 性别：男/女（v1.6.0，选填） */
+    private String gender;
     /**
      * 学员端登录手机号（旧字段，v1.2.0 起停用）。学员账号改用姓名后，账号开通情况一律以
      * sys_user(role=STUDENT, student_id) 为准；列保留只为让回滚旧版 jar 时仍可读写，新代码不要再依赖它。

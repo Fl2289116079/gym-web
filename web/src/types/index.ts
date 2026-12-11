@@ -48,17 +48,23 @@ export interface Student {
   branchId?: number | null
   name: string
   parentPhone: string
+  /** 学员卡号（v1.6.0 导入迁移，选填；non_null 序列化下可能拿到 undefined） */
+  cardNo?: string | null
+  /** 性别：男/女（v1.6.0，选填） */
+  gender?: string | null
   /** 学员端登录账号（=姓名，重名时带序号）；未开通时为空（non_null 序列化下可能拿到 undefined） */
   accountName?: string | null
-  project: string
+  /** v1.6.0 起可为空：导入的历史学员这三项留空，等续费或编辑档案时补 */
+  project: string | null
   /** 剩余课时；不限次学员恒为 0，界面按 unlimited 显示「不限次」 */
   lessonCount: number
   /** 不限次卡（半年卡）：签到只记出勤、不扣课时，课时处只看到期时间 */
   unlimited: boolean
   /** 积分余额（PRD FR-15） */
   pointCount: number
-  expireDate: string // yyyy-MM-dd
-  lessonType: string
+  /** v1.6.0 起可为空：未设置到期时间（不参与到期预警） */
+  expireDate: string | null // yyyy-MM-dd
+  lessonType: string | null
   registrationPrice: number
   /** 主教练 ID（所属教练里最早指派的一位）。v1.4.0 起学员可归属多名教练，完整名单见 coachIds */
   coachId: number | null
@@ -105,6 +111,10 @@ export interface StudentDetail {
 export interface StudentSave {
   name: string
   parentPhone: string
+  /** 学员卡号（v1.6.0，选填） */
+  cardNo?: string | null
+  /** 性别：男/女（v1.6.0，选填） */
+  gender?: string | null
   project: string
   /** 普通课时卡必填（≥0）；不限次卡不传 */
   lessonCount?: number | null
@@ -725,10 +735,13 @@ export interface StudentImportRowIssue {
 /** 导入是整份文件原子的：errors 非空即表示一行都没导入 */
 export interface StudentImportResult {
   total: number
+  /** 新导入的学员数 */
   imported: number
   errors: StudentImportRowIssue[]
-  /** 被跳过的行：系统里已有姓名 + 家长联系方式都相同的在册学员 */
-  skipped: StudentImportRowIssue[]
+  /** 覆盖更新的学员数：系统里已有姓名 + 手机号码都相同的学员（只更新文件里填了的字段） */
+  updated: number
+  /** 覆盖更新的行明细 */
+  updatedRows: StudentImportRowIssue[]
 }
 
 // ---------- 本月续费详情（v1.3.0，工作台第 4 张卡进入） ----------

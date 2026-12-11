@@ -333,6 +333,14 @@ public class StudentService {
         if (dto.getParentPhone() == null || dto.getParentPhone().isBlank()) {
             throw BusinessException.bad("家长联系方式不能为空");
         }
+        // 卡号/性别（v1.6.0 选填）：填了才校验；性别限定男女，卡号长度与库列一致
+        if (dto.getCardNo() != null && dto.getCardNo().trim().length() > 50) {
+            throw BusinessException.bad("学员卡号过长（最多 50 个字符）");
+        }
+        String gender = dto.getGender() == null ? "" : dto.getGender().trim();
+        if (!gender.isEmpty() && !"男".equals(gender) && !"女".equals(gender)) {
+            throw BusinessException.bad("性别只能是「男」或「女」");
+        }
         if (dto.getProject() == null || dto.getProject().isBlank()) {
             throw BusinessException.bad("学习项目不能为空");
         }
@@ -377,6 +385,8 @@ public class StudentService {
         s.setName(dto.getName().trim());
         s.setBirthDate(dto.getBirthDate());
         s.setParentPhone(dto.getParentPhone().trim());
+        s.setCardNo(trimToNull(dto.getCardNo()));
+        s.setGender(trimToNull(dto.getGender()));
         s.setProject(dto.getProject());
         // 不限次卡不维护课时余额，统一置 0，避免从普通卡切换后残留数字
         s.setUnlimited(dto.hasUnlimitedCard() ? 1 : 0);
@@ -385,6 +395,15 @@ public class StudentService {
         s.setLessonType(dto.getLessonType());
         s.setRegistrationPrice(dto.getRegistrationPrice());
         s.setRemark(dto.getRemark());
+    }
+
+    /** 去掉首尾空格；全空返回 null（选填字段不在库里存空串） */
+    private static String trimToNull(String s) {
+        if (s == null) {
+            return null;
+        }
+        String t = s.trim();
+        return t.isEmpty() ? null : t;
     }
 
     /** 删除 = 归档（逻辑删除）：历史消课/续费/调整留痕全部保留可追溯（PRD 4.3） */
@@ -467,7 +486,9 @@ public class StudentService {
         vo.setAfter(after);
         vo.setPrice(dto.getPrice());
         vo.setLessonCount(added);
-        vo.setExpireDate((dto.getExpireDate() == null ? locked.getExpireDate() : dto.getExpireDate()).toString());
+        // 导入的历史学员可能没有到期时间，且普通课时卡续费允许不填新到期：这里可能两者都空
+        LocalDate effectiveExpire = dto.getExpireDate() != null ? dto.getExpireDate() : locked.getExpireDate();
+        vo.setExpireDate(effectiveExpire == null ? null : effectiveExpire.toString());
         return vo;
     }
 

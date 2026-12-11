@@ -80,10 +80,12 @@ export const studentApi = {
   /** 下载空白的学员导入模板（xlsx）：列出系统录入学员所需的全部类目，附填写说明 */
   importTemplate: () => download('/students/import-template', undefined, '学员导入模板.xlsx'),
 
-  /** 上传填写好的模板导入学员（v1.4.0）。整份文件原子：任意一行有错则一行都不导入，错误按行返回 */
-  importStudents: (file: File) => {
+  /** 上传填写好的模板导入学员。整份文件原子：任意一行有错则一行都不导入，错误按行返回；
+   *  超管须传 branchId 指定目标分馆，分馆长固定本馆（v1.6.0） */
+  importStudents: (file: File, branchId?: number) => {
     const form = new FormData()
     form.append('file', file)
+    if (branchId != null) form.append('branchId', String(branchId))
     return post<StudentImportResult>('/students/import', form)
   },
 
