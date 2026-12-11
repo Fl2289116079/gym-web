@@ -319,7 +319,8 @@ export default function Coaches() {
           >
             <Input.Password />
           </Form.Item>
-          {isSuper && branches.length > 1 && (
+          {/* 必选（v1.5.0 补充）：超管建的教练要明确挂到哪个分馆，不选会落进总馆 */}
+          {isSuper && (
             <Form.Item name="branchId" label="所属分馆 *" rules={[{ required: true, message: '请选择分馆' }]}>
               <Select placeholder="请选择分馆" options={branches.filter((b) => b.status === 1).map((b) => ({ label: b.name, value: b.id }))} />
             </Form.Item>

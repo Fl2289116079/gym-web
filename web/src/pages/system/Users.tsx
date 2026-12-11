@@ -253,10 +253,11 @@ export default function SystemUsers() {
           <Form.Item name="realName" label="姓名 *" rules={[{ required: true, message: '姓名不能为空' }]}>
             <Input maxLength={50} />
           </Form.Item>
-          {isSuper && branches.length > 1 && (
+          {/* 必选（v1.5.0 补充）：此前只有一个分馆时隐藏，账号会悄悄落进总馆、看得到全部历史数据 */}
+          {isSuper && (
             <Form.Item
               name="branchId" label="所辖分馆 *"
-              extra="分馆长登录后只看得到这个分馆的学员、教练和积分等数据"
+              extra="分馆长登录后只看得到这个分馆的学员、教练和积分等数据；要让新馆长从空数据开始，先在「分馆管理」建新分馆再选它"
               rules={[{ required: true, message: '请选择分馆' }]}
             >
               <Select placeholder="请选择分馆" options={branches.filter((b) => b.status === 1).map((b) => ({ label: b.name, value: b.id }))} />
