@@ -188,9 +188,12 @@ export default function H5Home() {
           </Button>
         )}
       >
-        <Text type="secondary" style={{ display: 'block', fontSize: 12, marginBottom: 8 }}>
-          课程结束后系统自动签到并扣课时；有事来不了，请在最晚一节课上课 1 小时前请假，请假不扣课时。
-        </Text>
+        {/* 不限次卡不扣课时，「自动签到并扣课时」这句对它不适用，不显示（v6.0 需求文档） */}
+        {!profile?.unlimited && (
+          <Text type="secondary" style={{ display: 'block', fontSize: 12, marginBottom: 8 }}>
+            课程结束后系统自动签到并扣课时；有事来不了，请在最晚一节课上课 1 小时前请假，请假不扣课时。
+          </Text>
+        )}
         {courseGroups.length === 0 ? (
           <Text type="secondary">近 7 天没有课程，请联系教练或前台选班</Text>
         ) : (

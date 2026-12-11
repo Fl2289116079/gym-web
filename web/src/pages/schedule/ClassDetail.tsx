@@ -4,8 +4,8 @@
  *  教练能改自己的班、分馆长及以上能改本馆的班：周几、时间、课程类型、教练、最高人数、启停，增减固定学员，删除班级 */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Button, DatePicker, Descriptions, Form, InputNumber, Modal, Popconfirm, Result, Select, Space, Switch, Table, Tag,
-  TimePicker, Typography, message,
+  Button, DatePicker, Descriptions, Form, Input, InputNumber, Modal, Popconfirm, Result, Select, Space, Switch, Table, Tag,
+  Typography, message,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { LeftOutlined, PlusOutlined } from '@ant-design/icons'
@@ -15,7 +15,7 @@ import { scheduleApi } from '@/api/system'
 import { coachApi, studentApi } from '@/api/students'
 import { useAuthStore } from '@/stores/auth'
 import { useDictStore } from '@/stores/dict'
-import { idParam } from '@/utils/format'
+import { idParam, parseHM } from '@/utils/format'
 import { useIsMobile } from '@/utils/responsive'
 import PageCard from '@/components/PageCard'
 import { lessonTimeText } from '@/components/Timetable'
@@ -41,8 +41,9 @@ function StatusTag({ s }: { s: ClassRosterStudent }) {
 
 interface EditForm {
   weekday: number
-  startTime: Dayjs
-  endTime: Dayjs
+  /** 手输「时:分」（v1.6.0：TimePicker 的滚动面板手机上滑不动） */
+  startTime: string
+  endTime: string
   project: string
   coachId?: number
   capacity?: number | null
@@ -117,12 +118,10 @@ export default function ClassDetail() {
   const openEdit = () => {
     if (!cls) return
     form.resetFields()
-    const [sh, sm] = cls.startTime.split(':').map(Number)
-    const [eh, em] = cls.endTime.split(':').map(Number)
     form.setFieldsValue({
       weekday: cls.weekday,
-      startTime: dayjs().hour(sh).minute(sm),
-      endTime: dayjs().hour(eh).minute(em),
+      startTime: cls.startTime,
+      endTime: cls.endTime,
       project: cls.project,
       coachId: cls.coachId,
       capacity: cls.capacity,
@@ -132,7 +131,13 @@ export default function ClassDetail() {
   }
 
   const onSave = async (v: EditForm) => {
-    if (!v.endTime.isAfter(v.startTime)) {
+    const start = parseHM(v.startTime)
+    const end = parseHM(v.endTime)
+    if (!start || !end) {
+      message.error('上课时间须为「时:分」（如 16:25）')
+      return
+    }
+    if (!end.isAfter(start)) {
       message.error('下课时间须晚于上课时间')
       return
     }
@@ -140,8 +145,8 @@ export default function ClassDetail() {
     try {
       const payload: ScheduleSave = {
         weekday: v.weekday,
-        startTime: v.startTime.format('HH:mm'),
-        endTime: v.endTime.format('HH:mm'),
+        startTime: start.format('HH:mm'),
+        endTime: end.format('HH:mm'),
         project: v.project,
         coachId: manager ? v.coachId : undefined,
         capacity: v.capacity || 0,
@@ -350,6 +355,8 @@ export default function ClassDetail() {
               showSearch
               optionFilterProp="label"
               maxTagCount="responsive"
+              // 手机上选项列表向下弹会落到屏幕外，往下滑动看列表容易误触返回：固定向上弹（v6.0 需求文档）
+              placement="topLeft"
               value={adding}
               onChange={setAdding}
               options={addOptions}
@@ -379,11 +386,11 @@ export default function ClassDetail() {
             <Form.Item name="weekday" label="周几 *" rules={[{ required: true, message: '请选择周几' }]} style={{ flex: 1, minWidth: 120 }}>
               <Select options={WEEKDAY_OPTIONS} />
             </Form.Item>
-            <Form.Item name="startTime" label="上课时间 *" rules={[{ required: true, message: '请选择上课时间' }]}>
-              <TimePicker format="HH:mm" minuteStep={5} needConfirm={false} style={{ width: 110 }} />
+            <Form.Item name="startTime" label="上课时间 *" rules={[{ required: true, message: '请输入上课时间' }]}>
+              <Input inputMode="numeric" maxLength={5} placeholder="时:分，如 16:25" style={{ width: 130 }} />
             </Form.Item>
-            <Form.Item name="endTime" label="下课时间 *" rules={[{ required: true, message: '请选择下课时间' }]}>
-              <TimePicker format="HH:mm" minuteStep={5} needConfirm={false} style={{ width: 110 }} />
+            <Form.Item name="endTime" label="下课时间 *" rules={[{ required: true, message: '请输入下课时间' }]}>
+              <Input inputMode="numeric" maxLength={5} placeholder="时:分，如 17:50" style={{ width: 130 }} />
             </Form.Item>
           </Space>
           <Form.Item name="project" label="课程类型 *" rules={[{ required: true, message: '请选择课程类型' }]}>

@@ -5,7 +5,7 @@
  *  点课表格子进入课程详情；选了班的学员每天下课后由系统自动签到 */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Button, Form, InputNumber, Modal, Popconfirm, Select, Space, Tag, TimePicker, Typography, message,
+  Button, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Tag, Typography, message,
 } from 'antd'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import dayjs, { Dayjs } from 'dayjs'
@@ -15,7 +15,7 @@ import { coachApi, studentApi } from '@/api/students'
 import { useAuthStore } from '@/stores/auth'
 import { useDictStore } from '@/stores/dict'
 import { coachIdsOf } from '@/utils/constants'
-import { idParam } from '@/utils/format'
+import { idParam, parseHM } from '@/utils/format'
 import { useIsMobile } from '@/utils/responsive'
 import PageCard from '@/components/PageCard'
 import Timetable, { lessonTimeText } from '@/components/Timetable'
@@ -32,8 +32,9 @@ interface ClassForm {
   project: string
   /** 已有的时间段「HH:mm–HH:mm」，或 CUSTOM_SLOT 自己填起止时间 */
   slot: string
-  startTime?: Dayjs
-  endTime?: Dayjs
+  /** 自定义时间手动输入「时:分」（v1.6.0：TimePicker 的滚动面板手机上滑不动） */
+  startTime?: string
+  endTime?: string
   capacity?: number | null
   studentIds: number[]
 }
@@ -138,15 +139,15 @@ export default function Schedule() {
     let start: Dayjs | undefined
     let end: Dayjs | undefined
     if (values.slot === CUSTOM_SLOT) {
-      start = values.startTime
-      end = values.endTime
+      start = parseHM(values.startTime)
+      end = parseHM(values.endTime)
     } else {
       const times = values.slot.split('–')
       start = times[0] ? dayjs(times[0], 'HH:mm') : undefined
       end = times[1] ? dayjs(times[1], 'HH:mm') : undefined
     }
     if (!start || !end || !end.isAfter(start)) {
-      message.error('请选择上课时间，下课时间须晚于上课时间')
+      message.error('上课时间须为「时:分」（如 16:25），且下课时间晚于上课时间')
       return
     }
     setSaving(true)
@@ -320,11 +321,11 @@ export default function Schedule() {
             </Form.Item>
             {formSlot === CUSTOM_SLOT && (
               <>
-                <Form.Item name="startTime" label="上课时间 *" rules={[{ required: true, message: '请选择上课时间' }]}>
-                  <TimePicker format="HH:mm" minuteStep={5} needConfirm={false} style={{ width: 110 }} />
+                <Form.Item name="startTime" label="上课时间 *" rules={[{ required: true, message: '请输入上课时间' }]}>
+                  <Input inputMode="numeric" maxLength={5} placeholder="时:分，如 16:25" style={{ width: 130 }} />
                 </Form.Item>
-                <Form.Item name="endTime" label="下课时间 *" rules={[{ required: true, message: '请选择下课时间' }]}>
-                  <TimePicker format="HH:mm" minuteStep={5} needConfirm={false} style={{ width: 110 }} />
+                <Form.Item name="endTime" label="下课时间 *" rules={[{ required: true, message: '请输入下课时间' }]}>
+                  <Input inputMode="numeric" maxLength={5} placeholder="时:分，如 17:50" style={{ width: 130 }} />
                 </Form.Item>
               </>
             )}
@@ -342,6 +343,8 @@ export default function Schedule() {
               showSearch
               optionFilterProp="label"
               maxTagCount="responsive"
+              // 手机上选项列表向下弹会落到屏幕外，往下滑动看列表容易误触返回：固定向上弹（v6.0 需求文档）
+              placement="topLeft"
               options={studentOptions}
             />
           </Form.Item>

@@ -191,16 +191,29 @@ class V150FeaturesTest extends ServiceTestBase {
         assertEquals(1, scheduleService.upcomingOfStudent(guest, 7).stream()
                 .filter(v -> ScheduleBooking.TYPE_BOOKING.equals(v.getType())).count(), "学员端看到这节已约上");
 
-        // 自己的固定班级不能再约；别人的约课不能取消
+        // 自己的固定班级也能约（v1.6.0）：等于向教练报到，约上后先前待处理的请假自动撤销
         BookingDTO own = new BookingDTO();
         own.setClassId(c.getId());
         own.setDate(date);
-        assertTrue(assertThrows(BusinessException.class,
-                () -> bookingService.book(studentUser(fixed.getId()), own)).getMessage().contains("固定班级"));
+        ScheduleBooking ownBooking =
+                bookingMapper.selectOne(new LambdaQueryWrapper<ScheduleBooking>().eq(ScheduleBooking::getStudentId, fixed.getId()));
+        assertNull(ownBooking);
+        assertEquals(ScheduleBooking.STATUS_BOOKED, bookingService.book(studentUser(fixed.getId()), own).getStatus());
+        assertEquals(0, leaveMapper.selectCount(new LambdaQueryWrapper<ScheduleLeave>()
+                .eq(ScheduleLeave::getStudentId, fixed.getId())
+                .eq(ScheduleLeave::getLessonDate, date)
+                .eq(ScheduleLeave::getStatus, ScheduleLeave.STATUS_PENDING)), "改主意来上课，待处理的请假自动撤销");
+        // 自己的班约课不新增名额行（固定 + 已约上的人，没有重复），课程列表也合并成一条
+        assertEquals(List.of(fixed.getId(), guest.getId()), scheduleService.plannedRoster(c, date).stream()
+                .map(ScheduleService.RosterEntry::studentId).sorted().toList(), "约自己的班不产生第二个名单行");
+        List<MeCourseVO> ownCourses = scheduleService.upcomingOfStudent(fixed, 7);
+        assertEquals(1, ownCourses.size(), "自己的班约课后课程列表还是一条");
+        assertEquals(ScheduleBooking.TYPE_BOOKING, ownCourses.get(0).getType());
+        assertNotNull(ownCourses.get(0).getBookingId(), "带 bookingId 才能取消报到");
 
-        // 通知：教练收到 候补、请假、候补补进；学员收到候补成功
+        // 通知：教练收到 候补、请假、候补补进、固定学员报到
         Long coachUserId = userMapper.selectOne(new LambdaQueryWrapper<SysUser>().eq(SysUser::getCoachId, me.getId())).getId();
-        assertEquals(3, notificationMapper.selectCount(new LambdaQueryWrapper<Notification>().eq(Notification::getUserId, coachUserId)));
+        assertEquals(4, notificationMapper.selectCount(new LambdaQueryWrapper<Notification>().eq(Notification::getUserId, coachUserId)));
         assertEquals(1, notificationMapper.selectCount(new LambdaQueryWrapper<Notification>()
                 .eq(Notification::getUserId, userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
                         .eq(SysUser::getStudentId, guest.getId())).getId())

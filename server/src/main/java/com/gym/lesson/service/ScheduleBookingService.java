@@ -32,6 +32,7 @@ import java.util.Objects;
  *
  * - 约课：学员最多提前一周，临时调到课表里的其它班级，只改当次课；这一周原班级的课不自动签到，
  *   下一次仍按原时间（要长期换课由教练 / 馆长在学员编辑里改）。
+ *   v1.6.0 起自己的固定班级也能约——作为「这节课会来上课」的报到，同样通知教练；不占额外名额、不产生调换。
  * - 满员：班级人数达到最高人数时约不进，可以候补；有人请假或取消约课空出名额，按候补先后自动补进，并通知学员。
  * - 请假：上课 1 小时前可在学员端请假，那节课不自动签到；教练收到通知。
  *
@@ -65,19 +66,27 @@ public class ScheduleBookingService {
                 || d.isAfter(LocalDate.now().plusDays(7))) {
             throw BusinessException.bad("约课须在上课 1 小时前，且最多提前一周");
         }
-        if (scheduleService.fixedClassIdsOf(student.getId()).contains(c.getId())) {
-            throw BusinessException.bad("这是你的固定班级，不用约课");
-        }
+        // v1.6.0：固定班级也能约——等于向教练「报到」这节课会来，同样通知教练；调换与候补都不适用于自己的班
+        boolean ownClass = scheduleService.fixedClassIdsOf(student.getId()).contains(c.getId());
         ScheduleBooking existing = activeBooking(student.getId(), c.getId(), d);
         if (existing != null) {
             throw BusinessException.bad(ScheduleBooking.STATUS_BOOKED.equals(existing.getStatus())
                     ? "你已经约了这节课" : "你已经在候补这节课了");
         }
-        boolean full = isFull(c, d);
+        // 自己的班名额本来就是自己的：不受满员限制，也不产生调换（调换会让另一节原课白白不签到）
+        boolean full = !ownClass && isFull(c, d);
         if (full && !Boolean.TRUE.equals(dto.getWaitlistOk())) {
             throw BusinessException.bad("该班级已满（上限 " + c.getCapacity() + " 人），可以选择候补");
         }
-        Long fromClassId = resolveFrom(student, c, d, dto.getFromClassId());
+        Long fromClassId = ownClass ? null : resolveFrom(student, c, d, dto.getFromClassId());
+        if (ownClass) {
+            // 先请了假又改主意来上课：把这条待处理的请假撤销，不然名单里「既请假又约课」
+            leaveMapper.delete(new LambdaQueryWrapper<ScheduleLeave>()
+                    .eq(ScheduleLeave::getClassId, c.getId())
+                    .eq(ScheduleLeave::getStudentId, student.getId())
+                    .eq(ScheduleLeave::getLessonDate, d)
+                    .eq(ScheduleLeave::getStatus, ScheduleLeave.STATUS_PENDING));
+        }
 
         ScheduleBooking b = new ScheduleBooking();
         b.setBranchId(c.getBranchId());
@@ -179,7 +188,9 @@ public class ScheduleBookingService {
         notificationService.toCoach(c.getCoachId(), Notification.TYPE_BOOKING_CANCEL, "取消约课",
                 "「" + student.getName() + "」" + action + "：" + what, coachLink(c, current.getLessonDate()));
         logService.record(op, "BOOKING_CANCEL", student.getName(), action + "：" + student.getName() + " " + what);
-        if (ScheduleBooking.STATUS_BOOKED.equals(current.getStatus())) {
+        // 空出的名额补给候补：固定学员取消自己班级的报到没有空出名额（固定名额一直在），不触发补进
+        if (ScheduleBooking.STATUS_BOOKED.equals(current.getStatus())
+                && !scheduleService.fixedClassIdsOf(student.getId()).contains(c.getId())) {
             promote(c, current.getLessonDate());
         }
     }

@@ -13,13 +13,11 @@ interface LoginForm {
   password: string
 }
 
-/** 按角色跳转（PRD 4.1 规则 1）：分馆长/超管→看板；教练→消课签到页；学员→H5 首页 */
+/** 按角色跳转（PRD 4.1 规则 1）：分馆长/超管→看板；教练→工作台（v6.0 需求文档，原为消课页）；学员→H5 首页 */
 function homeOf(role: Role): string {
   switch (role) {
     case 'STUDENT':
       return '/h5/home'
-    case 'COACH':
-      return '/consume'
     default:
       return '/'
   }

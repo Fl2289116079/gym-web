@@ -516,6 +516,7 @@ public class ScheduleService {
         Set<Long> absent = new HashSet<>(swappedOutStudents(c.getId(), d));
         pendingLeaves(c.getId(), d).forEach(l -> absent.add(l.getStudentId()));
         List<RosterEntry> entries = new ArrayList<>();
+        Set<Long> rostered = new HashSet<>();
         for (ScheduleClassStudent m : classStudentMapper.selectList(new LambdaQueryWrapper<ScheduleClassStudent>()
                 .eq(ScheduleClassStudent::getClassId, c.getId())
                 .orderByAsc(ScheduleClassStudent::getId))) {
@@ -526,14 +527,18 @@ public class ScheduleService {
             if (s == null || (s.getIsArchived() != null && s.getIsArchived() == 1) || absent.contains(s.getId())) {
                 continue;
             }
+            rostered.add(s.getId());
             entries.add(new RosterEntry(s.getId(), ScheduleLessonStudent.SOURCE_FIXED, null));
         }
+        // v1.6.0 起固定学员也能约自己的班（报到用）：人已在名单里，不再补一行，否则自动签到会扣两次课时
         for (ScheduleBooking b : bookingMapper.selectList(new LambdaQueryWrapper<ScheduleBooking>()
                 .eq(ScheduleBooking::getToClassId, c.getId())
                 .eq(ScheduleBooking::getLessonDate, d)
                 .eq(ScheduleBooking::getStatus, ScheduleBooking.STATUS_BOOKED)
                 .orderByAsc(ScheduleBooking::getId))) {
-            entries.add(new RosterEntry(b.getStudentId(), b.getType(), b.getId()));
+            if (rostered.add(b.getStudentId())) {
+                entries.add(new RosterEntry(b.getStudentId(), b.getType(), b.getId()));
+            }
         }
         return entries;
     }
@@ -612,8 +617,24 @@ public class ScheduleService {
             ScheduleClass c = classMapper.selectById(b.getToClassId());
             // 候补补进后约课记录的类型仍是候补，按状态算：已约上的就是约课
             if (c != null && Integer.valueOf(1).equals(c.getStatus())) {
-                planned.add(new Planned(c, b.getLessonDate(), ScheduleBooking.STATUS_BOOKED.equals(b.getStatus())
-                        ? ScheduleBooking.TYPE_BOOKING : ScheduleBooking.TYPE_WAITLIST, b.getId()));
+                String type = ScheduleBooking.STATUS_BOOKED.equals(b.getStatus())
+                        ? ScheduleBooking.TYPE_BOOKING : ScheduleBooking.TYPE_WAITLIST;
+                // v1.6.0：约的是自己的固定班级（报到用）——合并进已有的固定课那一条，不出现两节同样的课
+                int at = -1;
+                for (int i = 0; i < planned.size(); i++) {
+                    Planned p = planned.get(i);
+                    if (p.c().getId().equals(c.getId()) && p.d().equals(b.getLessonDate())) {
+                        at = i;
+                        break;
+                    }
+                }
+                if (at >= 0) {
+                    if (ScheduleBooking.TYPE_BOOKING.equals(type)) {
+                        planned.set(at, new Planned(c, b.getLessonDate(), type, b.getId()));
+                    }
+                    continue;
+                }
+                planned.add(new Planned(c, b.getLessonDate(), type, b.getId()));
             }
         }
         planned.sort(Comparator.comparing((Planned p) -> p.d())
@@ -710,6 +731,10 @@ public class ScheduleService {
                         ? null : c.getCapacity() - plannedRoster(c, d).size();
                 boolean inWindow = now.isBefore(lessonStart(c, d).minusHours(1));
                 boolean full = seatsLeft != null && seatsLeft <= 0;
+                // v1.6.0 起固定班级也能约（报到用）：名额本来就是自己的，满员也照约；调换只对别人的班有意义
+                boolean mineBooked = mine != null && ScheduleBooking.STATUS_BOOKED.equals(mine.getStatus());
+                boolean mineWaiting = mine != null && ScheduleBooking.STATUS_WAITING.equals(mine.getStatus());
+                boolean member = memberships.containsKey(c.getId());
 
                 BookingOptionVO v = new BookingOptionVO();
                 v.setClassId(c.getId());
@@ -726,10 +751,10 @@ public class ScheduleService {
                     v.setBookingId(mine.getId());
                     v.setBookingStatus(mine.getStatus());
                 }
-                v.setBookable(!inClass && inWindow && !full);
-                v.setWaitlistable(!inClass && inWindow && full);
-                if (v.isBookable() || v.isWaitlistable()) {
-                    // 这一天可调换的原课程对每个目标班都一样，算一次再各自去掉目标班自己
+                v.setBookable(!mineBooked && !mineWaiting && inWindow && (!full || member));
+                v.setWaitlistable(!member && !mineBooked && !mineWaiting && inWindow && full);
+                if ((v.isBookable() && !member) || v.isWaitlistable()) {
+                    // 这一天可调换的原课程对每个目标班都一样，算一次再各自去掉目标班自己（约自己的班没有可调换的原课）
                     List<BookingOptionVO.FromOption> fromOptions = fromOptionsByDay.computeIfAbsent(d,
                             day -> fromOptionsOf(student, day));
                     v.setFromOptions(fromOptions.stream()
