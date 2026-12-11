@@ -61,6 +61,16 @@ public class GlobalExceptionHandler {
         return Result.error(400, "请选择要导入的文件");
     }
 
+    /**
+     * 请求路径不存在（NoResourceFoundException，Spring 6.1 起抛出）或 HTTP 方法不对：
+     * 常见于手机浏览器缓存了旧版前端、调到新版已移除/改名的接口，提示刷新而不是笼统「系统异常」。
+     */
+    @ExceptionHandler({org.springframework.web.servlet.resource.NoResourceFoundException.class,
+            org.springframework.web.HttpRequestMethodNotSupportedException.class})
+    public Result<Void> noResource(Exception e) {
+        return Result.error(404, "请求的接口不存在，页面版本可能过旧，请刷新页面后重试");
+    }
+
     /** 兜底：系统异常。日志保留堆栈，用户只见友好提示。 */
     @ExceptionHandler(Exception.class)
     public Result<Void> handleOther(Exception e) {
