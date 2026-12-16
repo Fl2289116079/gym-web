@@ -2,7 +2,7 @@
  *  约课只改当次课程，原先的固定上课时间不变（要长期换课由教练 / 馆长在学员编辑里改）；
  *  可以顺带指定这一周调换哪一节原课，被调换的那一节不再自动签到。
  *  班级满了约不进，可以候补；有人请假自动补进并发通知。
- *  v1.6.0：自己的固定班级也能约（作为「这节课会来上课」的报到，教练收到通知），页面按需求更新说明文字 */
+ *  v1.7.0：自己的固定班级不再出现在约课列表（首页已显示这些课），只提供别人的班；约上的课在首页可请假取消 */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button, Card, Form, Input, List, Modal, Popconfirm, Radio, Space, Tag, Typography, message } from 'antd'
 import { CalendarOutlined, ReloadOutlined } from '@ant-design/icons'
@@ -118,7 +118,7 @@ export default function H5Booking() {
         styles={{ body: { paddingTop: 8 } }}
       >
         <Text type="secondary" style={{ display: 'block', fontSize: 13, marginBottom: 8 }}>
-          最早可提前一周约课，最迟课前一小时。约课为临时更改的课程，本次课程结束后下周自动恢复为原课程时间，若需长期更改请联系教练。若约课班级已满员自动转为候补，有空位时会自动补进。
+          最早可提前一周约课，最迟课前一小时。约课为临时更改的课程，本次课程结束后下周自动恢复为原课程时间，若需长期更改请联系教练。若约课班级已满员自动转为候补，有空位时会自动补进。自己班级的课不在这里，约课成功后可在首页「课程内容」请假取消。
         </Text>
         <List
           size="small"
@@ -136,8 +136,6 @@ export default function H5Booking() {
                   <Space size={6} wrap>
                     <Text strong>{WEEKDAY_NAMES[o.weekday]} {o.startTime}–{o.endTime}</Text>
                     <Tag color="blue" style={{ marginRight: 0 }}>{o.project}</Tag>
-                    {/* v1.6.0 起固定班级也能约（向教练报到）；标出来避免「只能看不能约」的误会 */}
-                    {o.mine && !o.bookingId && <Tag color="purple" style={{ marginRight: 0 }}>我的班级</Tag>}
                     {o.mine && o.bookingStatus === 'BOOKED' && <Tag color="green" style={{ marginRight: 0 }}>已约</Tag>}
                     {o.mine && o.bookingStatus === 'WAITING' && <Tag color="gold" style={{ marginRight: 0 }}>候补中</Tag>}
                   </Space>
@@ -176,12 +174,6 @@ export default function H5Booking() {
             <Text strong style={{ display: 'block', marginBottom: 8 }}>
               {dateLabel(target.date)} {WEEKDAY_NAMES[target.weekday]} {target.startTime}–{target.endTime}　{target.project}　{target.coachName ?? ''}
             </Text>
-            {/* 约自己的固定班级 = 向教练报到这节课会来（v1.6.0），不再提示「不用约课」 */}
-            {target.mine && !waitlist && (
-              <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
-                这是你的固定班级：约课表示这节课会来上课，教练会收到通知，不影响你平时的上课时间。
-              </Text>
-            )}
             {waitlist && (
               <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
                 班级已满（上限 {target.capacity} 人）。加入候补后，有人请假或取消约课会按先后自动补进，并通知你。

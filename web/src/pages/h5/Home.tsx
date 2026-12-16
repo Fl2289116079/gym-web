@@ -2,7 +2,8 @@
  *  v1.2.0：不限次卡学员课时处显示「半年卡不限次」；去掉扫码签到说明。
  *  v1.3.0：移除「积分记录 ›」与「查看消课记录」按钮（统一通过顶部导航栏切换）。
  *  v1.5.0：「课程内容」重做——上课时间前面带周几；选了班的学员下课后由系统自动签到，不用再手动签到；
- *  当天最晚上课一小时前可以请假（这节课不扣课时）；约的课可以取消。约课 / 调课从「约课」页进 */
+ *  当天最晚上课一小时前可以请假（这节课不扣课时）；约的课可以取消。约课 / 调课从「约课」页进
+ *  v1.7.0：临时约的课在这里用「请假」取消（约课处不再显示自己的固定班级） */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Card, Form, Input, Modal, Popconfirm, Result, Skeleton, Tag, Typography, message } from 'antd'
 import { CalendarOutlined, ReloadOutlined } from '@ant-design/icons'
@@ -85,7 +86,7 @@ export default function H5Home() {
   const cancelBooking = async (c: MeCourse) => {
     try {
       await meApi.cancelBooking(c.bookingId!)
-      message.success('已取消约课')
+      message.success(c.type === 'WAITLIST' ? '已取消候补' : '已请假，这节临时约的课已取消')
       load(true)
     } catch {
       /* 拦截器已提示 */
@@ -231,9 +232,14 @@ export default function H5Home() {
                   {(c.canLeave || c.canCancelBooking) && (
                     <div style={{ marginTop: 6, display: 'flex', gap: 8 }}>
                       {c.canLeave && <Button size="small" danger onClick={() => { leaveForm.resetFields(); setLeaveFor(c) }}>请假</Button>}
+                      {/* 临时约的课在这里请假=取消这次约课（v7.0 需求文档）；候补中的还是「取消候补」 */}
                       {c.canCancelBooking && (
-                        <Popconfirm title="取消这节课的约课？" okText="确认取消" onConfirm={() => cancelBooking(c)}>
-                          <Button size="small">取消约课</Button>
+                        <Popconfirm
+                          title={c.type === 'WAITLIST' ? '取消候补这一节课？' : '请假将取消这节临时约的课？'}
+                          okText="确认"
+                          onConfirm={() => cancelBooking(c)}
+                        >
+                          <Button size="small">{c.type === 'WAITLIST' ? '取消候补' : '请假'}</Button>
                         </Popconfirm>
                       )}
                     </div>

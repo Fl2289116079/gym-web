@@ -3,7 +3,7 @@
  *  右上角是带边框的「退出登录」按钮（原来是一行灰色文字，鼠标移上去没有手型、也看不出能点） */
 import { useEffect } from 'react'
 import { Button, Space, Tabs, Typography } from 'antd'
-import { HomeOutlined, FileTextOutlined, PayCircleOutlined, GiftOutlined, LogoutOutlined, CalendarOutlined } from '@ant-design/icons'
+import { HomeOutlined, FileTextOutlined, PayCircleOutlined, GiftOutlined, LogoutOutlined, CalendarOutlined, KeyOutlined } from '@ant-design/icons'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { authApi } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
@@ -57,6 +57,10 @@ export default function H5Layout() {
           <Space size={4}>
             {/* 站内通知（v1.5.0）：候补成功、自动签到结果 */}
             <NotificationBell size="small" />
+            {/* 修改密码（v1.7.0）：与登录页共用的 /password 页 */}
+            <Button size="small" icon={<KeyOutlined />} onClick={() => navigate('/password')}>
+              改密码
+            </Button>
             <Button size="small" icon={<LogoutOutlined />} onClick={handleLogout}>
               退出登录
             </Button>

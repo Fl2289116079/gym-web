@@ -68,6 +68,9 @@ export const scheduleApi = {
   remove: (id: number) => del<null>(`/schedule/${id}`),
   addStudents: (id: number, studentIds: number[]) => post<ScheduleClass>(`/schedule/${id}/students`, { studentIds }),
   removeStudent: (id: number, studentId: number) => del<null>(`/schedule/${id}/students/${studentId}`),
+  /** 教练补记请假（v1.7.0）：时间不限，已自动签到的那节退回课时与当日上课积分 */
+  leaveStudent: (id: number, studentId: number, data: { date: string; reason?: string }) =>
+    post<null>(`/schedule/${id}/students/${studentId}/leave`, data),
 }
 
 /** 分馆（v1.5.0）：任何登录用户可读启用中的分馆；增改仅超管 */

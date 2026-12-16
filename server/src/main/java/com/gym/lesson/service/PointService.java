@@ -104,6 +104,35 @@ public class PointService {
     }
 
     /**
+     * 补记请假时扣回某次消课发放的每日上课积分（v1.7.0：教练课后补请假，发的积分要收回去）。
+     * 按消课记录找到当日那笔发放流水；余额不足时只扣回剩余部分（学员可能已经把积分用掉），流水如实记录。
+     * 须在调用方事务内、已对 locked 行加锁之后调用（与发放同一并发模型）。
+     *
+     * @return 实际扣回的积分数（0 = 这次消课没有发过积分）
+     */
+    public int reverseDailyAward(Student locked, Long consumptionRecordId, LoginUser op) {
+        PointLog origin = pointLogMapper.selectOne(new LambdaQueryWrapper<PointLog>()
+                .eq(PointLog::getRecordId, consumptionRecordId)
+                .eq(PointLog::getType, PointLog.TYPE_DAILY_REWARD)
+                .last("LIMIT 1"));
+        if (origin == null || origin.getDelta() <= 0) {
+            return 0;
+        }
+        int before = balance(locked);
+        int cut = Math.min(before, origin.getDelta());
+        if (cut > 0) {
+            if (studentMapper.deductPointCount(locked.getId(), cut) != 1) {
+                throw new IllegalStateException("补记请假扣回积分失败，学员ID=" + locked.getId());
+            }
+            PointLog l = newLog(locked, -cut, before, PointLog.TYPE_MANUAL_DEDUCT, "补记请假，退回上课积分", op.getId());
+            l.setRecordId(consumptionRecordId);
+            pointLogMapper.insert(l);
+            locked.setPointCount(before - cut);
+        }
+        return cut;
+    }
+
+    /**
      * 手工增加积分（教练仅所带学员 / 分馆长 / 超管）：余额累加 + 流水 + 操作日志，同一事务。
      */
     @Transactional(rollbackFor = Exception.class)

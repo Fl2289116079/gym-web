@@ -722,19 +722,18 @@ public class ScheduleService {
         List<BookingOptionVO> list = new ArrayList<>();
         for (LocalDate d = today; !d.isAfter(until); d = d.plusDays(1)) {
             for (ScheduleClass c : classes) {
-                if (!occursOn(c, d)) {
+                // v1.7.0：自己的固定班级不再出现在约课列表——首页已显示这些课，约课处只提供别人的班
+                if (!occursOn(c, d) || memberships.containsKey(c.getId())) {
                     continue;
                 }
                 ScheduleBooking mine = bookings.get(c.getId() + "|" + d);
-                boolean inClass = memberships.containsKey(c.getId()) || mine != null;
+                boolean inClass = mine != null;
                 Integer seatsLeft = c.getCapacity() == null || c.getCapacity() <= 0
                         ? null : c.getCapacity() - plannedRoster(c, d).size();
                 boolean inWindow = now.isBefore(lessonStart(c, d).minusHours(1));
                 boolean full = seatsLeft != null && seatsLeft <= 0;
-                // v1.6.0 起固定班级也能约（报到用）：名额本来就是自己的，满员也照约；调换只对别人的班有意义
                 boolean mineBooked = mine != null && ScheduleBooking.STATUS_BOOKED.equals(mine.getStatus());
                 boolean mineWaiting = mine != null && ScheduleBooking.STATUS_WAITING.equals(mine.getStatus());
-                boolean member = memberships.containsKey(c.getId());
 
                 BookingOptionVO v = new BookingOptionVO();
                 v.setClassId(c.getId());
@@ -751,10 +750,10 @@ public class ScheduleService {
                     v.setBookingId(mine.getId());
                     v.setBookingStatus(mine.getStatus());
                 }
-                v.setBookable(!mineBooked && !mineWaiting && inWindow && (!full || member));
-                v.setWaitlistable(!member && !mineBooked && !mineWaiting && inWindow && full);
-                if ((v.isBookable() && !member) || v.isWaitlistable()) {
-                    // 这一天可调换的原课程对每个目标班都一样，算一次再各自去掉目标班自己（约自己的班没有可调换的原课）
+                v.setBookable(!mineBooked && !mineWaiting && inWindow && !full);
+                v.setWaitlistable(!mineBooked && !mineWaiting && inWindow && full);
+                if (v.isBookable() || v.isWaitlistable()) {
+                    // 这一天可调换的原课程对每个目标班都一样，算一次再各自去掉目标班自己
                     List<BookingOptionVO.FromOption> fromOptions = fromOptionsByDay.computeIfAbsent(d,
                             day -> fromOptionsOf(student, day));
                     v.setFromOptions(fromOptions.stream()
@@ -989,7 +988,8 @@ public class ScheduleService {
         return students;
     }
 
-    private ScheduleClass requireClass(LoginUser op, Long id) {
+    /** 班级权限：教练只能操作自己的班；分馆长及以上本馆内都可（越权与不存在统一 403）。教练补记请假（v1.7.0）也走这里 */
+    public ScheduleClass requireClass(LoginUser op, Long id) {
         ScheduleClass c = id == null ? null : classMapper.selectById(id);
         // 越权与不存在统一按 403 处理，不暴露别的分馆 / 别的教练是否有这个班
         if (c == null) {

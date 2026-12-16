@@ -1,7 +1,8 @@
 /** 课程详情（v1.5.0）：某个班某一天的一节课。
  *  教练工作台「今日课程」整行可点进来，排课页点课表格子也进这里。
  *  显示上课时间（周几 + 起止）、课程类型、教练和每名学员这一节的签到情况，可按课次前后翻看。
- *  教练能改自己的班、分馆长及以上能改本馆的班：周几、时间、课程类型、教练、最高人数、启停，增减固定学员，删除班级 */
+ *  教练能改自己的班、分馆长及以上能改本馆的班：周几、时间、课程类型、教练、最高人数、启停，增减固定学员，删除班级。
+ *  v1.7.0：名单里能给学员补记请假（时间不限，忘点的第二天也能补；已自动签到的那节退回课时与当日积分） */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Button, DatePicker, Descriptions, Form, Input, InputNumber, Modal, Popconfirm, Result, Select, Space, Switch, Table, Tag,
@@ -72,9 +73,10 @@ export default function ClassDetail() {
   const [form] = Form.useForm<EditForm>()
 
   const weekday = cls?.weekday ?? (dayjs(date).day() || 7)
-  /** 任意一天换算成它那一周里周几为 wd 的日期（周一是每星期的第一天，与服务端一致） */
+  /** 任意一天换算成它那一周（周一为第一天，与服务端一致）里周几为 wd 的日期。
+   *  不用 startOf('week')：zh-cn 区域 weekStart=1，它返回的已是周一，再 +1 天会把周一的课定位到周二（v7.0 修复） */
   const lessonDateOf = (d: Dayjs, wd: number): string =>
-    d.startOf('week').add(1, 'day').add(wd - 1, 'day').format('YYYY-MM-DD')
+    d.add(wd - (d.day() || 7), 'day').format('YYYY-MM-DD')
 
   const load = useCallback(async () => {
     if (!classId) {
@@ -200,6 +202,17 @@ export default function ClassDetail() {
     }
   }
 
+  /** 给学员补记请假（v1.7.0）：时间不限，忘点的课后第二天也能补；已签到的那节由服务端退回课时与积分 */
+  const markLeave = async (r: ClassRosterStudent) => {
+    try {
+      await scheduleApi.leaveStudent(classId!, r.studentId, { date })
+      message.success(`已给 ${r.name} 记请假`)
+      load()
+    } catch {
+      /* 拦截器已提示 */
+    }
+  }
+
   const inClass = useMemo(() => new Set((cls?.students ?? []).map((s) => String(s.studentId))), [cls])
   const addOptions = students
     .filter((s) => !inClass.has(String(s.id)))
@@ -216,6 +229,22 @@ export default function ClassDetail() {
       render: (v: ClassRosterStudent['source']) => (v === 'FIXED' ? SOURCE_LABEL.FIXED : <Tag color={v === 'BOOKING' ? 'blue' : 'cyan'}>{SOURCE_LABEL[v]}</Tag>),
     },
     { title: '签到情况', key: 'status', render: (_, r) => <StatusTag s={r} /> },
+    {
+      title: '操作', key: 'op', width: isMobile ? 76 : 90,
+      render: (_, r) =>
+        r.status === 'LEAVE' ? (
+          <Text type="secondary" style={{ fontSize: 12 }}>—</Text>
+        ) : (
+          <Popconfirm
+            title={`给 ${r.name} 记请假？`}
+            description="这节课不扣课时；已自动签到的会退回课时和当日上课积分"
+            okText="确认请假"
+            onConfirm={() => markLeave(r)}
+          >
+            <Button size="small" type="link">请假</Button>
+          </Popconfirm>
+        ),
+    },
   ]
 
   const memberColumns: ColumnsType<ScheduleClass['students'][number]> = [
@@ -387,10 +416,11 @@ export default function ClassDetail() {
               <Select options={WEEKDAY_OPTIONS} />
             </Form.Item>
             <Form.Item name="startTime" label="上课时间 *" rules={[{ required: true, message: '请输入上课时间' }]}>
-              <Input inputMode="numeric" maxLength={5} placeholder="时:分，如 16:25" style={{ width: 130 }} />
+              {/* 不用数字键盘：手机数字键盘没有冒号（v7.0 需求文档） */}
+              <Input maxLength={5} placeholder="时:分，如 16:25" style={{ width: 130 }} />
             </Form.Item>
             <Form.Item name="endTime" label="下课时间 *" rules={[{ required: true, message: '请输入下课时间' }]}>
-              <Input inputMode="numeric" maxLength={5} placeholder="时:分，如 17:50" style={{ width: 130 }} />
+              <Input maxLength={5} placeholder="时:分，如 17:50" style={{ width: 130 }} />
             </Form.Item>
           </Space>
           <Form.Item name="project" label="课程类型 *" rules={[{ required: true, message: '请选择课程类型' }]}>

@@ -1,9 +1,11 @@
 package com.gym.lesson.controller;
 
 import com.gym.lesson.common.Result;
+import com.gym.lesson.dto.CoachLeaveDTO;
 import com.gym.lesson.dto.ScheduleClassDTO;
 import com.gym.lesson.security.Auth;
 import com.gym.lesson.security.LoginUser;
+import com.gym.lesson.service.ScheduleBookingService;
 import com.gym.lesson.service.ScheduleService;
 import com.gym.lesson.vo.ClassRosterVO;
 import com.gym.lesson.vo.ScheduleClassVO;
@@ -34,6 +36,7 @@ import java.util.List;
 public class ScheduleController {
 
     private final ScheduleService scheduleService;
+    private final ScheduleBookingService scheduleBookingService;
     private final Auth auth;
 
     /** 班级下拉（新增 / 编辑学员的「课程时间」等）：默认只取启用中的；includeDisabled=true 连已停用的一起返回。branchId 仅超管有效 */
@@ -94,6 +97,14 @@ public class ScheduleController {
     @DeleteMapping("/{id}/students/{studentId}")
     public Result<Void> removeStudent(@PathVariable Long id, @PathVariable Long studentId) {
         scheduleService.removeStudent(auth.current(), id, studentId);
+        return Result.ok();
+    }
+
+    /** 教练补记请假（v1.7.0，V7.0 需求文档）：时间不限，已自动签到的那节退回课时与积分 */
+    @PostMapping("/{id}/students/{studentId}/leave")
+    public Result<Void> coachLeave(@PathVariable Long id, @PathVariable Long studentId,
+                                   @Valid @RequestBody CoachLeaveDTO dto) {
+        scheduleBookingService.coachLeave(auth.current(), id, studentId, dto);
         return Result.ok();
     }
 }

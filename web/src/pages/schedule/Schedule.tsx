@@ -5,7 +5,7 @@
  *  点课表格子进入课程详情；选了班的学员每天下课后由系统自动签到 */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Button, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Tag, Typography, message,
+  Button, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Tag, Typography, message,
 } from 'antd'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import dayjs, { Dayjs } from 'dayjs'
@@ -40,6 +40,43 @@ interface ClassForm {
 }
 
 const WEEKDAY_OPTIONS = WEEKDAY_NAMES.slice(1).map((label, i) => ({ label, value: i + 1 }))
+
+/**
+ * 上课学员选择（v1.7.0）：内嵌可搜索的勾选名单，代替下拉弹层——
+ * 手机上弹层展开会带动页面抖动，最后几名学员落到屏幕外 / 键盘后面选不中（v7.0 需求文档）。
+ * 作为受控表单控件使用（Form.Item 传 value / onChange）。
+ */
+function StudentPicker({ value, onChange, options }: {
+  value?: number[]
+  onChange?: (v: number[]) => void
+  options: { label: string; value: number }[]
+}) {
+  const [kw, setKw] = useState('')
+  const keyword = kw.trim().toLowerCase()
+  const picked = value ?? []
+  const filtered = keyword ? options.filter((o) => o.label.toLowerCase().includes(keyword)) : options
+  const toggle = (id: number, checked: boolean) =>
+    onChange?.(checked ? [...picked, id] : picked.filter((v) => v !== id))
+  return (
+    <div>
+      <Input allowClear placeholder="输入姓名搜索学员" value={kw} onChange={(e) => setKw(e.target.value)} style={{ marginBottom: 8 }} />
+      <div style={{ maxHeight: 260, overflowY: 'auto', border: '1px solid #f0f0f0', borderRadius: 6, padding: '4px 12px' }}>
+        {filtered.length === 0 ? (
+          <Text type="secondary" style={{ display: 'block', padding: '8px 0' }}>没有匹配的学员</Text>
+        ) : (
+          filtered.map((o) => (
+            <div key={o.value} style={{ padding: '6px 0', borderBottom: '1px solid #f5f5f5' }}>
+              <Checkbox checked={picked.includes(o.value)} onChange={(e) => toggle(o.value, e.target.checked)}>
+                {o.label}
+              </Checkbox>
+            </div>
+          ))
+        )}
+      </div>
+      <Text type="secondary" style={{ fontSize: 12 }}>已选 {picked.length} 人{options.length > 0 ? `，共 ${options.length} 人` : ''}</Text>
+    </div>
+  )
+}
 
 /** 课表里出现过的起止时间（「HH:mm–HH:mm」，按开始时间排）：新增排课时直接选，省得每次手填 */
 function slotOptions(data: TimetableData | null): { label: string; value: string }[] {
@@ -322,10 +359,11 @@ export default function Schedule() {
             {formSlot === CUSTOM_SLOT && (
               <>
                 <Form.Item name="startTime" label="上课时间 *" rules={[{ required: true, message: '请输入上课时间' }]}>
-                  <Input inputMode="numeric" maxLength={5} placeholder="时:分，如 16:25" style={{ width: 130 }} />
+                  {/* 不用数字键盘：手机数字键盘没有冒号（v7.0 需求文档） */}
+                  <Input maxLength={5} placeholder="时:分，如 16:25" style={{ width: 130 }} />
                 </Form.Item>
                 <Form.Item name="endTime" label="下课时间 *" rules={[{ required: true, message: '请输入下课时间' }]}>
-                  <Input inputMode="numeric" maxLength={5} placeholder="时:分，如 17:50" style={{ width: 130 }} />
+                  <Input maxLength={5} placeholder="时:分，如 17:50" style={{ width: 130 }} />
                 </Form.Item>
               </>
             )}
@@ -337,16 +375,7 @@ export default function Schedule() {
             name="studentIds" label="上课学员"
             extra={manager && formCoachId ? '只列出归属该教练的学员；也可以之后在新增 / 编辑学员时选班' : '选填：也可以之后在新增 / 编辑学员时选班'}
           >
-            <Select
-              mode="multiple"
-              placeholder="请选择学员"
-              showSearch
-              optionFilterProp="label"
-              maxTagCount="responsive"
-              // 手机上选项列表向下弹会落到屏幕外，往下滑动看列表容易误触返回：固定向上弹（v6.0 需求文档）
-              placement="topLeft"
-              options={studentOptions}
-            />
+            <StudentPicker options={studentOptions} />
           </Form.Item>
         </Form>
         <Text type="secondary" style={{ fontSize: 12 }}>
