@@ -69,8 +69,29 @@ public class InitDataRunner implements ApplicationRunner {
         initSuperAdmin();
         initBranchAdmin();
         alignStudentAccounts();
+        ensureBranchAdminCoachProfiles();
         systemVersionService.ensureVersionSnapshot();
         log.info("初始数据校验完成（幂等）");
+    }
+
+    /**
+     * v1.7.1 分馆长兼任教练（PRD 3.3 规则 8）：存量分馆长账号启动时幂等补建并绑定教练档案，
+     * 升级部署无需单独跑数据脚本；新建账号已在 createBranchAdmin 里同步建档。
+     */
+    private void ensureBranchAdminCoachProfiles() {
+        List<SysUser> admins = userMapper.selectList(new LambdaQueryWrapper<SysUser>()
+                .eq(SysUser::getRole, RoleConst.BRANCH_ADMIN)
+                .eq(SysUser::getIsDeleted, 0));
+        int bound = 0;
+        for (SysUser u : admins) {
+            if (u.getCoachId() == null) {
+                userService.bindBranchAdminCoachProfile(u);
+                bound++;
+            }
+        }
+        if (bound > 0) {
+            log.info("已为 {} 个分馆长账号自动绑定教练档案（兼任教练）", bound);
+        }
     }
 
     /**

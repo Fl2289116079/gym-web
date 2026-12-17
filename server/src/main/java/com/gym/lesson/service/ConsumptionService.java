@@ -136,8 +136,8 @@ public class ConsumptionService {
             }
             ConsumptionRecord r = new ConsumptionRecord();
             r.setStudentId(s.getId());
-            // 任课教练：教练发起时为其本人；管理侧发起时留空
-            r.setCoachId(RoleConst.COACH.equals(op.getRole()) ? op.getCoachId() : null);
+            // 任课教练：教练身份发起（教练角色，或兼任教练的分馆长）时为其本人；纯管理侧发起时留空
+            r.setCoachId(op.isCoach() ? op.getCoachId() : null);
             r.setBeforeCount(before);
             r.setAfterCount(unlimited ? 0 : before - count);
             r.setLessonCount(count);

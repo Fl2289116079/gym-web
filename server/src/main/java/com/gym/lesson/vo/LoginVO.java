@@ -10,4 +10,6 @@ public class LoginVO {
     private String role;
     private String realName;
     private Long userId;
+    /** 绑定的教练档案 ID（v1.7.1 分馆长兼任教练；前端据此显示教练视角入口） */
+    private Long coachId;
 }

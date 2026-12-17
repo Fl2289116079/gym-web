@@ -214,19 +214,23 @@ export default function Students() {
               {!r.unlimited && (
                 <Button type="link" size="small" onClick={(e) => { e.stopPropagation(); setAdjustTarget(r) }}>调整</Button>
               )}
-              <Popconfirm
-                title="确认归档该学员？"
-                description={`姓名：${r.name}｜项目：${r.project}｜剩余课时：${r.unlimited ? '不限次' : r.lessonCount}。归档后默认列表不再显示，历史消课与续费记录完整保留。`}
-                okText="确认归档"
-                okButtonProps={{ danger: true }}
-                onConfirm={async () => {
-                  await studentApi.archive(r.id)
-                  message.success('学员已归档')
-                  load()
-                }}
-              >
-                <Button type="link" size="small" danger onClick={(e) => e.stopPropagation()}>删除</Button>
-              </Popconfirm>
+              {/* Popconfirm 气泡挂在 body 上，但确认/取消按钮的点击事件仍沿 React 组件树冒泡到整行 onRow onClick，
+                  会意外弹出学员详情抽屉（v1.7.1 修复：整个气泡交互拦在包裹层，不再冒泡） */}
+              <span onClick={(e) => e.stopPropagation()}>
+                <Popconfirm
+                  title="确认归档该学员？"
+                  description={`姓名：${r.name}｜项目：${r.project}｜剩余课时：${r.unlimited ? '不限次' : r.lessonCount}。归档后默认列表不再显示，历史消课与续费记录完整保留。`}
+                  okText="确认归档"
+                  okButtonProps={{ danger: true }}
+                  onConfirm={async () => {
+                    await studentApi.archive(r.id)
+                    message.success('学员已归档')
+                    load()
+                  }}
+                >
+                  <Button type="link" size="small" danger onClick={(e) => e.stopPropagation()}>删除</Button>
+                </Popconfirm>
+              </span>
             </>
           )}
         </Space>

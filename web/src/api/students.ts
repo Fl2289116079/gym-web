@@ -100,7 +100,9 @@ export const coachApi = {
 
   create: (data: CoachSave) => post<CoachCreateResult>('/coaches', data),
 
-  update: (id: number, data: CoachSave) => put<Coach>(`/coaches/${id}`, data),
+  /** 停用/启用走查询参数 status（后端 @RequestParam），v1.7.1 修复放 body 里被忽略导致停用无效 */
+  update: (id: number, data: CoachSave, status?: number) =>
+    put<Coach>(`/coaches/${id}`, data, status === undefined ? undefined : { status }),
 
   /** 教练名下学员（教练数据范围验证用；v1.4.0 起学员可归属多名教练） */
   students: (id: number) => get<Student[]>(`/coaches/${id}/students`),

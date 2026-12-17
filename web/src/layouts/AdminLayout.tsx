@@ -162,6 +162,10 @@ export default function AdminLayout() {
             padding: isMobile ? '0 8px 0 4px' : '0 24px',
             height: isMobile ? 56 : undefined,
             lineHeight: isMobile ? '56px' : undefined,
+            // v1.7.1：页面整体滚动（.fill-viewport 是 min-height），顶栏粘性置顶，长列表滑到页底仍可操作
+            position: 'sticky',
+            top: 0,
+            zIndex: 100,
           }}
         >
           {isMobile && (

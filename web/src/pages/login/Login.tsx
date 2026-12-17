@@ -37,6 +37,7 @@ export default function Login() {
         realName: result.realName,
         role: result.role,
         username: result.username,
+        coachId: result.coachId,
       })
       message.success(`欢迎，${result.realName}`)
       navigate(homeOf(result.role), { replace: true })

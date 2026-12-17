@@ -70,6 +70,7 @@ public class AuthService {
         vo.setRole(u.getRole());
         vo.setRealName(u.getRealName());
         vo.setUserId(u.getId());
+        vo.setCoachId(u.getCoachId());
         return vo;
     }
 

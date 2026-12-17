@@ -3,6 +3,7 @@ package com.gym.lesson.service;
 import cn.dev33.satoken.secure.BCrypt;
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.gym.lesson.common.BusinessException;
@@ -298,8 +299,47 @@ public class SysUserService {
         if (branchId != null && branchMapper.selectById(branchId) == null) {
             throw BusinessException.bad("所属分馆不存在");
         }
-        createUser(op, username, realName, RoleConst.BRANCH_ADMIN, branchId, null, null, password);
+        SysUser u = createUser(op, username, realName, RoleConst.BRANCH_ADMIN, branchId, null, null, password);
+        // v1.7.1 分馆长默认兼任教练（PRD 3.3 规则 8）：创建账号即自动建档绑定，可被选为教练
+        bindBranchAdminCoachProfile(u);
         return effectivePassword(password);
+    }
+
+    /**
+     * 分馆长兼任教练（v1.7.1，PRD 3.3 规则 8）：给分馆长账号绑定教练档案；还没有档案时按账号的
+     * 姓名/手机号/分馆自动建一条。幂等：已绑定或非分馆长账号直接跳过；同手机号的档案复用不重建。
+     * 存量账号由 InitDataRunner 在启动时逐个补齐，超管新建分馆长走 createBranchAdmin。
+     */
+    public void bindBranchAdminCoachProfile(SysUser u) {
+        if (u == null || u.getId() == null
+                || !RoleConst.BRANCH_ADMIN.equals(u.getRole())
+                || u.getCoachId() != null) {
+            return;
+        }
+        Coach existing = coachMapper.selectOne(new LambdaQueryWrapper<Coach>()
+                .eq(Coach::getPhone, u.getUsername())
+                .eq(Coach::getBranchId, u.getBranchId())
+                .eq(Coach::getIsDeleted, 0)
+                .last("LIMIT 1"));
+        Long coachId;
+        if (existing != null) {
+            coachId = existing.getId();
+        } else {
+            Coach c = new Coach();
+            c.setBranchId(u.getBranchId());
+            c.setName(u.getRealName());
+            c.setPhone(u.getUsername());
+            c.setStatus(1);
+            c.setIsDeleted(0);
+            c.setRemark("分馆长兼任教练（系统自动创建）");
+            coachMapper.insert(c);
+            coachId = c.getId();
+        }
+        SysUser patch = new SysUser();
+        patch.setId(u.getId());
+        patch.setCoachId(coachId);
+        userMapper.updateById(patch);
+        log.info("分馆长 {} 已绑定教练档案 coachId={}", u.getUsername(), coachId);
     }
 
     /** 创建教练账号（教练管理模块复用）：password 留空取统一默认值，返回实际生效的初始密码 */
@@ -374,6 +414,20 @@ public class SysUserService {
             patch.setUsername(username);
         }
         userMapper.updateById(patch);
+        // v1.7.1：兼任教练的分馆长改名/改手机号后，绑定的教练档案同步更新（教练下拉、学员端展示用的都是档案信息）
+        if (RoleConst.BRANCH_ADMIN.equals(u.getRole()) && u.getCoachId() != null) {
+            Coach coachPatch = new Coach();
+            coachPatch.setId(u.getCoachId());
+            if (patch.getRealName() != null) {
+                coachPatch.setName(patch.getRealName());
+            }
+            if (patch.getUsername() != null) {
+                coachPatch.setPhone(patch.getUsername());
+            }
+            if (coachPatch.getName() != null || coachPatch.getPhone() != null) {
+                coachMapper.updateById(coachPatch);
+            }
+        }
         logService.record(op, "USER_UPDATE", u.getRealName(),
                 (status != null ? ("状态→" + (status == 1 ? "启用" : "停用") + "，") : "")
                         + "账号：" + u.getUsername());
@@ -451,7 +505,10 @@ public class SysUserService {
         vo.setUsername(target.getUsername());
         vo.setRealName(target.getRealName());
         vo.setRole(target.getRole());
-        if (RoleConst.COACH.equals(target.getRole()) && target.getCoachId() != null) {
+        // 教练账号，或兼任教练的分馆长账号（v1.7.1）：随账号删除教练档案（释放学员、取消排课）
+        boolean hasCoachProfile = target.getCoachId() != null
+                && (RoleConst.COACH.equals(target.getRole()) || RoleConst.BRANCH_ADMIN.equals(target.getRole()));
+        if (hasCoachProfile) {
             removeCoachProfile(target.getCoachId(), vo);
         }
 
@@ -469,7 +526,7 @@ public class SysUserService {
         }
 
         String detail = "删除" + roleName(target.getRole()) + "账号：" + target.getUsername();
-        if (RoleConst.COACH.equals(target.getRole())) {
+        if (hasCoachProfile) {
             detail += "，释放学员 " + vo.getReleasedStudents() + " 名（其中 " + vo.getNoCoachStudents()
                     + " 名未设置所属教练），取消排课 " + vo.getCancelledSchedules() + " 节";
         }
@@ -495,6 +552,10 @@ public class SysUserService {
         }
         // 这个教练的班级没人上了，连同班里的学员、约课一并删除；已上的课次与消课记录保留
         vo.setCancelledSchedules(scheduleService.deleteByCoach(coachId));
+        // v1.7.1：档案可能是分馆长兼任的——把引用它的账号全部解绑，避免留下悬空的教练身份
+        userMapper.update(null, new LambdaUpdateWrapper<SysUser>()
+                .eq(SysUser::getCoachId, coachId)
+                .set(SysUser::getCoachId, null));
         Coach patch = new Coach();
         patch.setId(coachId);
         patch.setIsDeleted(1);

@@ -102,8 +102,7 @@ export default function Coaches() {
         name: coach.name,
         phone: coach.phone,
         remark: coach.remark,
-        status: coach.status === 1 ? 0 : 1,
-      })
+      }, coach.status === 1 ? 0 : 1)
       message.success(coach.status === 1 ? '教练已停用（名下学员可改派其他教练）' : '教练已启用')
       load()
     } catch {

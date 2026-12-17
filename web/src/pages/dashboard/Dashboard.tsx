@@ -138,14 +138,15 @@ type AlertRow = DashboardSummary['alertList'][number]
 
 export default function Dashboard() {
   const role = useAuthStore((s) => s.user?.role)
-  const coach = role === 'COACH'
+  // v1.7.1 分馆长兼任教练：绑定了教练档案的管理账号，在管理卡片之外追加今日/明日课程与我的课表（视角取并集）
+  const hasCoachProfile = useAuthStore((s) => !!s.user?.coachId)
   const navigate = useNavigate()
   const isMobile = useIsMobile()
   const threshold = useConfigStore((s) => s.threshold)
   const [data, setData] = useState<DashboardSummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [renewalDays, setRenewalDays] = useState<Days>(30)
-  // 教练页原本固定看近三个月，默认保持 90 天；管理侧默认近 30 天
+  // 教练页原本固定看近三个月，默认保持 90 天；管理侧（含兼教分馆长）默认近 30 天
   const [trendDays, setTrendDays] = useState<Days>(() => (role === 'COACH' ? 90 : 30))
   const trendRef = useRef<ReactECharts>(null)
   const renewalRef = useRef<ReactECharts>(null)
@@ -235,7 +236,8 @@ export default function Dashboard() {
     },
   ]
 
-  if (coach) {
+  // 纯教练账号（不含兼教的分馆长）：整页用教练视角，不显示馆级经营指标
+  if (role === 'COACH') {
     return (
       <div>
         <Row gutter={[16, 16]}>
@@ -314,6 +316,25 @@ export default function Dashboard() {
           </Card>
         </Col>
       </Row>
+
+      {/* v1.7.1 分馆长兼任教练：管理卡片之外追加今日/明日课程与我的课表（入口形态=并集，PRD 4.2） */}
+      {hasCoachProfile && (
+        <>
+          <Row gutter={16} style={{ marginTop: 16 }}>
+            <Col xs={24} lg={12}>
+              <ScheduleCard title="今日课程" list={data?.todaySchedule} emptyText="今天没有排课" />
+            </Col>
+            <Col xs={24} lg={12}>
+              <ScheduleCard title="明日课程" list={data?.tomorrowSchedule} emptyText="明天没有排课" />
+            </Col>
+          </Row>
+          <Row gutter={16} style={{ marginTop: 16 }}>
+            <Col xs={24}>
+              <CoachTimetable />
+            </Col>
+          </Row>
+        </>
+      )}
 
       <Row gutter={16} style={{ marginTop: 16 }}>
         <Col xs={24} lg={14}>

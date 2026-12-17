@@ -74,7 +74,8 @@ public class DashboardService {
         LocalDate today = LocalDate.now();
         int lowThreshold = configService.lowLessonThreshold();
         int nearExpireDays = configService.nearExpireDays();
-        boolean coach = RoleConst.COACH.equals(op.getRole());
+        // v1.7.1 分馆长兼任教练：绑定了教练档案的管理账号同样下发今日/明日课程（管理卡片照旧保留，视角取并集）
+        boolean coach = op.isCoach();
 
         // 今日消课人次：教练=所带学员；学员=本人；管理侧=全馆（与消课页"今日"一致）
         vo.setTodayConsumption(consumptionService.todayCount(op));

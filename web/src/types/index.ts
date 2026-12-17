@@ -34,6 +34,8 @@ export interface LoginUser {
   role: Role
   /** 登录账号：教练/分馆长/超管为手机号，学员为姓名（v1.2.0） */
   username?: string
+  /** 绑定的教练档案 ID（v1.7.1 分馆长兼任教练；教练视角入口按「角色或 coachId」判定） */
+  coachId?: number | null
 }
 
 export interface LoginResult extends LoginUser {

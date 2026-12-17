@@ -86,8 +86,8 @@ export async function post<T>(url: string, body?: unknown): Promise<T> {
   return resp.data.data
 }
 
-export async function put<T>(url: string, body?: unknown): Promise<T> {
-  const resp = await request.put<ApiResp<T>>(url, body)
+export async function put<T>(url: string, body?: unknown, params?: Record<string, unknown>): Promise<T> {
+  const resp = await request.put<ApiResp<T>>(url, body, { params })
   return resp.data.data
 }
 

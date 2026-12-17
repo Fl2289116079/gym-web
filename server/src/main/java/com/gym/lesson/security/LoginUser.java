@@ -20,4 +20,13 @@ public class LoginUser implements Serializable {
     private Long studentId;
     private String realName;
     private String username;
+
+    /**
+     * 是否具备教练身份（v1.7.1 分馆长兼任教练，PRD 3.3 规则 8）：
+     * 教练角色，或绑定了教练档案的管理账号。
+     * 教练视角的功能入口与数据归属（消课教练、我的课表等）按这里判定，不再只看角色字段。
+     */
+    public boolean isCoach() {
+        return RoleConst.COACH.equals(role) || coachId != null;
+    }
 }
