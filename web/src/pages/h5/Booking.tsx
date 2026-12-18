@@ -26,7 +26,9 @@ function dateLabel(date: string): string {
 /** 名额文案 */
 function seatsText(o: BookingOption): string {
   if (o.mine) return ''
-  if (o.capacity === null) return '不限人数'
+  // 后端全局 JSON 序列化忽略 null 字段（application.yml non_null），不限人数的班响应里没有 capacity 字段，
+  // 这里拿到的是 undefined——必须用 == null 同时覆盖两种情况，=== null 会把不限人数的班错标成「已满」
+  if (o.capacity == null) return '不限人数'
   return o.seatsLeft && o.seatsLeft > 0 ? `剩余 ${o.seatsLeft} 个名额` : '已满'
 }
 
