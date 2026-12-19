@@ -2,8 +2,9 @@
  *  v1.2.0：不限次卡学员课时处显示「半年卡不限次」；去掉扫码签到说明。
  *  v1.3.0：移除「积分记录 ›」与「查看消课记录」按钮（统一通过顶部导航栏切换）。
  *  v1.5.0：「课程内容」重做——上课时间前面带周几；选了班的学员下课后由系统自动签到，不用再手动签到；
- *  当天最晚上课一小时前可以请假（这节课不扣课时）；约的课可以取消。约课 / 调课从「约课」页进
- *  v1.7.0：临时约的课在这里用「请假」取消（约课处不再显示自己的固定班级） */
+ *  请假后这节课不扣课时；约的课可以取消。约课 / 调课从「约课」页进
+ *  v1.7.0：临时约的课在这里用「请假」取消（约课处不再显示自己的固定班级）
+ *  v1.10.0：当天的课当天内都可以请假（能否请由后端按课次是否已处理判定）；请假提示同步给馆长 */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Card, Form, Input, Modal, Popconfirm, Result, Skeleton, Tag, Typography, message } from 'antd'
 import { CalendarOutlined, ReloadOutlined } from '@ant-design/icons'
@@ -67,7 +68,7 @@ export default function H5Home() {
     meApi.schedule().then(setCourses).catch(() => undefined)
   }
 
-  /** 请假：这节课不自动签到、不扣课时；须在上课 1 小时前 */
+  /** 请假：这节课不自动签到、不扣课时；当天的课当天内都可以请 */
   const submitLeave = async ({ reason }: { reason?: string }) => {
     if (!leaveFor) return
     setLeaving(true)
@@ -192,7 +193,7 @@ export default function H5Home() {
         {/* 不限次卡不扣课时，「自动签到并扣课时」这句对它不适用，不显示（v6.0 需求文档） */}
         {!profile?.unlimited && (
           <Text type="secondary" style={{ display: 'block', fontSize: 12, marginBottom: 8 }}>
-            课程结束后系统自动签到并扣课时；有事来不了，请在最晚一节课上课 1 小时前请假，请假不扣课时。
+            课程结束后系统自动签到并扣课时；有事来不了，当天的课在当天内都可以请假，请假不扣课时。
           </Text>
         )}
         {courseGroups.length === 0 ? (
@@ -265,7 +266,7 @@ export default function H5Home() {
             <Text strong style={{ display: 'block', marginBottom: 8 }}>
               {courseDateLabel(leaveFor.date, today, tomorrow)} {WEEKDAY_NAMES[leaveFor.weekday]} {leaveFor.startTime}–{leaveFor.endTime}　{leaveFor.project}
             </Text>
-            <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>请假后这节课不自动签到、不扣课时，教练会收到通知</Text>
+            <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>请假后这节课不自动签到、不扣课时，教练和馆长会收到通知</Text>
             <Form form={leaveForm} layout="vertical" onFinish={submitLeave}>
               <Form.Item name="reason" label="请假原因">
                 <Input maxLength={100} placeholder="选填" />

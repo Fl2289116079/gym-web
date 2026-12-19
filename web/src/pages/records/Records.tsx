@@ -8,9 +8,11 @@
  *  - 管理侧可按当前条件导出 xlsx（批量），或只按学员姓名导出单个学员的全部记录。
  *  - 查询条件分「草稿 / 已生效」两份：点「查询」只把草稿提交为已生效条件，请求统一由已生效条件驱动。
  *    此前点「查询」会先用旧条件立即发一次请求，状态更新后又发第二次，两次结果谁后到谁覆盖，
- *    看起来就是「页面刷新了但无反应，点第二次才显示」（需求文档 Bug 3）。 */
+ *    看起来就是「页面刷新了但无反应，点第二次才显示」（需求文档 Bug 3）。
+ *  v1.10.0：自动签到产生的记录可在此直接「请假」——退回当时扣的课时与积分、删除该条记录、
+ *    课次名单改记请假（口径同课程详情里的教练补记请假）。 */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Card, Checkbox, DatePicker, Input, Popover, Select, Space, Table, Tag, Typography, message } from 'antd'
+import { Button, Card, Checkbox, DatePicker, Input, Popconfirm, Popover, Select, Space, Table, Tag, Typography, message } from 'antd'
 import type { ColumnsType, TablePaginationConfig } from 'antd/es/table'
 import { DownloadOutlined, FilterOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons'
 import dayjs, { Dayjs } from 'dayjs'
@@ -118,6 +120,8 @@ export default function Records() {
 
   const [coaches, setCoaches] = useState<Coach[]>([])
   const [exporting, setExporting] = useState(false)
+  /** 正在补记请假的那条记录 ID（按钮 loading 用） */
+  const [leavingId, setLeavingId] = useState<number | null>(null)
   // 请求序号：只采纳最后一次发出的请求的结果，慢的旧响应回来时直接丢弃
   const seq = useRef(0)
 
@@ -160,6 +164,21 @@ export default function Records() {
   const dayLabel = `${browseDate.format('YYYY-MM-DD')}（${isToday ? '今天' : WEEKDAYS[browseDate.day()]}）`
 
   const coachLabel = (id: number) => coaches.find((c) => c.id === id)?.name ?? `教练#${id}`
+
+  /** 记录页补记请假（v1.10.0）：成功后展示服务端拼好的退回文案并刷新当前列表 */
+  const leaveRecord = async (r: Consumption) => {
+    setLeavingId(r.id)
+    try {
+      const msg = await consumptionApi.leaveRecord(r.id)
+      message.success(msg || '已补记请假')
+      // tick 自增触发重新查询；条件没变也能刷新
+      setApplied((prev) => ({ ...prev, tick: prev.tick + 1 }))
+    } catch {
+      /* 拦截器已提示 */
+    } finally {
+      setLeavingId(null)
+    }
+  }
 
   /** 点「查询」：草稿整体提交为已生效条件，回到第 1 页；请求由上面的 effect 统一发 */
   const apply = () => {
@@ -245,6 +264,22 @@ export default function Records() {
     {
       title: '来源', dataIndex: 'source', width: 90,
       render: (v: Consumption['source']) => SOURCE_LABEL[v],
+    },
+    {
+      // v1.10.0：自动签到的记录可在此补记请假（退回课时与积分、删除记录、名单记请假）
+      title: '操作', width: 90, fixed: 'right',
+      render: (_: unknown, r) =>
+        r.source === 'AUTO' ? (
+          <Popconfirm
+            title={`给「${recordStudentName(r)}」补记这节课的请假？`}
+            description="将退回本次扣的课时与积分，并删除这条消课记录"
+            okText="补记请假"
+            cancelText="取消"
+            onConfirm={() => leaveRecord(r)}
+          >
+            <Button size="small" danger loading={leavingId === r.id}>请假</Button>
+          </Popconfirm>
+        ) : null,
     },
   ]
 
@@ -388,7 +423,7 @@ export default function Records() {
               : false
         }
         locale={{ emptyText: mode === 'day' ? `${browseDate.format('YYYY-MM-DD')} 暂无消课记录` : '暂无符合条件的消课记录' }}
-        scroll={{ x: 1200 }}
+        scroll={{ x: 1290 }}
       />
 
       {/* 按天翻页（v1.3.0）：默认打开只显示当天，下方左右翻页，一页一天；可直接选日期跳转 */}

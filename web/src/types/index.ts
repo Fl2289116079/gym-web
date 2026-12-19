@@ -191,6 +191,8 @@ export interface Consumption {
   /** AUTO：课程结束后系统自动签到（v1.5.0） */
   source: 'BATCH' | 'SCAN' | 'IMPORT' | 'AUTO'
   consumeTime: string
+  /** 自动签到对应的课次 ID（v1.10.0 记录页补记请假用；手工消课为空） */
+  sessionId?: number | null
 }
 
 export const SOURCE_LABEL: Record<Consumption['source'], string> = {

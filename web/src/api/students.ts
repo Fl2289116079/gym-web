@@ -130,4 +130,8 @@ export const consumptionApi = {
     get<PageData<Consumption>>('/consumptions', { pageNum: 1, pageSize: 20, ...q }),
 
   today: () => get<number>('/consumptions/today'),
+
+  /** 补记请假（v1.10.0）：对自动签到产生的记录直接退回课时与积分，返回提示文案 */
+  leaveRecord: (id: number, reason?: string) =>
+    post<string>(`/consumptions/${id}/leave`, { reason }),
 }
