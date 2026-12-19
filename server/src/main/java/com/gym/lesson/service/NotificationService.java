@@ -50,6 +50,23 @@ public class NotificationService {
         push(users.get(0), type, title, content, link);
     }
 
+    /**
+     * 发给某分馆的全部在职分馆长（v1.10.0：学员请假除任课教练外，馆长端也要收到提示）。
+     * 同一分馆可能有多个馆长账号，逐个写入；没有馆长账号时静默跳过。
+     */
+    public void toBranchAdmins(Long branchId, String type, String title, String content, String link) {
+        if (branchId == null) {
+            return;
+        }
+        List<SysUser> users = userMapper.selectList(new LambdaQueryWrapper<SysUser>()
+                .eq(SysUser::getRole, RoleConst.BRANCH_ADMIN)
+                .eq(SysUser::getBranchId, branchId)
+                .eq(SysUser::getIsDeleted, 0));
+        for (SysUser u : users) {
+            push(u, type, title, content, link);
+        }
+    }
+
     /** 发给某位学员（其学员账号） */
     public void toStudent(Long studentId, String type, String title, String content, String link) {
         if (studentId == null) {

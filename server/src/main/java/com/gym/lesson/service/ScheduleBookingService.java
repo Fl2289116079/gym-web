@@ -25,6 +25,7 @@ import com.gym.lesson.security.LoginUser;
 import com.gym.lesson.security.RoleConst;
 import com.gym.lesson.vo.BookingOptionVO;
 import com.gym.lesson.vo.BookingResultVO;
+import com.gym.lesson.vo.LeaveRefundVO;
 import com.gym.lesson.vo.StudentLeaveResultVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -135,15 +136,23 @@ public class ScheduleBookingService {
         cancel(op, student, c, b, "取消约课");
     }
 
-    /** 请假：那节课不自动签到；约课的那节课请假等于取消约课 */
+    /**
+     * 请假：那节课不自动签到；约课的那节课请假等于取消约课。
+     * v1.10.0（V1.10.0 需求文档）：当天的课当天内都可以请假（下课自动签到处理完为止）；
+     * 非当天的课仍须上课 1 小时前。处理完的课次不能再请，请教练或馆长在记录里补记（会退回课时与积分）。
+     */
     @Transactional(rollbackFor = Exception.class)
     public void leave(LoginUser op, LeaveDTO dto) {
         Student student = requireStudent(op);
         ScheduleClass c = lockClass(dto.getClassId());
         LocalDate d = dto.getDate();
         assertOccurrence(c, d);
-        if (!LocalDateTime.now().isBefore(ScheduleService.lessonStart(c, d).minusHours(LEAD_HOURS))) {
-            throw BusinessException.bad("需在上课 1 小时前请假，请联系教练或馆长处理");
+        boolean today = d.equals(LocalDate.now());
+        if (!today && !LocalDateTime.now().isBefore(ScheduleService.lessonStart(c, d).minusHours(LEAD_HOURS))) {
+            throw BusinessException.bad("非当天的课程须在上课 1 小时前请假");
+        }
+        if (scheduleService.lessonProcessed(c.getId(), d)) {
+            throw BusinessException.bad("这节课已经结束签到，如需补记请假请联系教练或馆长");
         }
         ScheduleBooking b = activeBooking(student.getId(), c.getId(), d);
         if (b != null) {
@@ -170,9 +179,12 @@ public class ScheduleBookingService {
         leaveMapper.insert(l);
 
         String what = ScheduleService.lessonLabel(c, d) + " " + c.getProject();
-        notificationService.toCoach(c.getCoachId(), Notification.TYPE_LEAVE, "学员请假",
-                "「" + student.getName() + "」请假：" + what
-                        + (l.getReason().isEmpty() ? "" : "（" + l.getReason() + "）"), coachLink(c, d));
+        String content = "「" + student.getName() + "」请假：" + what
+                + (l.getReason().isEmpty() ? "" : "（" + l.getReason() + "）");
+        notificationService.toCoach(c.getCoachId(), Notification.TYPE_LEAVE, "学员请假", content, coachLink(c, d));
+        // v1.10.0：馆长端同步提示（同一分馆的全部馆长账号）
+        notificationService.toBranchAdmins(c.getBranchId(), Notification.TYPE_LEAVE, "学员请假", content,
+                coachLink(c, d));
         logService.record(op, "LEAVE_CREATE", student.getName(), "学员请假：" + student.getName() + " " + what
                 + (l.getReason().isEmpty() ? "" : "，原因：" + l.getReason()));
         // 空出的名额马上补给候补的学员
@@ -184,12 +196,15 @@ public class ScheduleBookingService {
      * 忘了当场请，第二天给前一天的课补也可以。
      *
      * - 课还没下课处理：约课的直接取消（候补照常补进），固定学员记一条待处理请假（下课就不签到不扣课时）；
-     *   学员端请假的「上课 1 小时前」限制在这里不适用。
+     *   学员端请假的时限限制在这里不适用。
      * - 课已下课处理（学员已被自动签到）：退回当时扣的课时、扣回当日发的上课积分、删除那次消课记录，
      *   名单行改记为请假；不限次卡没有课时余额，不受影响（积分照常退回）。
+     *
+     * v1.10.0 起返回退回数量（课时 / 积分），消课记录页的补记请假入口把文案直接展示给操作人；
+     * 未下课处理的路径没有退回，返回数量为 0 的对象。
      */
     @Transactional(rollbackFor = Exception.class)
-    public void coachLeave(LoginUser op, Long classId, Long studentId, CoachLeaveDTO dto) {
+    public LeaveRefundVO coachLeave(LoginUser op, Long classId, Long studentId, CoachLeaveDTO dto) {
         if (RoleConst.STUDENT.equals(op.getRole())) {
             throw BusinessException.forbidden("学员不能使用排课功能");
         }
@@ -240,7 +255,7 @@ public class ScheduleBookingService {
             logService.record(op, "LEAVE_CREATE", student.getName(),
                     "教练补记请假：" + student.getName() + " " + what + (reason.isEmpty() ? "" : "，原因：" + reason));
             promote(c, d);
-            return;
+            return new LeaveRefundVO();
         }
 
         // 已下课处理过：按这一节的名单行退回
@@ -287,6 +302,52 @@ public class ScheduleBookingService {
                 "教练补记请假：" + student.getName() + " " + what + (reason.isEmpty() ? "" : "，原因：" + reason)
                         + (lessonsBack.compareTo(BigDecimal.ZERO) > 0 ? "，退回课时 " + LessonHours.fmt(lessonsBack) : "")
                         + (pointsBack > 0 ? "，退回积分 " + pointsBack : ""));
+
+        LeaveRefundVO refund = new LeaveRefundVO();
+        refund.setLessonsBack(lessonsBack);
+        refund.setPointsBack(pointsBack);
+        return refund;
+    }
+
+    /**
+     * 消课记录页补记请假（v1.10.0，V1.10.0 需求文档）：在「消课记录」里对自动签到产生的记录直接点请假——
+     * 退回当时扣的课时与积分、删除该条消课记录、课次名单改记请假。口径与教练补记请假的
+     * 「已下课处理」分支一致（内部复用 {@link #coachLeave}）；手动消课的记录没有课次关联，不支持。
+     *
+     * @return 提示文案（退回的课时 / 积分），前端直接展示
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public String leaveByRecord(LoginUser op, Long recordId, String reason) {
+        if (RoleConst.STUDENT.equals(op.getRole())) {
+            throw BusinessException.forbidden("学员不能使用该功能");
+        }
+        ConsumptionRecord r = consumptionMapper.selectById(recordId);
+        if (r == null) {
+            throw BusinessException.bad("消课记录不存在或已删除");
+        }
+        // 数据范围：教练仅所带学员，管理侧按分馆（复用学员范围校验）
+        studentService.scopeChecked(r.getStudentId(), op);
+        if (r.getScheduleLessonId() == null) {
+            throw BusinessException.bad("该条记录不是自动签到产生的，无法在此补记请假");
+        }
+        ScheduleLesson lesson = scheduleService.lessonById(r.getScheduleLessonId());
+        if (lesson == null) {
+            throw BusinessException.bad("该条记录对应的课次不存在，无法补记请假");
+        }
+        ScheduleClass c = scheduleService.requireClass(op, lesson.getClassId());
+        LeaveRefundVO refund = coachLeave(op, lesson.getClassId(), r.getStudentId(), dtoOf(lesson.getLessonDate(), reason));
+        Student s = studentMapper.selectById(r.getStudentId());
+        String name = s == null ? "学员" : s.getName();
+        StringBuilder msg = new StringBuilder("已为「").append(name).append("」补记请假：")
+                .append(ScheduleService.lessonLabel(c, lesson.getLessonDate())).append(" ").append(c.getProject());
+        if (refund.getLessonsBack().compareTo(BigDecimal.ZERO) > 0) {
+            msg.append("，退回 ").append(LessonHours.fmt(refund.getLessonsBack())).append(" 节课时");
+        }
+        if (refund.getPointsBack() > 0) {
+            msg.append("、退回 ").append(refund.getPointsBack()).append(" 积分");
+        }
+        msg.append("；该条消课记录已删除");
+        return msg.toString();
     }
 
     // ==================== 内部工具 ====================
@@ -350,8 +411,10 @@ public class ScheduleBookingService {
                 || ScheduleBooking.STATUS_WAITING.equals(current.getStatus()))) {
             throw BusinessException.bad("这节约课已经结束或已取消");
         }
-        if (!LocalDateTime.now().isBefore(ScheduleService.lessonStart(c, current.getLessonDate()))) {
-            throw BusinessException.bad("课已经开始了，不能" + action);
+        // v1.10.0：当天的课在自动签到处理完之前都可取消（学员端当天内可请假 / 取消约课）；
+        // 处理完的课次已经按当时名单记档，联系教练或馆长处理
+        if (scheduleService.lessonProcessed(c.getId(), current.getLessonDate())) {
+            throw BusinessException.bad("这节课已经结束签到，无法" + action + "，请联系教练或馆长处理");
         }
         bookingMapper.update(null, new LambdaUpdateWrapper<ScheduleBooking>()
                 .eq(ScheduleBooking::getId, current.getId())

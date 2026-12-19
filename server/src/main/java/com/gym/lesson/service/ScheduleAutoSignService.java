@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -148,13 +149,25 @@ public class ScheduleAutoSignService {
 
             String what = ScheduleService.lessonLabel(c, d) + " " + c.getProject();
             // 请假的学员：记档，不扣课时。名单按「待处理的请假」排除请假的人，所以先把请假的人记下来，
-            // 下面算名单时再剔一次——请假一旦改成已处理，名单里就又会算上他，逐人结果会撞唯一索引
+            // 下面算名单时再剔一次——请假一旦改成已处理，名单里就又会算上他，逐人结果会撞唯一索引。
+            // v1.10.0（V1.10.0 需求文档）：请了假但教练当天又手动消了课的——以消课为准：不记请假、
+            // 不重复扣课时，名单行直接记已签到并挂到那条手动消课记录上
             List<ScheduleLeave> leaves = scheduleService.pendingLeaves(c.getId(), d);
             Set<Long> onLeave = new HashSet<>();
+            Set<Long> consumedInstead = new HashSet<>();
+            Map<Long, ConsumptionRecord> manualToday = scheduleService.manualConsumedOn(
+                    leaves.stream().map(ScheduleLeave::getStudentId).toList(), d);
             for (ScheduleLeave l : leaves) {
-                onLeave.add(l.getStudentId());
-                add(lesson, l.getStudentId(), ScheduleLessonStudent.SOURCE_FIXED,
-                        ScheduleLessonStudent.STATUS_LEAVE, null, "已请假，不扣课时");
+                ConsumptionRecord manual = manualToday.get(l.getStudentId());
+                if (manual != null) {
+                    consumedInstead.add(l.getStudentId());
+                    add(lesson, l.getStudentId(), ScheduleLessonStudent.SOURCE_FIXED,
+                            ScheduleLessonStudent.STATUS_SIGNED, manual.getId(), "教练已手动消课，按消课计");
+                } else {
+                    onLeave.add(l.getStudentId());
+                    add(lesson, l.getStudentId(), ScheduleLessonStudent.SOURCE_FIXED,
+                            ScheduleLessonStudent.STATUS_LEAVE, null, "已请假，不扣课时");
+                }
                 leaveMapper.update(null, new LambdaUpdateWrapper<ScheduleLeave>()
                         .eq(ScheduleLeave::getId, l.getId())
                         .set(ScheduleLeave::getStatus, ScheduleLeave.STATUS_DONE));
@@ -166,7 +179,7 @@ public class ScheduleAutoSignService {
             }
 
             List<ScheduleService.RosterEntry> roster = new ArrayList<>(scheduleService.plannedRoster(c, d));
-            roster.removeIf(e -> onLeave.contains(e.studentId()));
+            roster.removeIf(e -> onLeave.contains(e.studentId()) || consumedInstead.contains(e.studentId()));
             roster.sort(Comparator.comparing(ScheduleService.RosterEntry::studentId));   // 按 ID 升序加锁，与批量消课同一顺序
             List<String> failed = new ArrayList<>();
             int signed = 0;

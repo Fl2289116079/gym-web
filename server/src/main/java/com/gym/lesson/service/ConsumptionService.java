@@ -1,5 +1,7 @@
 package com.gym.lesson.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.gym.lesson.common.AlertUtil;
 import com.gym.lesson.common.BusinessException;
@@ -8,8 +10,10 @@ import com.gym.lesson.common.PageResult;
 import com.gym.lesson.dto.BatchConsumeDTO;
 import com.gym.lesson.dto.RecordQueryDTO;
 import com.gym.lesson.entity.ConsumptionRecord;
+import com.gym.lesson.entity.ScheduleLessonStudent;
 import com.gym.lesson.entity.Student;
 import com.gym.lesson.mapper.ConsumptionRecordMapper;
+import com.gym.lesson.mapper.ScheduleLessonStudentMapper;
 import com.gym.lesson.mapper.StudentMapper;
 import com.gym.lesson.security.BranchScope;
 import com.gym.lesson.security.LoginUser;
@@ -23,6 +27,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +55,7 @@ public class ConsumptionService {
 
     private final StudentMapper studentMapper;
     private final ConsumptionRecordMapper consumptionMapper;
+    private final ScheduleLessonStudentMapper lessonStudentMapper;
     private final ConfigService configService;
     private final OperationLogService logService;
     private final PointService pointService;
@@ -154,6 +160,10 @@ public class ConsumptionService {
             // 每日上课积分与消课同一事务：每自然日首次消课 +300，当天再次消课不重复（PRD 4.13 规则 2）。
             // 此时已持有学员行锁，满足发放入口的前置条件（PRD 6.5.7）；整批回滚时积分一并回滚。
             int points = pointService.awardDaily(s, r.getId(), op);
+            // v1.10.0（V1.10.0 需求文档）：请假与手动消课冲突时以消课为准——
+            // 学员今天已被记档为「请假」的课次行改回「已签到」并挂到这条记录上，学员端随之显示正常上课；
+            // 还没下课处理的「待处理请假」留给下课后的自动签到按这条记录覆盖（不再重复扣课时）
+            markLeaveRowsConsumed(s.getId(), r.getId());
 
             ConsumeResultVO vo = new ConsumeResultVO();
             vo.setStudentId(s.getId());
@@ -176,6 +186,26 @@ public class ConsumptionService {
     /** 记录里展示的学员名：不限次学员加后缀，便于一眼区分（PRD 4.7.1） */
     public static String label(Student s) {
         return s.hasUnlimitedCard() ? s.getName() + "（不限次）" : s.getName();
+    }
+
+    /**
+     * v1.10.0「以教练消课为准」：把该学员今天已被自动签到按请假记档的课次行（下课处理时学员请了假）
+     * 改回「已签到」，挂到本次手动消课记录上；学员端课程列表以名单行为准，随之从「已请假」变回正常上课。
+     * 与扣减、积分发放同一事务，整体回滚时一并还原。
+     */
+    private void markLeaveRowsConsumed(Long studentId, Long recordId) {
+        LocalDate today = LocalDate.now();
+        List<ScheduleLessonStudent> rows = lessonStudentMapper.selectList(new LambdaQueryWrapper<ScheduleLessonStudent>()
+                .eq(ScheduleLessonStudent::getStudentId, studentId)
+                .eq(ScheduleLessonStudent::getLessonDate, today)
+                .eq(ScheduleLessonStudent::getStatus, ScheduleLessonStudent.STATUS_LEAVE));
+        for (ScheduleLessonStudent row : rows) {
+            lessonStudentMapper.update(null, new LambdaUpdateWrapper<ScheduleLessonStudent>()
+                    .eq(ScheduleLessonStudent::getId, row.getId())
+                    .set(ScheduleLessonStudent::getStatus, ScheduleLessonStudent.STATUS_SIGNED)
+                    .set(ScheduleLessonStudent::getConsumptionId, recordId)
+                    .set(ScheduleLessonStudent::getMessage, "教练已手动消课，按消课计"));
+        }
     }
 
     /**

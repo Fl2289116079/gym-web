@@ -15,6 +15,7 @@ import com.gym.lesson.entity.ScheduleLessonStudent;
 import com.gym.lesson.entity.Student;
 import com.gym.lesson.entity.Coach;
 import com.gym.lesson.mapper.CoachMapper;
+import com.gym.lesson.mapper.ConsumptionRecordMapper;
 import com.gym.lesson.mapper.ScheduleBookingMapper;
 import com.gym.lesson.mapper.ScheduleClassMapper;
 import com.gym.lesson.mapper.ScheduleClassStudentMapper;
@@ -85,6 +86,7 @@ public class ScheduleService {
     private final ScheduleLessonStudentMapper lessonStudentMapper;
     private final ScheduleLeaveMapper leaveMapper;
     private final ScheduleBookingMapper bookingMapper;
+    private final ConsumptionRecordMapper consumptionMapper;
     private final StudentMapper studentMapper;
     private final CoachMapper coachMapper;
     private final DictService dictService;
@@ -445,13 +447,22 @@ public class ScheduleService {
             }
         } else {
             Set<Long> onLeave = new HashSet<>();
-            for (ScheduleLeave l : pendingLeaves(c.getId(), d)) {
+            // v1.10.0：请假的学员当天被教练手动消了课——以消课为准，课程详情里也按正常上课显示
+            List<ScheduleLeave> pending = pendingLeaves(c.getId(), d);
+            Map<Long, ConsumptionRecord> manualToday = manualConsumedOn(
+                    pending.stream().map(ScheduleLeave::getStudentId).toList(), d);
+            for (ScheduleLeave l : pending) {
                 onLeave.add(l.getStudentId());
                 ClassRosterVO.Item item = new ClassRosterVO.Item();
                 item.setStudentId(l.getStudentId());
                 item.setSource(ScheduleLessonStudent.SOURCE_FIXED);
-                item.setStatus(ScheduleLessonStudent.STATUS_LEAVE);
-                item.setLeaveId(l.getId());
+                if (manualToday.containsKey(l.getStudentId())) {
+                    item.setStatus(STATUS_WAITING);
+                    item.setMessage("教练已手动消课，按消课计");
+                } else {
+                    item.setStatus(ScheduleLessonStudent.STATUS_LEAVE);
+                    item.setLeaveId(l.getId());
+                }
                 items.add(item);
             }
             for (RosterEntry e : plannedRoster(c, d)) {
@@ -569,6 +580,40 @@ public class ScheduleService {
                 .last("LIMIT 1"));
     }
 
+    /** 这节课是否已被自动签到处理（v1.10.0：处理完的课次不能再请假 / 取消约课，须走教练补记请假退回） */
+    public boolean lessonProcessed(Long classId, LocalDate d) {
+        ScheduleLesson lesson = lessonOf(classId, d);
+        return lesson != null && ScheduleLesson.STATUS_DONE.equals(lesson.getStatus());
+    }
+
+    /** 按主键取课次（v1.10.0：消课记录页补记请假时反查班级与日期用） */
+    public ScheduleLesson lessonById(Long id) {
+        return id == null ? null : lessonMapper.selectById(id);
+    }
+
+    /**
+     * 这些学员在 d 这天已被教练手动消课的记录（v1.10.0，「以教练消课为准」）：
+     * 返回「学员 ID → 当天最新一条手动消课记录（source=BATCH）」。
+     * 学员端显示、课程详情名单与下课后的自动签到都用它判定：请假的学员当天被手动消了课，
+     * 就按正常上课计，不再记请假、不再重复扣课时。
+     */
+    public Map<Long, ConsumptionRecord> manualConsumedOn(Collection<Long> studentIds, LocalDate d) {
+        if (studentIds == null || studentIds.isEmpty()) {
+            return Map.of();
+        }
+        List<ConsumptionRecord> records = consumptionMapper.selectList(new LambdaQueryWrapper<ConsumptionRecord>()
+                .in(ConsumptionRecord::getStudentId, studentIds)
+                .eq(ConsumptionRecord::getSource, ConsumptionRecord.SOURCE_BATCH)
+                .ge(ConsumptionRecord::getConsumeTime, d.atStartOfDay())
+                .lt(ConsumptionRecord::getConsumeTime, d.plusDays(1).atStartOfDay())
+                .orderByDesc(ConsumptionRecord::getId));
+        Map<Long, ConsumptionRecord> latest = new HashMap<>();
+        for (ConsumptionRecord r : records) {
+            latest.putIfAbsent(r.getStudentId(), r);   // 已按 ID 倒序：每人取最新一条
+        }
+        return latest;
+    }
+
     /** 开课前就在班里，这一节才算这个学员的；开课后才加入的不算 */
     private boolean joinedBefore(ScheduleClassStudent m, ScheduleClass c, LocalDate d) {
         return m.getCreatedAt() != null && m.getCreatedAt().isBefore(lessonStart(c, d));
@@ -648,6 +693,8 @@ public class ScheduleService {
                 .eq(ScheduleLeave::getStatus, ScheduleLeave.STATUS_PENDING))) {
             leaves.put(l.getClassId() + "|" + l.getLessonDate(), l);
         }
+        // v1.10.0：学员当天已被教练手动消课——请假与消课冲突时以消课为准，不再显示「已请假」
+        boolean consumedToday = manualConsumedOn(List.of(student.getId()), today).containsKey(student.getId());
         Map<Long, String> coachNames = coachNames(planned.stream().map(p -> p.c().getCoachId()).distinct().toList());
 
         List<MeCourseVO> list = new ArrayList<>();
@@ -680,16 +727,22 @@ public class ScheduleService {
                     }
                 } else {
                     ScheduleLeave leave = leaves.get(c.getId() + "|" + d);
-                    if (leave != null) {
+                    if (leave != null && !consumedToday) {
                         status = ScheduleLessonStudent.STATUS_LEAVE;
                         v.setLeaveId(leave.getId());
                     }
                 }
             }
             v.setStatus(status);
+            // v1.10.0（V1.10.0 需求文档）：当天的课当天内都可以请假（下课自动签到处理完为止），
+            // 非当天的课仍须上课 1 小时前；教练已手动消课的不再提供请假
+            boolean sameDay = d.equals(today);
+            boolean leaveWindow = (sameDay || now.isBefore(lessonStart(c, d).minusHours(1))) && !consumedToday;
             v.setCanLeave(ScheduleLessonStudent.SOURCE_FIXED.equals(p.type()) && STATUS_WAITING.equals(status)
-                    && now.isBefore(lessonStart(c, d).minusHours(1)));
-            v.setCanCancelBooking(p.bookingId() != null && now.isBefore(lessonStart(c, d)));
+                    && leaveWindow);
+            v.setCanCancelBooking(p.bookingId() != null && (ScheduleBooking.TYPE_WAITLIST.equals(p.type())
+                    ? now.isBefore(lessonStart(c, d))
+                    : STATUS_WAITING.equals(status) && (sameDay || now.isBefore(lessonStart(c, d)))));
             list.add(v);
         }
         return list;
