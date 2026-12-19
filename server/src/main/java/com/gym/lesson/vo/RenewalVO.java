@@ -1,5 +1,7 @@
 package com.gym.lesson.vo;
 
+import java.math.BigDecimal;
+
 import com.gym.lesson.entity.RenewalRecord;
 import lombok.Data;
 
@@ -10,7 +12,7 @@ public class RenewalVO {
     private Long id;
     private String renewTime;
     private String price;
-    private Integer lessonCount;
+    private BigDecimal lessonCount;
     /** 续费时选择的卡类型（v1.3.0）：true=不限次 false=限次，旧记录为空 */
     private Boolean unlimited;
     private String expireDate;

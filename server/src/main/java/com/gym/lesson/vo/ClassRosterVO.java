@@ -1,5 +1,7 @@
 package com.gym.lesson.vo;
 
+import java.math.BigDecimal;
+
 import lombok.Data;
 
 import java.util.ArrayList;
@@ -30,7 +32,7 @@ public class ClassRosterVO {
     public static class Item {
         private Long studentId;
         private String name;
-        private Integer lessonCount;
+        private BigDecimal lessonCount;
         private Boolean unlimited;
         /** FIXED 固定班级 / BOOKING 约课 / WAITLIST 候补补进 */
         private String source;

@@ -35,14 +35,14 @@ class ConsumptionBatchTest extends ServiceTestBase {
         List<ConsumeResultVO> results = consumptionService.consumeBatch(dto, manager());
 
         assertEquals(2, results.size());
-        assertEquals(5, results.get(0).getBefore());
-        assertEquals(4, results.get(0).getAfter());
-        assertEquals(2, results.get(1).getBefore());
-        assertEquals(1, results.get(1).getAfter());
+        assertLessons(5, results.get(0).getBefore());
+        assertLessons(4, results.get(0).getAfter());
+        assertLessons(2, results.get(1).getBefore());
+        assertLessons(1, results.get(1).getAfter());
 
         // 余额正确扣减
-        assertEquals(4, studentMapper.selectById(a.getId()).getLessonCount());
-        assertEquals(1, studentMapper.selectById(b.getId()).getLessonCount());
+        assertLessons(4, studentMapper.selectById(a.getId()).getLessonCount());
+        assertLessons(1, studentMapper.selectById(b.getId()).getLessonCount());
 
         // 记录含操作人与来源 BATCH（PRD 4.7.1 规则 3）
         var records = consumptionMapper.selectList(null);
@@ -69,7 +69,7 @@ class ConsumptionBatchTest extends ServiceTestBase {
         assertTrue(ex.getMessage().contains("剩余课时不足"));
 
         // 回滚验证：A 课时未变、无任何消课记录（无部分成功）
-        assertEquals(2, studentMapper.selectById(a.getId()).getLessonCount());
+        assertLessons(2, studentMapper.selectById(a.getId()).getLessonCount());
         assertEquals(0, consumptionMapper.selectCount(null));
     }
 

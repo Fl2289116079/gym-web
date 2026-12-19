@@ -1,7 +1,7 @@
 package com.gym.lesson.dto;
 
 import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
@@ -37,9 +37,10 @@ public class StudentUpsertDTO {
     @NotBlank(message = "学习项目不能为空")
     private String project;
 
-    /** 课时数量：普通课时卡必填（≥0）；不限次卡忽略（服务层按卡类型校验） */
-    @Min(value = 0, message = "课时数量不能为负数")
-    private Integer lessonCount;
+    /** 课时数量：普通课时卡必填（≥0，0.5 步进）；不限次卡忽略（服务层按卡类型校验） */
+    @DecimalMin(value = "0", message = "课时数量不能为负数")
+    @Digits(integer = 4, fraction = 1, message = "课时数量最多一位小数")
+    private BigDecimal lessonCount;
 
     /** 是否不限次卡（半年卡）：缺省 false */
     private Boolean unlimited;

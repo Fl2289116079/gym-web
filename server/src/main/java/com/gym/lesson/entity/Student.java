@@ -33,7 +33,7 @@ public class Student {
     /** 学习项目（字典 PROJECT） */
     private String project;
     /** 剩余课时（实时余额，非负；不限次学员恒为 0，以 unlimited 为准） */
-    private Integer lessonCount;
+    private BigDecimal lessonCount;
     /** 不限次卡（半年卡）：1=签到只记出勤、不扣课时 */
     private Integer unlimited;
     /** 积分余额（实时，PRD FR-15） */

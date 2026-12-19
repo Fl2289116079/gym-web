@@ -83,7 +83,7 @@ class PointTest extends ServiceTestBase {
         List<ConsumeResultVO> second = consumptionService.consumeBatch(dto, manager());
         consumptionService.consumeBatch(dto, manager());
         assertEquals(0, second.get(0).getPointDelta());
-        assertEquals(7, studentMapper.selectById(s.getId()).getLessonCount());
+        assertLessons(7, studentMapper.selectById(s.getId()).getLessonCount());
         assertEquals(PointService.DAILY_REWARD, balance(s));
         assertEquals(1, pointLogMapper.selectCount(null));
     }
@@ -120,7 +120,7 @@ class PointTest extends ServiceTestBase {
         // 唯一索引拦下第二笔奖励（PRD 6.5.7 规则 3）；积分写入失败时消课一并回滚
         assertThrows(DataIntegrityViolationException.class, () -> consume(s.getId()));
         Student after = studentMapper.selectById(s.getId());
-        assertEquals(10, after.getLessonCount(), "消课随积分失败一并回滚");
+        assertLessons(10, after.getLessonCount(), "消课随积分失败一并回滚");
         assertEquals(0, after.getPointCount());
         assertEquals(0, consumptionMapper.selectCount(null));
         assertEquals(1, pointLogMapper.selectCount(null), "未写入第二条今日奖励");

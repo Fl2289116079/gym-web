@@ -8,6 +8,7 @@ import com.alibaba.excel.metadata.data.ReadCellData;
 import com.alibaba.excel.util.DateUtils;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.gym.lesson.common.BusinessException;
+import com.gym.lesson.common.LessonHours;
 import com.gym.lesson.entity.GymBranch;
 import com.gym.lesson.entity.Student;
 import com.gym.lesson.mapper.GymBranchMapper;
@@ -231,7 +232,7 @@ public class StudentImportService {
         s.setProject(null);
         s.setLessonType(null);
         s.setRegistrationPrice(BigDecimal.ZERO);
-        s.setLessonCount(data.getLessonCount() == null ? 0 : data.getLessonCount());
+        s.setLessonCount(data.getLessonCount() == null ? BigDecimal.ZERO : data.getLessonCount());
         s.setUnlimited(0);
         s.setExpireDate(data.getExpireDate());
         s.setCoachId(null);
@@ -359,10 +360,7 @@ public class StudentImportService {
 
         String lessons = raw.text(7);
         if (!lessons.isEmpty()) {
-            int count = parseInteger(lessons, "剩余课时");
-            if (count < 0) {
-                throw BusinessException.bad("剩余课时不能为负数");
-            }
+            BigDecimal count = parseLessonCount(lessons);
             s.setLessonCount(count);
         }
 
@@ -486,15 +484,16 @@ public class StudentImportService {
                 && DateUtils.isADateFormat(cell.getDataFormatData().getIndex(), cell.getDataFormatData().getFormat());
     }
 
-    private static int parseInteger(String text, String column) {
+    /** 导入模板的剩余课时列：v1.9.0 起接受 0.5 步进的小数（如 10.5） */
+    private static BigDecimal parseLessonCount(String text) {
         try {
             BigDecimal bd = new BigDecimal(text);
-            if (bd.stripTrailingZeros().scale() > 0) {
+            if (bd.compareTo(BigDecimal.ZERO) < 0 || !LessonHours.isHalfStep(bd)) {
                 throw new NumberFormatException();
             }
-            return bd.intValueExact();
+            return bd.setScale(1, java.math.RoundingMode.HALF_UP);
         } catch (ArithmeticException | NumberFormatException e) {
-            throw BusinessException.bad(column + "「" + text + "」须为整数");
+            throw BusinessException.bad("剩余课时「" + text + "」须为不小于 0 的数，且按 0.5 递增（如 10、10.5）");
         }
     }
 

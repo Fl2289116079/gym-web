@@ -3,6 +3,7 @@ package com.gym.lesson.service;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.gym.lesson.common.AlertUtil;
 import com.gym.lesson.common.BusinessException;
+import com.gym.lesson.common.LessonHours;
 import com.gym.lesson.common.PageResult;
 import com.gym.lesson.dto.BatchConsumeDTO;
 import com.gym.lesson.dto.RecordQueryDTO;
@@ -21,6 +22,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -78,7 +80,7 @@ public class ConsumptionService {
             v.setTodayCount(consumptionMapper.countBetweenForStudent(
                     s.getId(), AlertUtil.todayStart(), AlertUtil.tomorrowStart()));
             v.setPointReward(pointService.dailyRewardPreview(s));
-            v.setSufficient(s.hasUnlimitedCard() || (s.getLessonCount() != null && s.getLessonCount() > 0));
+            v.setSufficient(s.hasUnlimitedCard() || LessonHours.nvl(s.getLessonCount()).compareTo(BigDecimal.ZERO) > 0);
             // v1.5.0：选了班的学员下课后会自动签到，提示一下免得再手工消一遍
             v.setScheduleToday(scheduleService.todayHint(s));
             AlertUtil.Alerts a = AlertUtil.of(s.getLessonCount(), s.getExpireDate(), low, near, s.hasUnlimitedCard());
@@ -99,7 +101,7 @@ public class ConsumptionService {
     @Transactional(rollbackFor = Exception.class)
     public List<ConsumeResultVO> consumeBatch(BatchConsumeDTO dto, LoginUser op) {
         // id → 本次消课数；TreeMap 按 id 升序，全批以固定顺序加锁，避免两批交错持锁造成死锁
-        Map<Long, Integer> plan = resolvePlan(dto);
+        Map<Long, BigDecimal> plan = resolvePlan(dto);
 
         // 第一遍：锁行校验，收集课时不足名单（整批预检后统一报错，提示更清晰）
         List<Student> locked = new ArrayList<>(plan.size());
@@ -111,8 +113,9 @@ public class ConsumptionService {
             }
             // 行锁读到的可能是预检之后才改成不限次的档案：一律以加锁后的行判断卡类型
             locked.add(s);
-            if (!s.hasUnlimitedCard() && s.getLessonCount() < plan.get(id)) {
-                insufficient.add(s.getName() + "（剩余 " + s.getLessonCount() + "，本次消 " + plan.get(id) + "）");
+            if (!s.hasUnlimitedCard() && LessonHours.nvl(s.getLessonCount()).compareTo(plan.get(id)) < 0) {
+                insufficient.add(s.getName() + "（剩余 " + LessonHours.fmt(s.getLessonCount())
+                        + "，本次消 " + LessonHours.fmt(plan.get(id)) + "）");
             }
         }
         if (!insufficient.isEmpty()) {
@@ -122,11 +125,11 @@ public class ConsumptionService {
 
         // 第二遍：逐人扣减 + 写消课记录（同一事务）
         List<ConsumeResultVO> results = new ArrayList<>(locked.size());
-        int totalLessons = 0;
+        BigDecimal totalLessons = BigDecimal.ZERO;
         for (Student s : locked) {
             boolean unlimited = s.hasUnlimitedCard();
-            int count = unlimited ? 0 : plan.get(s.getId());
-            int before = unlimited ? 0 : s.getLessonCount();
+            BigDecimal count = unlimited ? BigDecimal.ZERO : plan.get(s.getId());
+            BigDecimal before = unlimited ? BigDecimal.ZERO : LessonHours.nvl(s.getLessonCount());
             if (!unlimited) {
                 int rows = studentMapper.decrementLesson(s.getId(), count);
                 if (rows != 1) {
@@ -139,7 +142,7 @@ public class ConsumptionService {
             // 任课教练：教练身份发起（教练角色，或兼任教练的分馆长）时为其本人；纯管理侧发起时留空
             r.setCoachId(op.isCoach() ? op.getCoachId() : null);
             r.setBeforeCount(before);
-            r.setAfterCount(unlimited ? 0 : before - count);
+            r.setAfterCount(unlimited ? BigDecimal.ZERO : before.subtract(count));
             r.setLessonCount(count);
             r.setLessonType(s.getLessonType());
             r.setProject(s.getProject());
@@ -158,14 +161,14 @@ public class ConsumptionService {
             vo.setUnlimited(unlimited);
             vo.setCount(count);
             vo.setBefore(before);
-            vo.setAfter(unlimited ? 0 : before - count);
+            vo.setAfter(unlimited ? BigDecimal.ZERO : before.subtract(count));
             vo.setPointDelta(points);
             results.add(vo);
-            totalLessons += count;
+            totalLessons = totalLessons.add(count);
         }
 
         logService.record(op, "CONSUME_BATCH", locked.size() + " 名学员",
-                "批量消课 " + locked.size() + " 人（" + totalLessons + " 节）："
+                "批量消课 " + locked.size() + " 人（" + LessonHours.fmt(totalLessons) + " 节）："
                         + String.join("、", locked.stream().map(ConsumptionService::label).toList()));
         return results;
     }
@@ -177,10 +180,10 @@ public class ConsumptionService {
 
     /**
      * 把请求归一成「学员 ID → 本次消课数」。items 优先；只传 studentIds 时每人 1 节。
-     * 同一学员重复出现时取第一条，后续的忽略。
+     * 同一学员重复出现时取第一条，后续的忽略。消课数支持 0.5 步进（v1.9.0，按小时计课）。
      */
-    private Map<Long, Integer> resolvePlan(BatchConsumeDTO dto) {
-        Map<Long, Integer> plan = new TreeMap<>();
+    private Map<Long, BigDecimal> resolvePlan(BatchConsumeDTO dto) {
+        Map<Long, BigDecimal> plan = new TreeMap<>();
         if (dto == null) {
             throw BusinessException.bad("未选择任何学员");
         }
@@ -189,16 +192,17 @@ public class ConsumptionService {
                 if (item.getStudentId() == null) {
                     throw BusinessException.bad("缺少学员 ID");
                 }
-                int count = item.getCount() == null ? 1 : item.getCount();
-                if (count < 1 || count > 99) {
-                    throw BusinessException.bad("本次消课数须为 1–99 的整数");
+                BigDecimal count = item.getCount() == null ? BigDecimal.ONE : item.getCount();
+                if (count.compareTo(LessonHours.HALF) < 0 || count.compareTo(new BigDecimal("99")) > 0
+                        || !LessonHours.isHalfStep(count)) {
+                    throw BusinessException.bad("本次消课数须为 0.5–99 的数，且按 0.5 递增（如 1、1.5、2）");
                 }
                 plan.putIfAbsent(item.getStudentId(), count);
             }
         } else if (dto.getStudentIds() != null) {
             for (Long id : dto.getStudentIds()) {
                 if (id != null) {
-                    plan.putIfAbsent(id, 1);
+                    plan.putIfAbsent(id, BigDecimal.ONE);
                 }
             }
         }

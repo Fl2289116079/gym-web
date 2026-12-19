@@ -1,5 +1,7 @@
 package com.gym.lesson.vo;
 
+import java.math.BigDecimal;
+
 import lombok.Data;
 
 import java.time.LocalDate;
@@ -33,7 +35,7 @@ public class ScheduleClassVO {
         private Long studentId;
         private String name;
         private String project;
-        private Integer lessonCount;
+        private BigDecimal lessonCount;
         private Boolean unlimited;
     }
 }

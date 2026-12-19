@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.gym.lesson.common.AlertUtil;
 import com.gym.lesson.common.BusinessException;
+import com.gym.lesson.common.LessonHours;
 import com.gym.lesson.common.PageResult;
 import com.gym.lesson.dto.RecordQueryDTO;
 import com.gym.lesson.dto.RenewDTO;
@@ -198,7 +199,8 @@ public class StudentService {
                 .map(r -> r.getPrice() == null ? BigDecimal.ZERO : r.getPrice())
                 .reduce(BigDecimal.ZERO, BigDecimal::add).toPlainString());
         d.setRenewalTotalLessons(renewals.stream()
-                .mapToInt(r -> r.getLessonCount() == null ? 0 : r.getLessonCount()).sum());
+                .map(r -> r.getLessonCount() == null ? BigDecimal.ZERO : r.getLessonCount())
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
 
         RecordQueryDTO rq = new RecordQueryDTO();
         rq.setStudentId(id);
@@ -374,9 +376,14 @@ public class StudentService {
         }
         dictService.assertValid(com.gym.lesson.entity.DictItem.TYPE_PROJECT, dto.getProject());
         dictService.assertValid(com.gym.lesson.entity.DictItem.TYPE_LESSON_TYPE, dto.getLessonType());
-        // 普通课时卡必须填课时数量；不限次卡没有课时余额，忽略该字段
-        if (!dto.hasUnlimitedCard() && dto.getLessonCount() == null) {
-            throw BusinessException.bad("课时数量不能为空");
+        // 普通课时卡必须填课时数量（0.5 步进）；不限次卡没有课时余额，忽略该字段
+        if (!dto.hasUnlimitedCard()) {
+            if (dto.getLessonCount() == null) {
+                throw BusinessException.bad("课时数量不能为空");
+            }
+            if (!LessonHours.isHalfStep(dto.getLessonCount())) {
+                throw BusinessException.bad("课时数量须为 0.5 的整数倍（如 10、10.5）");
+            }
         }
         return coachIds;
     }
@@ -390,7 +397,7 @@ public class StudentService {
         s.setProject(dto.getProject());
         // 不限次卡不维护课时余额，统一置 0，避免从普通卡切换后残留数字
         s.setUnlimited(dto.hasUnlimitedCard() ? 1 : 0);
-        s.setLessonCount(dto.hasUnlimitedCard() ? 0 : dto.getLessonCount());
+        s.setLessonCount(dto.hasUnlimitedCard() ? BigDecimal.ZERO : dto.getLessonCount());
         s.setExpireDate(dto.getExpireDate());
         s.setLessonType(dto.getLessonType());
         s.setRegistrationPrice(dto.getRegistrationPrice());
@@ -440,15 +447,15 @@ public class StudentService {
         Student locked = studentMapper.selectByIdForUpdate(id);
         boolean prevUnlimited = locked.hasUnlimitedCard();
         boolean targetUnlimited = dto.getUnlimited() != null ? dto.getUnlimited() : prevUnlimited;
-        if (!targetUnlimited && (dto.getLessonCount() == null || dto.getLessonCount() < 1)) {
-            throw BusinessException.bad("续费课时数至少为 1");
+        if (!targetUnlimited && (dto.getLessonCount() == null || dto.getLessonCount().compareTo(LessonHours.HALF) < 0)) {
+            throw BusinessException.bad("续费课时数至少为 0.5");
         }
         if (targetUnlimited && dto.getExpireDate() == null) {
             throw BusinessException.bad("不限次学员续费请填写新到期时间");
         }
-        int added = targetUnlimited ? 0 : dto.getLessonCount();
-        int before = prevUnlimited ? 0 : (locked.getLessonCount() == null ? 0 : locked.getLessonCount());
-        int after = targetUnlimited ? 0 : before + added;
+        BigDecimal added = targetUnlimited ? BigDecimal.ZERO : dto.getLessonCount();
+        BigDecimal before = prevUnlimited ? BigDecimal.ZERO : LessonHours.nvl(locked.getLessonCount());
+        BigDecimal after = targetUnlimited ? BigDecimal.ZERO : before.add(added);
 
         Student patch = new Student();
         patch.setId(id);
@@ -476,7 +483,8 @@ public class StudentService {
         }
         logService.record(op, "RENEW", s.getName(), targetUnlimited
                 ? "续费 ¥" + dto.getPrice() + "，不限次卡有效期至 " + dto.getExpireDate() + switchNote
-                : "续费 ¥" + dto.getPrice() + "，+" + added + " 课时（" + before + "→" + after + "）" + switchNote);
+                : "续费 ¥" + dto.getPrice() + "，+" + LessonHours.fmt(added) + " 课时（"
+                        + LessonHours.fmt(before) + "→" + LessonHours.fmt(after) + "）" + switchNote);
 
         RenewResultVO vo = new RenewResultVO();
         vo.setStudentId(id);
@@ -509,8 +517,11 @@ public class StudentService {
      */
     @Transactional(rollbackFor = Exception.class)
     public AdjustResultVO adjust(LoginUser op, Long id, AdjustDTO dto) {
-        if (dto.getDelta() == null || dto.getDelta() == 0) {
+        if (dto.getDelta() == null || dto.getDelta().compareTo(BigDecimal.ZERO) == 0) {
             throw BusinessException.bad("调整量不能为 0");
+        }
+        if (!LessonHours.isHalfStep(dto.getDelta())) {
+            throw BusinessException.bad("调整量须为 0.5 的整数倍（如 +1.5、-1）");
         }
         // 原因必填的服务端兜底校验（Controller @NotBlank 之外的第二道防线）
         if (dto.getReason() == null || dto.getReason().isBlank()) {
@@ -520,14 +531,14 @@ public class StudentService {
         if (s.hasUnlimitedCard()) {
             throw BusinessException.bad("不限次学员没有课时余额，无需调整");
         }
-        if (RoleConst.COACH.equals(op.getRole()) && dto.getDelta() > 1) {
+        if (RoleConst.COACH.equals(op.getRole()) && dto.getDelta().compareTo(BigDecimal.ONE) > 0) {
             throw BusinessException.forbidden("教练单次调整上限 +1 课时，更大调整请联系馆长");
         }
         Student locked = studentMapper.selectByIdForUpdate(id);
-        int before = locked.getLessonCount();
-        int after = before + dto.getDelta();
-        if (after < 0) {
-            throw BusinessException.bad("调整后课时不能为负数（当前剩余 " + before + "）");
+        BigDecimal before = LessonHours.nvl(locked.getLessonCount());
+        BigDecimal after = before.add(dto.getDelta());
+        if (after.compareTo(BigDecimal.ZERO) < 0) {
+            throw BusinessException.bad("调整后课时不能为负数（当前剩余 " + LessonHours.fmt(before) + "）");
         }
         Student patch = new Student();
         patch.setId(id);
@@ -545,8 +556,8 @@ public class StudentService {
         adjustMapper.insert(log);
 
         logService.record(op, "ADJUST", s.getName(),
-                "课时调整 " + (dto.getDelta() > 0 ? "+" : "") + dto.getDelta()
-                        + "（" + before + "→" + after + "），原因：" + dto.getReason());
+                "课时调整 " + (dto.getDelta().compareTo(BigDecimal.ZERO) > 0 ? "+" : "") + LessonHours.fmt(dto.getDelta())
+                        + "（" + LessonHours.fmt(before) + "→" + LessonHours.fmt(after) + "），原因：" + dto.getReason());
 
         AdjustResultVO vo = new AdjustResultVO();
         vo.setStudentId(id);

@@ -43,7 +43,7 @@ public class MonthRenewalOverviewVO {
         /** 该次续费的卡类型（旧记录无标记时取学员当前卡类型） */
         private boolean unlimited;
         private BigDecimal price;
-        private Integer lessonCount;
+        private BigDecimal lessonCount;
         private String expireDate;
         private String remark;
         private String operatorName;

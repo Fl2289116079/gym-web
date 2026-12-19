@@ -37,7 +37,7 @@ class RenewAndAdjustTest extends ServiceTestBase {
         d.setBirthDate(LocalDate.of(2016, 6, 1));
         d.setParentPhone("13811112222");
         d.setProject("跆拳道");
-        d.setLessonCount(5);
+        d.setLessonCount(bd(5));
         d.setRegistrationPrice(new BigDecimal("2000.00"));
         d.setExpireDate(LocalDate.now().plusMonths(3));
         d.setLessonType("1小时/次");
@@ -52,7 +52,7 @@ class RenewAndAdjustTest extends ServiceTestBase {
         Coach c = insertCoach("王教练");
         Long id = studentService.create(manager(), validDto("表单学员", c.getId()));
         assertNotNull(id);
-        assertEquals(5, studentMapper.selectById(id).getLessonCount());
+        assertLessons(5, studentMapper.selectById(id).getLessonCount());
 
         // 项目不在字典 → 拦截
         StudentUpsertDTO bad = validDto("非法项目", c.getId());
@@ -68,21 +68,21 @@ class RenewAndAdjustTest extends ServiceTestBase {
 
         RenewDTO dto = new RenewDTO();
         dto.setPrice(new BigDecimal("1500.00"));
-        dto.setLessonCount(10);
+        dto.setLessonCount(bd(10));
         dto.setExpireDate(newExpire);
         dto.setRemark("年卡续费");
         RenewResultVO r = studentService.renew(manager(), s.getId(), dto);
 
-        assertEquals(5, r.getBefore());
-        assertEquals(15, r.getAfter());
+        assertLessons(5, r.getBefore());
+        assertLessons(15, r.getAfter());
         // 事务三件事：课时累加 + 到期更新 + 历史留痕（PRD 4.5 规则 2）
         Student after = studentMapper.selectById(s.getId());
-        assertEquals(15, after.getLessonCount());
+        assertLessons(15, after.getLessonCount());
         assertEquals(newExpire, after.getExpireDate());
         assertEquals(1, renewalMapper.selectCount(null));
         var renewal = renewalMapper.selectList(null).get(0);
         assertEquals(new BigDecimal("1500.00"), renewal.getPrice());
-        assertEquals(10, renewal.getLessonCount());
+        assertLessons(10, renewal.getLessonCount());
         assertEquals(999L, renewal.getOperatorId());
     }
 
@@ -93,12 +93,12 @@ class RenewAndAdjustTest extends ServiceTestBase {
 
         RenewDTO dto = new RenewDTO();
         dto.setPrice(new BigDecimal("500.00"));
-        dto.setLessonCount(5);
+        dto.setLessonCount(bd(5));
         dto.setExpireDate(null);
         studentService.renew(manager(), s.getId(), dto);
 
         Student after = studentMapper.selectById(s.getId());
-        assertEquals(7, after.getLessonCount());
+        assertLessons(7, after.getLessonCount());
         assertEquals(before, after.getExpireDate(), "不带新到期日时到期时间不变（PRD 4.5 规则）");
         var renewal = renewalMapper.selectList(null).get(0);
         assertNull(renewal.getExpireDate());
@@ -109,28 +109,28 @@ class RenewAndAdjustTest extends ServiceTestBase {
         Student s = insertStudent("调整学员", 5, null);
 
         AdjustDTO dto = new AdjustDTO();
-        dto.setDelta(3);
+        dto.setDelta(bd(3));
         dto.setReason("活动赠送");
         AdjustResultVO r = studentService.adjust(manager(), s.getId(), dto);
-        assertEquals(8, r.getAfter());
+        assertLessons(8, r.getAfter());
         // 留痕：含原因/前后值/操作人（PRD FR-06 规则 3）
         LessonAdjustLog logRow = adjustMapper.selectList(null).get(0);
-        assertEquals(3, logRow.getDelta());
+        assertLessons(3, logRow.getDelta());
         assertEquals("活动赠送", logRow.getReason());
         assertEquals(999L, logRow.getOperatorId());
 
         // 负向调整到负数 → 拦截（QA 6.2）
         AdjustDTO neg = new AdjustDTO();
-        neg.setDelta(-9);
+        neg.setDelta(bd(-9));
         neg.setReason("扣错更正");
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> studentService.adjust(manager(), s.getId(), neg));
         assertTrue(ex.getMessage().contains("不能为负"));
-        assertEquals(8, studentMapper.selectById(s.getId()).getLessonCount());
+        assertLessons(8, studentMapper.selectById(s.getId()).getLessonCount());
 
         // 原因必填（QA 6.3）
         AdjustDTO noReason = new AdjustDTO();
-        noReason.setDelta(1);
+        noReason.setDelta(bd(1));
         noReason.setReason("");
         assertThrows(BusinessException.class,
                 () -> studentService.adjust(manager(), s.getId(), noReason));
@@ -151,23 +151,23 @@ class RenewAndAdjustTest extends ServiceTestBase {
     void coachAdjustLimitedToPlusOne() {
         Student s = insertStudent("教练学员", 5, 1L);
         AdjustDTO dto = new AdjustDTO();
-        dto.setDelta(3);
+        dto.setDelta(bd(3));
         dto.setReason("越权调整");
         assertThrows(BusinessException.class,
                 () -> studentService.adjust(coach(1L), s.getId(), dto));
-        assertEquals(5, studentMapper.selectById(s.getId()).getLessonCount());
+        assertLessons(5, studentMapper.selectById(s.getId()).getLessonCount());
 
         // 权限内 +1 可行
         AdjustDTO ok = new AdjustDTO();
-        ok.setDelta(1);
+        ok.setDelta(bd(1));
         ok.setReason("补课赠送");
-        assertEquals(6, studentService.adjust(coach(1L), s.getId(), ok).getAfter());
+        assertLessons(6, studentService.adjust(coach(1L), s.getId(), ok).getAfter());
     }
 
     private RenewDTO renewDto() {
         RenewDTO dto = new RenewDTO();
         dto.setPrice(new BigDecimal("800.00"));
-        dto.setLessonCount(8);
+        dto.setLessonCount(bd(8));
         dto.setExpireDate(LocalDate.now().plusMonths(6));
         return dto;
     }

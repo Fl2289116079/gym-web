@@ -65,12 +65,12 @@ class ConsumptionConcurrencyTest extends ServiceTestBase {
 
         assertEquals(5, success.get(), "恰好成功 5 次（不超扣）");
         Student after = studentMapper.selectById(s.getId());
-        assertEquals(0, after.getLessonCount(), "余额恰为 0，不允许负数");
+        assertLessons(0, after.getLessonCount(), "余额恰为 0，不允许负数");
         assertEquals(5L, consumptionMapper.selectCount(null), "恰好 5 条消课记录");
 
         // 快照校验：after 序列 = {4,3,2,1,0} 各一次
         Set<Integer> afterSnapshots = consumptionMapper.selectList(null).stream()
-                .map(r -> r.getAfterCount()).collect(Collectors.toSet());
+                .map(r -> r.getAfterCount().intValue()).collect(Collectors.toSet());
         assertEquals(Set.of(4, 3, 2, 1, 0), afterSnapshots);
     }
 }

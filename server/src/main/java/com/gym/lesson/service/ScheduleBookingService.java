@@ -3,6 +3,7 @@ package com.gym.lesson.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.gym.lesson.common.BusinessException;
+import com.gym.lesson.common.LessonHours;
 import com.gym.lesson.dto.BookingDTO;
 import com.gym.lesson.dto.CoachLeaveDTO;
 import com.gym.lesson.dto.LeaveDTO;
@@ -24,14 +25,18 @@ import com.gym.lesson.security.LoginUser;
 import com.gym.lesson.security.RoleConst;
 import com.gym.lesson.vo.BookingOptionVO;
 import com.gym.lesson.vo.BookingResultVO;
+import com.gym.lesson.vo.StudentLeaveResultVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * 学员端约课 / 候补 / 请假（v1.5.0，V5.0 需求文档）。
@@ -59,6 +64,7 @@ public class ScheduleBookingService {
     private final ScheduleLessonStudentMapper lessonStudentMapper;
     private final ConsumptionRecordMapper consumptionMapper;
     private final StudentMapper studentMapper;
+    private final StudentService studentService;
     private final ScheduleService scheduleService;
     private final PointService pointService;
     private final NotificationService notificationService;
@@ -251,12 +257,12 @@ public class ScheduleBookingService {
         if (scheduleService.swappedOutStudents(c.getId(), d).contains(studentId)) {
             throw BusinessException.bad("该学员这节课已约到其它班级上课，无需请假");
         }
-        int lessonsBack = 0;
+        BigDecimal lessonsBack = BigDecimal.ZERO;
         int pointsBack = 0;
         if (ScheduleLessonStudent.STATUS_SIGNED.equals(row.getStatus()) && row.getConsumptionId() != null) {
             ConsumptionRecord r = consumptionMapper.selectById(row.getConsumptionId());
             if (r != null) {
-                if (r.getLessonCount() != null && r.getLessonCount() > 0) {
+                if (r.getLessonCount() != null && r.getLessonCount().compareTo(BigDecimal.ZERO) > 0) {
                     studentMapper.incrementLesson(studentId, r.getLessonCount());
                     lessonsBack = r.getLessonCount();
                 }
@@ -275,15 +281,68 @@ public class ScheduleBookingService {
                 coachLink(c, d));
         notificationService.toStudent(studentId, Notification.TYPE_LEAVE, "教练已记请假",
                 what + " 已由教练记为请假"
-                        + (lessonsBack > 0 ? "，退回 " + lessonsBack + " 节课时" : "")
+                        + (lessonsBack.compareTo(BigDecimal.ZERO) > 0 ? "，退回 " + LessonHours.fmt(lessonsBack) + " 节课时" : "")
                         + (pointsBack > 0 ? "、退回 " + pointsBack + " 积分" : ""), "/h5/home");
         logService.record(op, "LEAVE_CREATE", student.getName(),
                 "教练补记请假：" + student.getName() + " " + what + (reason.isEmpty() ? "" : "，原因：" + reason)
-                        + (lessonsBack > 0 ? "，退回课时 " + lessonsBack : "")
+                        + (lessonsBack.compareTo(BigDecimal.ZERO) > 0 ? "，退回课时 " + LessonHours.fmt(lessonsBack) : "")
                         + (pointsBack > 0 ? "，退回积分 " + pointsBack : ""));
     }
 
     // ==================== 内部工具 ====================
+
+    /**
+     * 消课签到处记请假（v1.9.0，V9.0 需求文档）：管理端在「消课签到」页给学员记当天请假，
+     * 不用逐个进课程详情。对该学员今天要上的每一节课（固定班 + 约课）应用与教练补记请假
+     * （coachLeave）相同的口径：未下课处理的记待处理请假/取消约课，已被自动签到的退课时、
+     * 退积分、删消课记录。今天没有课次的学员报错提示，不产生任何数据；个别课次的冲突
+     * （已请过假、这周约到了别的班）只跳过那一节，不影响其余课次。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public StudentLeaveResultVO leaveStudentToday(LoginUser op, Long studentId, String reason) {
+        if (RoleConst.STUDENT.equals(op.getRole())) {
+            throw BusinessException.forbidden("学员不能使用该功能");
+        }
+        Student student = studentService.scopeChecked(studentId, op);
+        LocalDate d = LocalDate.now();
+        Set<Long> classIds = new LinkedHashSet<>();
+        for (Long id : scheduleService.fixedClassIdsOf(studentId)) {
+            ScheduleClass c = classMapper.selectById(id);
+            // occursOn 含周几 + 生效期（validFrom/validUntil）：生效日期还没到的班今天没有课，不算
+            if (c != null && Integer.valueOf(1).equals(c.getStatus()) && ScheduleService.occursOn(c, d)) {
+                classIds.add(id);
+            }
+        }
+        for (ScheduleBooking b : bookingMapper.selectList(new LambdaQueryWrapper<ScheduleBooking>()
+                .eq(ScheduleBooking::getStudentId, studentId)
+                .eq(ScheduleBooking::getLessonDate, d)
+                .in(ScheduleBooking::getStatus, ScheduleBooking.STATUS_BOOKED, ScheduleBooking.STATUS_WAITING))) {
+            classIds.add(b.getToClassId());
+        }
+        if (classIds.isEmpty()) {
+            throw BusinessException.bad(student.getName() + " 今天没有课程安排，无需请假");
+        }
+        StudentLeaveResultVO vo = new StudentLeaveResultVO();
+        for (Long classId : classIds) {
+            ScheduleClass c = classMapper.selectById(classId);
+            String label = ScheduleService.lessonLabel(c, d) + " " + c.getProject();
+            try {
+                coachLeave(op, classId, studentId, dtoOf(d, reason));
+                vo.getHandled().add(label);
+            } catch (BusinessException e) {
+                vo.getSkipped().add(label + "：" + e.getMessage());
+            }
+        }
+        return vo;
+    }
+
+    private CoachLeaveDTO dtoOf(LocalDate d, String reason) {
+        CoachLeaveDTO dto = new CoachLeaveDTO();
+        dto.setDate(d);
+        dto.setReason(reason);
+        return dto;
+    }
+
     private void cancel(LoginUser op, Student student, ScheduleClass c, ScheduleBooking b, String action) {
         // 行锁读到的可能是刚被候补补进 / 已结束的那一行，以加锁后的状态为准
         ScheduleBooking current = bookingMapper.selectById(b.getId());

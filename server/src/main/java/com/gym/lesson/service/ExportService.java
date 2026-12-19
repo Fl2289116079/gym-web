@@ -7,6 +7,7 @@ import com.alibaba.excel.write.style.column.LongestMatchColumnWidthStyleStrategy
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.gym.lesson.common.BusinessException;
 import com.gym.lesson.common.CsvUtil;
+import com.gym.lesson.common.LessonHours;
 import com.gym.lesson.dto.RecordQueryDTO;
 import com.gym.lesson.dto.StudentQueryDTO;
 import com.gym.lesson.entity.ConsumptionRecord;
@@ -21,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -99,7 +101,7 @@ public class ExportService {
                     s.getParentPhone() == null ? "" : s.getParentPhone(),
                     s.getProject() == null ? "" : s.getProject(),
                     s.hasUnlimitedCard() ? "不限次卡" : "课时卡",
-                    s.hasUnlimitedCard() ? "不限次" : String.valueOf(s.getLessonCount() == null ? 0 : s.getLessonCount()),
+                    s.hasUnlimitedCard() ? "不限次" : LessonHours.fmt(s.getLessonCount()),
                     String.valueOf(s.getPointCount() == null ? 0 : s.getPointCount()),
                     s.getExpireDate() == null ? "" : s.getExpireDate().toString(),
                     s.getLessonType() == null ? "" : s.getLessonType(),
@@ -194,12 +196,12 @@ public class ExportService {
                         .collect(Collectors.toMap(Student::getId, s -> s, (a, b) -> a));
 
         // 总课时 = 历史已消 + 当前剩余：已消按学员汇总全部消课记录的本次消课数
-        Map<Long, Integer> consumed = new HashMap<>();
+        Map<Long, BigDecimal> consumed = new HashMap<>();
         if (!studentIds.isEmpty()) {
             for (ConsumptionRecord r : consumptionMapper.selectList(new LambdaQueryWrapper<ConsumptionRecord>()
                     .select(ConsumptionRecord::getStudentId, ConsumptionRecord::getLessonCount)
                     .in(ConsumptionRecord::getStudentId, studentIds))) {
-                consumed.merge(r.getStudentId(), r.getLessonCount() == null ? 1 : r.getLessonCount(), Integer::sum);
+                consumed.merge(r.getStudentId(), LessonHours.nvl(r.getLessonCount()), BigDecimal::add);
             }
         }
         Map<Long, String> ownerCoaches = students.isEmpty() ? Map.of()
@@ -225,7 +227,7 @@ public class ExportService {
         List<List<String>> rows = new ArrayList<>(records.size());
         for (ConsumptionVO r : records) {
             rows.add(consumptionExportRow(r, students.get(r.getStudentId()),
-                    consumed.getOrDefault(r.getStudentId(), 0),
+                    consumed.getOrDefault(r.getStudentId(), BigDecimal.ZERO),
                     ownerCoaches.get(r.getStudentId()), slotTimes.get(r.getId())));
         }
 
@@ -243,22 +245,22 @@ public class ExportService {
         return new FileVO(filename, xlsxType(), bytes);
     }
 
-    private List<String> consumptionExportRow(ConsumptionVO r, Student s, int consumedLessons,
+    private List<String> consumptionExportRow(ConsumptionVO r, Student s, BigDecimal consumedLessons,
                                               String ownerCoaches, java.time.LocalTime[] slot) {
         boolean unlimited = s != null ? s.hasUnlimitedCard() : Boolean.TRUE.equals(r.getUnlimited());
         LocalDate consumeDate = r.getConsumeTime() == null ? null : r.getConsumeTime().toLocalDate();
-        int remaining = s == null || s.getLessonCount() == null ? 0 : s.getLessonCount();
+        BigDecimal remaining = s == null ? BigDecimal.ZERO : LessonHours.nvl(s.getLessonCount());
         return List.of(
                 (r.getStudentName() == null ? "" : r.getStudentName()) + (unlimited ? "（不限次）" : ""),
                 slotTime(consumeDate, slot == null ? null : slot[0]),
                 r.getConsumeTime() == null ? "" : DTF.format(r.getConsumeTime()),
                 // 剩余课时取这次消课之后的余额（记录上的快照）
-                unlimited ? "不限次" : String.valueOf(r.getAfterCount() == null ? remaining : r.getAfterCount()),
+                unlimited ? "不限次" : LessonHours.fmt(r.getAfterCount() == null ? remaining : r.getAfterCount()),
                 s == null || s.getExpireDate() == null ? "" : s.getExpireDate().toString(),
-                unlimited ? "不限次" : String.valueOf(consumedLessons + remaining),
+                unlimited ? "不限次" : LessonHours.fmt(consumedLessons.add(remaining)),
                 slotTime(consumeDate, slot == null ? null : slot[1]),
                 r.getProject() == null ? "" : r.getProject(),
-                unlimited || r.getLessonCount() == null ? "" : String.valueOf(r.getLessonCount()),
+                unlimited || r.getLessonCount() == null ? "" : LessonHours.fmt(r.getLessonCount()),
                 s == null ? "" : s.hasUnlimitedCard() ? "不限次卡" : "课时卡",
                 r.getLessonType() == null ? "" : r.getLessonType(),
                 ownerCoaches == null ? NO_COACH : ownerCoaches,
@@ -317,7 +319,7 @@ public class ExportService {
                 s.getParentPhone() == null ? "" : s.getParentPhone(),
                 s.getProject() == null ? "" : s.getProject(),
                 // 不限次卡没有课时余额，课时处只看到期时间（PRD 4.3）
-                s.hasUnlimitedCard() ? "不限次" : String.valueOf(s.getLessonCount() == null ? 0 : s.getLessonCount()),
+                s.hasUnlimitedCard() ? "不限次" : LessonHours.fmt(s.getLessonCount()),
                 s.getExpireDate() == null ? "" : s.getExpireDate().toString(),
                 s.getLessonType() == null ? "" : s.getLessonType(),
                 s.getRegistrationPrice() == null ? "0.00" : s.getRegistrationPrice().toPlainString(),
@@ -340,9 +342,9 @@ public class ExportService {
                 String.valueOf(r.getId()),
                 (r.getStudentName() == null ? "" : r.getStudentName()) + (unlimited ? "（不限次）" : ""),
                 r.getConsumeTime() == null ? "" : DTF.format(r.getConsumeTime()),
-                unlimited ? "" : String.valueOf(r.getBeforeCount()),
-                unlimited ? "" : String.valueOf(r.getAfterCount()),
-                unlimited ? "" : String.valueOf(r.getLessonCount() == null ? 1 : r.getLessonCount()),
+                unlimited ? "" : LessonHours.fmt(r.getBeforeCount()),
+                unlimited ? "" : LessonHours.fmt(r.getAfterCount()),
+                unlimited ? "" : LessonHours.fmt(r.getLessonCount() == null ? BigDecimal.ONE : r.getLessonCount()),
                 r.getLessonType() == null ? "" : r.getLessonType(),
                 r.getProject() == null ? "" : r.getProject(),
                 r.getCoachName() == null ? "" : r.getCoachName(),

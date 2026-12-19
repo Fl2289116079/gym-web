@@ -117,9 +117,10 @@ class V150FeaturesTest extends ServiceTestBase {
         leaveMapper.insert(leave);
 
         assertEquals(1, autoSignService.signDueLessons());
-        assertEquals(9, studentMapper.selectById(ok.getId()).getLessonCount(), "下课后自动扣 1 节");
-        assertEquals(10, studentMapper.selectById(absent.getId()).getLessonCount(), "请假不扣课时");
-        assertEquals(0, studentMapper.selectById(empty.getId()).getLessonCount(), "课时不足不扣成负数");
+        // v1.9.0 起按时长扣：00:01–00:02 的测试课只有 1 分钟，按半小时档最低扣 0.5 节
+        assertLessons("9.5", studentMapper.selectById(ok.getId()).getLessonCount(), "下课后按时长扣课时");
+        assertLessons(10, studentMapper.selectById(absent.getId()).getLessonCount(), "请假不扣课时");
+        assertLessons(0, studentMapper.selectById(empty.getId()).getLessonCount(), "课时不足不扣成负数");
         ConsumptionRecord r = consumptionMapper.selectOne(new LambdaQueryWrapper<ConsumptionRecord>()
                 .eq(ConsumptionRecord::getStudentId, ok.getId()));
         assertEquals(ConsumptionRecord.SOURCE_AUTO, r.getSource());
@@ -135,7 +136,7 @@ class V150FeaturesTest extends ServiceTestBase {
 
         // 再跑一遍：同一节课只签一次
         assertEquals(0, autoSignService.signDueLessons());
-        assertEquals(9, studentMapper.selectById(ok.getId()).getLessonCount());
+        assertLessons("9.5", studentMapper.selectById(ok.getId()).getLessonCount());
         assertEquals(1, consumptionMapper.selectCount(null));
         assertEquals(1, lessonMapper.selectCount(null));
 
@@ -248,7 +249,7 @@ class V150FeaturesTest extends ServiceTestBase {
                 () -> studentService.detail(s1.getId(), admin2))).getCode());
         RenewDTO renew = new RenewDTO();
         renew.setPrice(new BigDecimal("1000"));
-        renew.setLessonCount(5);
+        renew.setLessonCount(bd(5));
         BranchScope.run(b2.getId(), () -> studentService.renew(admin2, s2.getId(), renew));
         assertEquals(b2.getId(), renewalMapper.selectOne(new LambdaQueryWrapper<RenewalRecord>()
                 .eq(RenewalRecord::getStudentId, s2.getId())).getBranchId());

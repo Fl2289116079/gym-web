@@ -94,7 +94,7 @@ public class DashboardVO {
         private String name;
         private String project;
         /** 不限次学员恒为 0，前端按 unlimited 显示「不限次」 */
-        private Integer lessonCount;
+        private BigDecimal lessonCount;
         private Boolean unlimited;
         /** yyyy-MM-dd */
         private String expireDate;

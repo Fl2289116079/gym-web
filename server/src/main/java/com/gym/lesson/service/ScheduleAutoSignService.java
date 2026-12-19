@@ -2,6 +2,7 @@ package com.gym.lesson.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.gym.lesson.common.LessonHours;
 import com.gym.lesson.entity.ConsumptionRecord;
 import com.gym.lesson.entity.Notification;
 import com.gym.lesson.entity.ScheduleBooking;
@@ -25,6 +26,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -37,8 +40,9 @@ import java.util.Set;
 /**
  * 下课后自动签到（v1.5.0，V5.0 需求文档）。
  *
- * 选了班的学员，每天课程结束后系统自动完成签到（按课表扣 1 节课，不限次卡只记出勤，
- * 每日上课积分与手工消课同一套规则）；请假的学员不扣课时。批量消课功能保留，给没排课的学员用。
+ * 选了班的学员，每天课程结束后系统自动完成签到（按排课时长扣课时：2 小时扣 2 节、1 小时扣 1 节，
+ * 半小时一档；不限次卡只记出勤，每日上课积分与手工消课同一套规则）；请假的学员不扣课时。
+ * 批量消课功能保留，给没排课的学员用。
  *
  * 每分钟跑一次：找出「已经下课但还没处理」的每一节课，一节课一个事务——
  * 1) 先插课次行，(class_id, lesson_date) 唯一索引保证同一节课只处理一次（重复调用、重启后补跑都安全）；
@@ -166,6 +170,8 @@ public class ScheduleAutoSignService {
             roster.sort(Comparator.comparing(ScheduleService.RosterEntry::studentId));   // 按 ID 升序加锁，与批量消课同一顺序
             List<String> failed = new ArrayList<>();
             int signed = 0;
+            // v1.9.0 按课程时长扣课时（V9.0 需求文档）：2 小时的课扣 2 节、1 小时扣 1 节、1.5 小时扣 1.5 节
+            BigDecimal deduct = LessonHours.ofDuration(Duration.between(c.getStartTime(), c.getEndTime()).toMinutes());
             for (ScheduleService.RosterEntry e : roster) {
                 Student s = studentMapper.selectByIdForUpdate(e.studentId());
                 if (s == null || (s.getIsArchived() != null && s.getIsArchived() == 1)) {
@@ -174,18 +180,18 @@ public class ScheduleAutoSignService {
                     }
                     continue;
                 }
-                String block = blockReason(s, d);
+                String block = blockReason(s, d, deduct);
                 if (block == null) {
                     boolean unlimited = s.hasUnlimitedCard();
-                    int before = unlimited ? 0 : s.getLessonCount();
-                    if (unlimited || studentMapper.decrementLesson(s.getId(), 1) == 1) {
+                    BigDecimal before = unlimited ? BigDecimal.ZERO : LessonHours.nvl(s.getLessonCount());
+                    if (unlimited || studentMapper.decrementLesson(s.getId(), deduct) == 1) {
                         ConsumptionRecord r = new ConsumptionRecord();
                         r.setStudentId(s.getId());
                         r.setBranchId(c.getBranchId() == null ? null : c.getBranchId());
                         r.setCoachId(c.getCoachId());
                         r.setBeforeCount(before);
-                        r.setAfterCount(unlimited ? 0 : before - 1);
-                        r.setLessonCount(unlimited ? 0 : 1);
+                        r.setAfterCount(unlimited ? BigDecimal.ZERO : before.subtract(deduct));
+                        r.setLessonCount(unlimited ? BigDecimal.ZERO : deduct);
                         r.setLessonType(s.getLessonType());
                         r.setProject(c.getProject());
                         r.setSource(ConsumptionRecord.SOURCE_AUTO);
@@ -196,7 +202,8 @@ public class ScheduleAutoSignService {
                         add(lesson, s.getId(), e.source(), ScheduleLessonStudent.STATUS_SIGNED, r.getId(), null);
                         signed++;
                         notificationService.toStudent(s.getId(), Notification.TYPE_AUTO_SIGNED, "自动签到",
-                                what + " 已自动签到" + (unlimited ? "" : "，剩余课时 " + (before - 1)), "/h5/records");
+                                what + " 已自动签到" + (unlimited ? "" : "，剩余课时 " + LessonHours.fmt(before.subtract(deduct))),
+                                "/h5/records");
                         continue;
                     }
                     block = "课时扣减失败";
@@ -231,12 +238,12 @@ public class ScheduleAutoSignService {
         });
     }
 
-    /** 这名学员这节课能不能自动签到；返回 null 表示可以，否则是未签到的原因 */
-    private String blockReason(Student s, LocalDate d) {
+    /** 这名学员这节课能不能自动签到（need=本次应扣课时）；返回 null 表示可以，否则是未签到的原因 */
+    private String blockReason(Student s, LocalDate d, BigDecimal need) {
         if (s.hasUnlimitedCard()) {
             return s.getExpireDate() != null && s.getExpireDate().isBefore(d) ? "课时卡已到期，未自动签到" : null;
         }
-        return s.getLessonCount() == null || s.getLessonCount() <= 0 ? "剩余课时不足，未自动签到" : null;
+        return LessonHours.nvl(s.getLessonCount()).compareTo(need) < 0 ? "剩余课时不足，未自动签到" : null;
     }
 
     private void add(ScheduleLesson lesson, Long studentId, String source, String status, Long consumptionId,

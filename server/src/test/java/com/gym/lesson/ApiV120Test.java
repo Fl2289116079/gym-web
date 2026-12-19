@@ -144,8 +144,8 @@ class ApiV120Test extends ServiceTestBase {
         assertEquals(0, consumed.get("code"), "逐人指定消课数应成功：" + consumed);
         Map<String, Object> row = (Map<String, Object>) ((List<?>) consumed.get("data")).get(0);
         assertEquals(2, row.get("count"));
-        assertEquals(10, row.get("before"));
-        assertEquals(8, row.get("after"));
+        assertEquals(10.0, row.get("before"));
+        assertEquals(8.0, row.get("after"));
 
         // 数量越界由 Bean Validation 拦截
         assertEquals(400, call(adminToken, HttpMethod.POST, "/api/v1/consumptions/batch",

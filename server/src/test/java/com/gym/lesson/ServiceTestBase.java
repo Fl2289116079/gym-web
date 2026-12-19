@@ -31,6 +31,8 @@ import com.gym.lesson.mapper.SysUserMapper;
 import com.gym.lesson.security.LoginUser;
 import com.gym.lesson.security.RoleConst;
 import org.junit.jupiter.api.BeforeEach;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -46,6 +48,32 @@ import java.util.concurrent.atomic.AtomicInteger;
 @SpringBootTest
 @ActiveProfiles("test")
 abstract class ServiceTestBase {
+
+    /** 课时断言：DECIMAL(6,1) 与算术结果的 scale 可能不同，统一按数值比较（v1.9.0 支持 0.5 步进） */
+    protected static void assertLessons(int expected, BigDecimal actual) {
+        assertEquals(0, com.gym.lesson.common.LessonHours.nvl(actual).compareTo(BigDecimal.valueOf(expected)),
+                "课时应为 " + expected + "，实际 " + actual);
+    }
+
+    /** 带消息的课时断言 */
+    protected static void assertLessons(int expected, BigDecimal actual, String message) {
+        assertEquals(0, com.gym.lesson.common.LessonHours.nvl(actual).compareTo(BigDecimal.valueOf(expected)), message);
+    }
+
+    /** 小数课时断言（v1.9.0 支持 0.5 步进，如 "8.5"） */
+    protected static void assertLessons(String expected, BigDecimal actual) {
+        assertEquals(0, com.gym.lesson.common.LessonHours.nvl(actual).compareTo(new BigDecimal(expected)),
+                "课时应为 " + expected + "，实际 " + actual);
+    }
+
+    /** 小数课时断言（带消息） */
+    protected static void assertLessons(String expected, BigDecimal actual, String message) {
+        assertEquals(0, com.gym.lesson.common.LessonHours.nvl(actual).compareTo(new BigDecimal(expected)), message);
+    }
+
+    protected static BigDecimal bd(int v) {
+        return BigDecimal.valueOf(v);
+    }
 
     @Autowired
     protected StudentMapper studentMapper;
@@ -178,7 +206,7 @@ abstract class ServiceTestBase {
         s.setBirthDate(LocalDate.of(2015, 1, 1));
         s.setParentPhone("13800000000");
         s.setProject("跆拳道");
-        s.setLessonCount(lessonCount);
+        s.setLessonCount(BigDecimal.valueOf(lessonCount));
         s.setUnlimited(0);
         s.setExpireDate(LocalDate.now().plusMonths(6));
         s.setLessonType("1小时/次");
@@ -226,9 +254,9 @@ abstract class ServiceTestBase {
     protected ConsumptionRecord insertRecord(Long studentId, int before, int after) {
         ConsumptionRecord r = new ConsumptionRecord();
         r.setStudentId(studentId);
-        r.setBeforeCount(before);
-        r.setAfterCount(after);
-        r.setLessonCount(Math.max(before - after, 1));
+        r.setBeforeCount(BigDecimal.valueOf(before));
+        r.setAfterCount(BigDecimal.valueOf(after));
+        r.setLessonCount(BigDecimal.valueOf(Math.max(before - after, 1)));
         r.setLessonType("1小时/次");
         r.setProject("跆拳道");
         r.setSource("BATCH");

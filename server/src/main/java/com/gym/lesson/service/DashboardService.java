@@ -169,7 +169,9 @@ public class DashboardService {
         if (row.alerts().expired || row.alerts().nearExpire) {
             return (int) row.alerts().daysToExpire;
         }
-        return row.student().getLessonCount() == null ? 0 : row.student().getLessonCount();
+        // 课时可为 0.5 步进的小数（v1.9.0）：×2 折成整数档比较，排序不受影响
+        return row.student().getLessonCount() == null ? 0
+                : row.student().getLessonCount().multiply(new BigDecimal(2)).intValue();
     }
 
     private DashboardVO.AlertItem toAlertItem(AlertRow row, boolean noCoach, String coachName) {
@@ -308,7 +310,7 @@ public class DashboardService {
                     : (st != null && st.hasUnlimitedCard());
             item.setUnlimited(isUnlimited);
             item.setPrice(r.getPrice() == null ? BigDecimal.ZERO : r.getPrice());
-            item.setLessonCount(r.getLessonCount() == null ? 0 : r.getLessonCount());
+            item.setLessonCount(r.getLessonCount() == null ? BigDecimal.ZERO : r.getLessonCount());
             item.setExpireDate(r.getExpireDate() == null ? null : r.getExpireDate().toString());
             item.setRemark(r.getRemark() == null ? "" : r.getRemark());
             item.setOperatorName(r.getOperatorId() == null ? null : opNames.get(r.getOperatorId()));

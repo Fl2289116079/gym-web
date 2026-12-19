@@ -95,13 +95,13 @@ class V130FeaturesTest extends ServiceTestBase {
         toUnlimited.setRemark("换半年卡");
         RenewResultVO r1 = studentService.renew(manager(), limited.getId(), toUnlimited);
         assertEquals(Boolean.TRUE, r1.getUnlimited());
-        assertEquals(6, r1.getBefore());
-        assertEquals(0, r1.getAfter());
-        assertEquals(0, r1.getLessonCount());
+        assertLessons(6, r1.getBefore());
+        assertLessons(0, r1.getAfter());
+        assertLessons(0, r1.getLessonCount());
 
         Student after1 = studentMapper.selectById(limited.getId());
         assertTrue(after1.hasUnlimitedCard());
-        assertEquals(0, after1.getLessonCount());
+        assertLessons(0, after1.getLessonCount());
         assertEquals(halfYear, after1.getExpireDate());
 
         // 2) 不限次 -> 限次：课时必填，从 0 起算累加
@@ -115,17 +115,17 @@ class V130FeaturesTest extends ServiceTestBase {
         RenewDTO toLimited = new RenewDTO();
         toLimited.setPrice(new BigDecimal("1200"));
         toLimited.setUnlimited(false);
-        toLimited.setLessonCount(20);
+        toLimited.setLessonCount(bd(20));
         toLimited.setExpireDate(nextYear);
         RenewResultVO r2 = studentService.renew(manager(), limited.getId(), toLimited);
         assertEquals(Boolean.FALSE, r2.getUnlimited());
-        assertEquals(0, r2.getBefore());
-        assertEquals(20, r2.getAfter());
-        assertEquals(20, r2.getLessonCount());
+        assertLessons(0, r2.getBefore());
+        assertLessons(20, r2.getAfter());
+        assertLessons(20, r2.getLessonCount());
 
         Student after2 = studentMapper.selectById(limited.getId());
         assertFalse(after2.hasUnlimitedCard());
-        assertEquals(20, after2.getLessonCount());
+        assertLessons(20, after2.getLessonCount());
         assertEquals(nextYear, after2.getExpireDate());
 
         List<RenewalRecord> records = renewalMapper.selectList(null);
@@ -142,7 +142,7 @@ class V130FeaturesTest extends ServiceTestBase {
 
         RenewDTO d1 = new RenewDTO();
         d1.setPrice(new BigDecimal("1000.00"));
-        d1.setLessonCount(10);
+        d1.setLessonCount(bd(10));
         d1.setUnlimited(false);
         d1.setExpireDate(LocalDate.now().plusMonths(3));
         studentService.renew(manager(), s1.getId(), d1);

@@ -1,5 +1,7 @@
 package com.gym.lesson.entity;
 
+import java.math.BigDecimal;
+
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -30,11 +32,11 @@ public class ConsumptionRecord {
     /** 任课教练（批量消课时为发起教练；自动签到时为班级的教练，可为空） */
     private Long coachId;
     /** 消课前课时快照（不限次学员为 0） */
-    private Integer beforeCount;
+    private BigDecimal beforeCount;
     /** 消课后课时快照（不限次学员为 0） */
-    private Integer afterCount;
+    private BigDecimal afterCount;
     /** 本次消课数（该次签到扣减的课时；不限次学员为 0） */
-    private Integer lessonCount;
+    private BigDecimal lessonCount;
     private String lessonType;
     private String project;
     /** 操作账号（批量消课） */

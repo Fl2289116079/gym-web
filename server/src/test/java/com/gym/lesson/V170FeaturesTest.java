@@ -17,6 +17,7 @@ import com.gym.lesson.service.ScheduleService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -49,21 +50,22 @@ class V170FeaturesTest extends ServiceTestBase {
         autoSignService.signDueLessons();
 
         Student afterSign = studentMapper.selectById(s.getId());
-        int lessonsAfterSign = afterSign.getLessonCount();
+        BigDecimal lessonsAfterSign = afterSign.getLessonCount();
         int pointsAfterSign = afterSign.getPointCount();
         long recordsAfterSign = consumptionMapper.selectCount(new LambdaQueryWrapper<ConsumptionRecord>()
                 .eq(ConsumptionRecord::getStudentId, s.getId()));
-        assertTrue(lessonsAfterSign < 5, "自动签到应已扣课时");
+        assertTrue(lessonsAfterSign.compareTo(new BigDecimal(5)) < 0, "自动签到应已扣课时");
         assertTrue(pointsAfterSign > 0, "自动签到应已发当日积分");
 
-        // 教练补记请假：退回 1 节课与当日 300 积分，删掉那次消课记录，名单改记请假
+        // 教练补记请假：退回当次扣的课时（18:00–19:30 共 1.5 小时，v1.9.0 起扣 1.5 节）与当日 300 积分，
+        // 删掉那次消课记录，名单改记请假
         CoachLeaveDTO dto = new CoachLeaveDTO();
         dto.setDate(d);
         dto.setReason("忘点请假");
         bookingService.coachLeave(coach(me.getId()), c.getId(), s.getId(), dto);
 
         Student fresh = studentMapper.selectById(s.getId());
-        assertEquals(lessonsAfterSign + 1, fresh.getLessonCount(), "课时退回");
+        assertLessons(5, fresh.getLessonCount(), "课时退回后回到原值");
         assertEquals(pointsAfterSign - 300, fresh.getPointCount(), "当日上课积分扣回");
         assertEquals(recordsAfterSign - 1, consumptionMapper.selectCount(new LambdaQueryWrapper<ConsumptionRecord>()
                 .eq(ConsumptionRecord::getStudentId, s.getId())), "那次消课记录删除");

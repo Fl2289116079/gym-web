@@ -54,7 +54,7 @@ class ReportTest extends ServiceTestBase {
 
         BatchConsumeDTO.ConsumeItem two = new BatchConsumeDTO.ConsumeItem();
         two.setStudentId(a.getId());
-        two.setCount(2);
+        two.setCount(bd(2));
         BatchConsumeDTO first = new BatchConsumeDTO();
         first.setItems(List.of(two));
         consumptionService.consumeBatch(first, coach(c1.getId()));              // 甲：一次签到消 2 节
@@ -66,16 +66,16 @@ class ReportTest extends ServiceTestBase {
         // 课时同为 2：按维度名排序（码位序），空手道在前
         assertEquals("空手道", byProject.get(0).getDimension());
         assertEquals(2, byProject.get(0).getCount());
-        assertEquals(2, byProject.get(0).getLessonTotal());
+        assertLessons(2, byProject.get(0).getLessonTotal());
         assertEquals("跆拳道", byProject.get(1).getDimension());
         assertEquals(1, byProject.get(1).getCount(), "一次消 2 节只计 1 人次");
-        assertEquals(2, byProject.get(1).getLessonTotal());
+        assertLessons(2, byProject.get(1).getLessonTotal());
 
         List<ConsumptionReportVO> byCoach = reportService.consumption(start(), end(), "coach", manager());
         assertEquals(List.of("报表乙教练", "报表甲教练"),
                 byCoach.stream().map(ConsumptionReportVO::getDimension).toList(), "课时相同时按维度名排序");
         assertEquals(2, byCoach.get(0).getCount());
-        assertEquals(2, byCoach.get(1).getLessonTotal());
+        assertLessons(2, byCoach.get(1).getLessonTotal());
     }
 
     private BatchConsumeDTO studentIdsOf(Long id) {
@@ -99,7 +99,7 @@ class ReportTest extends ServiceTestBase {
         assertEquals(lastMonth.getYear() + "-" + String.format("%02d", lastMonth.getMonthValue()), rows.get(0).getMonth());
         assertEquals(2, rows.get(0).getCount());
         assertEquals(0, new BigDecimal("1000.00").compareTo(rows.get(0).getAmount()));
-        assertEquals(5, rows.get(0).getLessonTotal());
+        assertLessons(5, rows.get(0).getLessonTotal());
         assertEquals(1, rows.get(1).getCount());
         assertEquals(0, new BigDecimal("1500.00").compareTo(rows.get(1).getAmount()));
     }
@@ -136,7 +136,7 @@ class ReportTest extends ServiceTestBase {
         RenewalRecord r = new RenewalRecord();
         r.setStudentId(studentId);
         r.setPrice(price);
-        r.setLessonCount(lessons);
+        r.setLessonCount(BigDecimal.valueOf(lessons));
         r.setOperatorId(999L);
         r.setRenewTime(time);
         renewalMapper.insert(r);

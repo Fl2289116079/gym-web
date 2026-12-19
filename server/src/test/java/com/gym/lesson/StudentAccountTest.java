@@ -44,7 +44,7 @@ class StudentAccountTest extends ServiceTestBase {
         d.setName(name);
         d.setParentPhone("13811112222");
         d.setProject("跆拳道");
-        d.setLessonCount(5);
+        d.setLessonCount(bd(5));
         d.setRegistrationPrice(new BigDecimal("2000.00"));
         d.setExpireDate(LocalDate.now().plusMonths(3));
         d.setLessonType("1小时/次");

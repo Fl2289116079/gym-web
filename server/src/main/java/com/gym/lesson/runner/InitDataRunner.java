@@ -129,8 +129,9 @@ public class InitDataRunner implements ApplicationRunner {
             }
             items.add(dictItem(DictItem.TYPE_LESSON_TYPE, "1小时/次", 1));
             items.add(dictItem(DictItem.TYPE_LESSON_TYPE, "1.5小时/次", 2));
+            items.add(dictItem(DictItem.TYPE_LESSON_TYPE, "2小时/次", 3));
             items.forEach(dictMapper::insert);
-            log.info("已写入初始字典（{} 项目 + 2 课时类型）", projects.length);
+            log.info("已写入初始字典（{} 项目 + 3 课时类型）", projects.length);
         }
     }
 

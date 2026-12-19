@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
@@ -23,15 +24,15 @@ public interface StudentMapper extends BaseMapper<Student> {
             """)
     Student selectByIdForUpdate(@Param("id") Long id);
 
-    /** 一次扣减 count 节：余额不足 count 时影响行数为 0，由调用方按并发异常处理 */
+    /** 一次扣减 count 节课时（v1.9.0 起支持 0.5 步进）：余额不足 count 时影响行数为 0，由调用方按并发异常处理 */
     @Update("UPDATE student SET lesson_count = lesson_count - #{count}, "
             + "updated_at = NOW() WHERE id = #{id} AND lesson_count >= #{count}")
-    int decrementLesson(@Param("id") Long id, @Param("count") int count);
+    int decrementLesson(@Param("id") Long id, @Param("count") BigDecimal count);
 
     /** 退回 count 节课时（v1.7.0：教练补记请假时退回已扣的课时），须在学员行锁内调用 */
     @Update("UPDATE student SET lesson_count = lesson_count + #{count}, "
             + "updated_at = NOW() WHERE id = #{id}")
-    int incrementLesson(@Param("id") Long id, @Param("count") int count);
+    int incrementLesson(@Param("id") Long id, @Param("count") BigDecimal count);
 
     /** 增加积分余额（须在行锁内调用；delta 由服务层保证为正整数，PRD FR-15） */
     @Update("UPDATE student SET point_count = point_count + #{delta}, "

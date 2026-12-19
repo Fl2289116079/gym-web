@@ -2,6 +2,7 @@ package com.gym.lesson.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.gym.lesson.common.BusinessException;
+import com.gym.lesson.common.LessonHours;
 import com.gym.lesson.dto.RecordQueryDTO;
 import com.gym.lesson.entity.RenewalRecord;
 import com.gym.lesson.entity.Student;
@@ -55,25 +56,25 @@ public class ReportService {
         assertManager(op);
         assertRange(start, end);
         boolean byCoach = "coach".equals(groupBy);
-        Map<String, int[]> buckets = new LinkedHashMap<>(); // [人次, 课时]
+        Map<String, Object[]> buckets = new LinkedHashMap<>(); // [人次, 课时]
         for (ConsumptionVO r : recordsBetween(start, end, op)) {
             String key = byCoach
                     ? (r.getCoachName() == null || r.getCoachName().isBlank() ? NO_COACH : r.getCoachName())
                     : (r.getProject() == null || r.getProject().isBlank() ? NO_PROJECT : r.getProject());
-            int[] acc = buckets.computeIfAbsent(key, k -> new int[2]);
-            acc[0] += 1;
-            acc[1] += r.getLessonCount() == null ? 1 : r.getLessonCount();
+            Object[] acc = buckets.computeIfAbsent(key, k -> new Object[]{0, BigDecimal.ZERO});
+            acc[0] = (int) acc[0] + 1;
+            acc[1] = ((BigDecimal) acc[1]).add(LessonHours.nvl(r.getLessonCount()));
         }
         return buckets.entrySet().stream()
                 .map(e -> {
                     ConsumptionReportVO v = new ConsumptionReportVO();
                     v.setDimension(e.getKey());
-                    v.setCount(e.getValue()[0]);
-                    v.setLessonTotal(e.getValue()[1]);
+                    v.setCount((int) e.getValue()[0]);
+                    v.setLessonTotal((BigDecimal) e.getValue()[1]);
                     return v;
                 })
                 // 课时多的在前；同课时按维度名排序，保证每次查询顺序稳定
-                .sorted(Comparator.comparingInt(ConsumptionReportVO::getLessonTotal).reversed()
+                .sorted(Comparator.comparing(ConsumptionReportVO::getLessonTotal).reversed()
                         .thenComparing(ConsumptionReportVO::getDimension))
                 .toList();
     }
@@ -98,7 +99,9 @@ public class ReportService {
             v.setAmount(list.stream()
                     .map(r -> r.getPrice() == null ? BigDecimal.ZERO : r.getPrice())
                     .reduce(BigDecimal.ZERO, BigDecimal::add));
-            v.setLessonTotal(list.stream().mapToInt(r -> r.getLessonCount() == null ? 0 : r.getLessonCount()).sum());
+            v.setLessonTotal(list.stream()
+                    .map(r -> r.getLessonCount() == null ? BigDecimal.ZERO : r.getLessonCount())
+                    .reduce(BigDecimal.ZERO, BigDecimal::add));
             rows.add(v);
         });
         return rows;

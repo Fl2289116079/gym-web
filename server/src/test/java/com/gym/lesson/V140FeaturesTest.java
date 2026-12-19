@@ -107,7 +107,7 @@ class V140FeaturesTest extends ServiceTestBase {
         d.setParentPhone("13800001234");
         d.setProject("跆拳道");
         d.setUnlimited(false);
-        d.setLessonCount(10);
+        d.setLessonCount(bd(10));
         d.setRegistrationPrice(new BigDecimal("1000.00"));
         d.setExpireDate(LocalDate.now().plusMonths(6));
         d.setLessonType("1小时/次");
@@ -550,7 +550,7 @@ class V140FeaturesTest extends ServiceTestBase {
         assertEquals("男", one.getGender());
         assertEquals(LocalDate.of(2016, 6, 13), one.getBirthDate());
         assertNull(one.getExpireDate(), "到期时间没填就是未设置");
-        assertEquals(0, one.getLessonCount(), "剩余课时没填按 0");
+        assertLessons(0, one.getLessonCount(), "剩余课时没填按 0");
         assertNull(one.getProject(), "项目旧表里没有，留空待补");
         assertNull(one.getLessonType());
         assertEquals(0, one.getRegistrationPrice().compareTo(BigDecimal.ZERO));
@@ -570,7 +570,7 @@ class V140FeaturesTest extends ServiceTestBase {
         assertEquals("新备注", keptAfter.getRemark());
         assertEquals("跆拳道", keptAfter.getProject(), "文件里空着的字段保留系统原值");
         assertEquals("1小时/次", keptAfter.getLessonType());
-        assertEquals(9, keptAfter.getLessonCount());
+        assertLessons(9, keptAfter.getLessonCount());
         assertEquals(keptCoach.getId(), keptAfter.getCoachId());
         assertNull(userService.accountOfStudent(kept.getId()), "覆盖更新不额外开通账号");
 
@@ -724,7 +724,7 @@ class V140FeaturesTest extends ServiceTestBase {
         Student sb = insertStudent("续费乙学员", 5, b.getId());
         RenewDTO dto = new RenewDTO();
         dto.setPrice(new BigDecimal("1000"));
-        dto.setLessonCount(10);
+        dto.setLessonCount(bd(10));
         studentService.renew(manager(), sa.getId(), dto);
         dto.setPrice(new BigDecimal("2000"));
         studentService.renew(manager(), sb.getId(), dto);

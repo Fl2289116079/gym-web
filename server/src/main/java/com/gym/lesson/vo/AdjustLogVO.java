@@ -1,5 +1,7 @@
 package com.gym.lesson.vo;
 
+import java.math.BigDecimal;
+
 import com.gym.lesson.entity.LessonAdjustLog;
 import lombok.Data;
 
@@ -10,9 +12,9 @@ public class AdjustLogVO {
     private Long id;
     private Long studentId;
     private String studentName;
-    private Integer delta;
-    private Integer beforeCount;
-    private Integer afterCount;
+    private BigDecimal delta;
+    private BigDecimal beforeCount;
+    private BigDecimal afterCount;
     private String reason;
     private String operatorName;
     private String createdAt;
