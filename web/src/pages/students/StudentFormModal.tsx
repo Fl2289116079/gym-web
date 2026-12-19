@@ -193,10 +193,11 @@ export default function StudentFormModal(props: {
             name="lessonCount" label="课时数量 *"
             rules={[
               { required: true, message: '课时数量不能为空' },
-              { type: 'integer', min: 0, message: '课时必须是非负整数' },
+              { type: 'number', min: 0, message: '课时不能为负数' },
             ]}
+            extra="按 0.5 递增（课时=上课小时数，如 10.5）"
           >
-            <InputNumber min={0} max={9999} style={{ width: '100%' }} />
+            <InputNumber min={0} max={9999} step={0.5} style={{ width: '100%' }} />
           </Form.Item>
         )}
         <Form.Item

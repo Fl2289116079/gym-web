@@ -2,7 +2,7 @@
 import { get, post, put, del, download } from './request'
 import type {
   AccountDeleteResult, AdjustLog, Coach, CoachCreateResult, CoachSave, ConsumeItem, ConsumePrecheckItem, ConsumeResult, Consumption, ConsumptionQuery,
-  PageData, PointAddResult, PointLog, Renewal, RenewInput, RenewResult, Student, StudentClass, StudentDetail, StudentImportResult, StudentQuery,
+  PageData, PointAddResult, PointLog, Renewal, RenewInput, RenewResult, Student, StudentClass, StudentDetail, StudentImportResult, StudentLeaveResult, StudentQuery,
   StudentSave,
 } from '@/types'
 
@@ -50,6 +50,10 @@ export const studentApi = {
   /** 课时调整（原因必填 + 留痕，PRD 4.6；不限次学员不可调整） */
   adjust: (id: number, delta: number, reason: string) =>
     post<{ beforeCount: number; afterCount: number }>(`/students/${id}/adjust`, { delta, reason }),
+
+  /** 消课签到处给学员记当天请假（v1.9.0）：与课程详情补记请假同口径，原因选填 */
+  leaveToday: (id: number, reason?: string) =>
+    post<StudentLeaveResult>(`/students/${id}/leave-today`, { reason }),
 
   /** 增加积分（PRD FR-15：写流水；教练仅所带学员） */
   addPoints: (id: number, points: number, remark: string) =>

@@ -1,12 +1,14 @@
 /** 批量消课工作台（PRD FR-07 / 4.7.1）：左右布局对齐单机版 ConsumeTab
  * 左侧学员多选列表 + 右侧选中清单 + 确认弹窗（含当日重复提示、每人「本次消课数」）+ 结果反馈 + 今日统计。
- * v1.2.0：确认弹窗里每名学员姓名后可选择本次消几节课（缺省 1）；不限次学员照常签到、不扣课时 */
+ * v1.2.0：确认弹窗里每名学员姓名后可选择本次消几节课（缺省 1）；不限次学员照常签到、不扣课时
+ * v1.9.0：消课数按 0.5 递增（课时=上课小时数）；操作列新增「请假」，可直接给学员记当天请假 */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Alert, Button, Card, Col, Input, InputNumber, List, Modal, Row, Select, Space, Table, Tag, Typography, message,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { ReloadOutlined } from '@ant-design/icons'
+import dayjs from 'dayjs'
 import { consumptionApi, studentApi } from '@/api/students'
 import { useDictStore } from '@/stores/dict'
 import { getAlerts, alertTags, alertRowStyle, lessonLabel, useThreshold } from '@/utils/alert'
@@ -14,9 +16,12 @@ import { NO_COACH_COLOR, hasNoCoach } from '@/utils/constants'
 import { fmtDate } from '@/utils/format'
 import { useIsMobile } from '@/utils/responsive'
 import PageCard from '@/components/PageCard'
-import type { ConsumeItem, ConsumePrecheckItem, ConsumeResult, Student } from '@/types'
+import type { ConsumeItem, ConsumePrecheckItem, ConsumeResult, Student, StudentLeaveResult } from '@/types'
 
 const { Text } = Typography
+
+/** 课时是否为 0.5 的整数倍（1、1.5、2、2.5…） */
+const isHalfStep = (n: number) => Math.round(n * 2) === n * 2
 
 export default function Consume() {
   const dict = useDictStore()
@@ -30,10 +35,15 @@ export default function Consume() {
   const [keyword, setKeyword] = useState('')
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [precheck, setPrecheck] = useState<ConsumePrecheckItem[]>([])
-  /** 确认弹窗里每名学员的本次消课数（学员 ID → 节数），默认 1 */
+  /** 确认弹窗里每名学员的本次消课数（学员 ID → 课时数），默认 1；0.5 步进 */
   const [counts, setCounts] = useState<Record<number, number>>({})
   const [consuming, setConsuming] = useState(false)
   const [result, setResult] = useState<ConsumeResult[] | null>(null)
+  // v1.9.0 消课签到处记请假：操作列「请假」按钮 → 确认弹窗（原因选填）→ 逐课次结果
+  const [leaveTarget, setLeaveTarget] = useState<Student | null>(null)
+  const [leaveReason, setLeaveReason] = useState('')
+  const [leaveLoading, setLeaveLoading] = useState(false)
+  const [leaveResult, setLeaveResult] = useState<StudentLeaveResult | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -97,16 +107,16 @@ export default function Consume() {
   const totalLessons = precheck.reduce((sum, p) => sum + (p.unlimited ? 0 : counts[p.studentId] ?? 1), 0)
 
   const doConsume = async () => {
-    // 逐人校验本次消课数：须为 1–剩余课时 的整数
+    // 逐人校验本次消课数：0.5 步进（1、1.5、2、2.5…），不超过剩余课时
     for (const p of precheck) {
       if (p.unlimited) continue
       const n = counts[p.studentId] ?? 1
-      if (!Number.isInteger(n) || n < 1) {
-        message.error(`请填写「${p.name}」的本次消课数（至少 1 节）`)
+      if (!isHalfStep(n) || n < 0.5) {
+        message.error(`请填写「${p.name}」的本次消课数（按 0.5 递增，至少 0.5）`)
         return
       }
       if (n > p.lessonCount) {
-        message.error(`「${p.name}」本次消 ${n} 节超过剩余课时（${p.lessonCount}），请先续费或减少节数`)
+        message.error(`「${p.name}」本次消 ${n} 课时超过剩余课时（${p.lessonCount}），请先续费或减少课时数`)
         return
       }
     }
@@ -117,13 +127,29 @@ export default function Consume() {
       setResult(results)
       setConfirmOpen(false)
       const consumed = results.reduce((sum, r) => sum + (r.count ?? 0), 0)
-      message.success(consumed > 0 ? `本次共消 ${consumed} 节课` : '签到成功')
+      message.success(consumed > 0 ? `本次共消 ${consumed} 课时` : '签到成功')
       setSelected([])
       load()
     } catch {
       /* 事务整批回滚时拦截器已提示（PRD 6.5.1：任一失败全部回滚） */
     } finally {
       setConsuming(false)
+    }
+  }
+
+  /** 记当天请假（v1.9.0）：后端对该学员今天的每节课按「教练补记请假」口径处理 */
+  const doLeave = async () => {
+    if (!leaveTarget) return
+    setLeaveLoading(true)
+    try {
+      const res = await studentApi.leaveToday(leaveTarget.id, leaveReason.trim() || undefined)
+      setLeaveTarget(null)
+      setLeaveResult(res)
+      load()
+    } catch {
+      /* 拦截器已提示（如今天没有课程安排） */
+    } finally {
+      setLeaveLoading(false)
     }
   }
 
@@ -146,6 +172,11 @@ export default function Consume() {
         return alertTags(flags, r.lessonCount, r.unlimited)
           .map((t) => <Tag key={t} color={t === '[已到期]' ? 'red' : 'orange'}>{t.replace(/[[\]]/g, '')}</Tag>) || '-'
       },
+    },
+    {
+      // v1.9.0：给学员记当天请假（未下课的课不再自动签到；已签到的退课时/退积分/删记录）
+      title: '操作', key: 'leave', width: 70,
+      render: (_, r) => <Button size="small" type="text" onClick={() => { setLeaveTarget(r); setLeaveReason('') }}>请假</Button>,
     },
   ]
 
@@ -193,7 +224,7 @@ export default function Consume() {
               onRow={(r) => ({
                 style: alertRowStyle(getAlerts(r.lessonCount, r.expireDate, threshold, r.unlimited), r.lessonCount, r.unlimited),
               })}
-              scroll={isMobile ? { x: 560 } : undefined}
+              scroll={isMobile ? { x: 660 } : undefined}
             />
             <Space style={{ padding: 8 }}>
               {/* 全选只勾选可消课的学员：不限次学员与课时 > 0 的学员 */}
@@ -291,11 +322,11 @@ export default function Consume() {
         </div>
       )}
 
-      {/* 确认弹窗：名单摘要 + 每人本次消课数 + 当日重复提示（PRD 4.7.1 规则 3/4） */}
+      {/* 确认弹窗：名单摘要 + 每人本次消课数（0.5 步进）+ 当日重复提示（PRD 4.7.1 规则 3/4） */}
       <Modal
         open={confirmOpen}
         title="确认批量消课"
-        okText={`确认消课（共 ${totalLessons} 节）`}
+        okText={`确认消课（共 ${totalLessons} 课时）`}
         cancelText="取消"
         confirmLoading={consuming}
         onOk={doConsume}
@@ -317,14 +348,14 @@ export default function Consume() {
                   <span style={{ marginLeft: 4 }}>本次消课</span>
                   <InputNumber
                     size="small"
-                    min={1}
-                    max={Math.max(p.lessonCount, 1)}
-                    precision={0}
+                    min={0.5}
+                    max={Math.max(p.lessonCount, 0.5)}
+                    step={0.5}
                     value={counts[p.studentId] ?? 1}
                     onChange={(v) => setCounts((c) => ({ ...c, [p.studentId]: v ?? 1 }))}
                     style={{ width: 76 }}
                   />
-                  <Text>节</Text>
+                  <Text>课时</Text>
                 </>
               )}
               {p.pointReward > 0 && <Tag color="gold" style={{ marginLeft: 4 }}>+{p.pointReward} 积分</Tag>}
@@ -349,13 +380,13 @@ export default function Consume() {
         title="消课成功"
         footer={[<Button key="ok" type="primary" onClick={() => setResult(null)}>知道了</Button>]}
       >
-        <p>本次共消 {result?.reduce((sum, r) => sum + (r.count ?? 0), 0) ?? 0} 节课</p>
+        <p>本次共消 {result?.reduce((sum, r) => sum + (r.count ?? 0), 0) ?? 0} 课时</p>
         {result?.map((r) => (
           <div key={r.studentId}>
             {/* 不限次学员：只签到、未扣课时 */}
             {r.unlimited
               ? <>• {r.name}：签到成功 <Tag color="purple">不限次</Tag></>
-              : <>• {r.name}：消 {r.count} 节，剩余 {r.before} → {r.after} 课时</>}
+              : <>• {r.name}：消 {r.count} 课时，剩余 {r.before} → {r.after} 课时</>}
             {r.pointDelta > 0 && <Tag color="gold" style={{ marginLeft: 8 }}>+{r.pointDelta} 积分</Tag>}
           </div>
         ))}
@@ -365,6 +396,49 @@ export default function Consume() {
             <Text type="secondary">
               今日首次消课的 {result.filter((r) => r.pointDelta > 0).length} 人已获得上课积分；当天再次消课不重复获得。
             </Text>
+          </p>
+        )}
+      </Modal>
+
+      {/* 记当天请假确认弹窗（v1.9.0）：原因选填；后端对该学员今天的每节课按「教练补记请假」口径处理 */}
+      <Modal
+        open={leaveTarget !== null}
+        title={`记请假 - ${leaveTarget?.name ?? ''}`}
+        okText="确认记请假"
+        cancelText="取消"
+        confirmLoading={leaveLoading}
+        onOk={doLeave}
+        onCancel={() => setLeaveTarget(null)}
+        width={420}
+      >
+        <Alert
+          type="info"
+          style={{ marginBottom: 12 }}
+          message={`${leaveTarget?.name ?? ''} ｜ 今天（${dayjs().format('YYYY-MM-DD')}）有课的课次将记请假`}
+        />
+        <Input.TextArea
+          rows={2}
+          maxLength={100}
+          value={leaveReason}
+          onChange={(e) => setLeaveReason(e.target.value)}
+          placeholder="请假原因（选填）"
+        />
+        <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 8 }}>
+          还没下课的课记请假后不再自动签到；已被自动签到的会退课时、退积分并删除那次消课记录；今天没有课次的学员无法记请假。
+        </Text>
+      </Modal>
+
+      {/* 请假结果：逐课次说明（已处理的课次与退回情况；冲突的课次及原因） */}
+      <Modal
+        open={leaveResult !== null}
+        title="请假结果"
+        footer={[<Button key="ok" type="primary" onClick={() => setLeaveResult(null)}>知道了</Button>]}
+      >
+        {leaveResult?.handled.map((t) => <div key={t}>✅ {t}：已记请假</div>)}
+        {leaveResult?.skipped.map((t) => <div key={t}><Text type="secondary">⏭ {t}</Text></div>)}
+        {leaveResult?.handled.some((t) => t) && (
+          <p style={{ marginTop: 8 }}>
+            <Text type="secondary">已自动签到的课次退回了课时与当日积分，学员端会收到通知。</Text>
           </p>
         )}
       </Modal>

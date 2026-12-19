@@ -227,6 +227,14 @@ export interface ConsumeItem {
   count: number
 }
 
+/** 消课签到处记当天请假的结果（v1.9.0）：学员今天可能有多节课，逐节返回处理情况 */
+export interface StudentLeaveResult {
+  /** 已记请假/已退回的课次说明 */
+  handled: string[]
+  /** 未能处理的课次及原因（已请过假、约到别的班等） */
+  skipped: string[]
+}
+
 /** 批量消课结果（PRD 4.7.1：每人前→后） */
 export interface ConsumeResult {
   studentId: number

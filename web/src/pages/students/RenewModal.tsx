@@ -124,9 +124,10 @@ export default function RenewModal(props: { student: Student; onCancel: () => vo
         {!selectedUnlimited && (
           <Form.Item
             name="lessonCount" label="续费课时 *"
-            rules={[{ required: true, message: '请输入续费课时' }, { type: 'integer', min: 1, message: '续费课时至少 1' }]}
+            rules={[{ required: true, message: '请输入续费课时' }, { type: 'number', min: 0.5, message: '续费课时至少 0.5' }]}
+            extra="按 0.5 递增（如 10、10.5）"
           >
-            <InputNumber min={1} max={9999} style={{ width: '100%' }} />
+            <InputNumber min={0.5} max={9999} step={0.5} style={{ width: '100%' }} />
           </Form.Item>
         )}
         <Form.Item
