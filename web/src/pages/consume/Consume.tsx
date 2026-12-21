@@ -182,7 +182,7 @@ export default function Consume() {
 
   return (
     <div style={isMobile ? { paddingBottom: 64 } : undefined}>
-      <Row gutter={16}>
+      <Row gutter={12}>
         {/* 左侧：学员列表（多选），对齐单机版左区 */}
         <Col xs={24} lg={14}>
           <PageCard

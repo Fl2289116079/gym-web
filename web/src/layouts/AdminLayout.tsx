@@ -154,7 +154,8 @@ export default function AdminLayout() {
   }
 
   return (
-    <Layout className="fill-viewport">
+    // content-bg：柔和色斑挂在根元素上（内层 Layout/Content 透明），滚动时背景不跟着跑（v2.0.0 视觉）
+    <Layout className="fill-viewport content-bg">
       {isMobile ? (
         // 抽屉常驻挂载、不随关闭卸载（原先 destroyOnHidden）：整棵抽屉加菜单现场挂载会卡住滑入动画的第一帧，手机上就是那一下卡顿
         <Drawer
@@ -185,7 +186,7 @@ export default function AdminLayout() {
           <Menu {...menuProps} style={{ background: 'transparent' }} defaultOpenKeys={openKeys} />
         </Sider>
       )}
-      <Layout>
+      <Layout style={{ background: 'transparent' }}>
         <Header
           style={{
             // 半透明 + 毛玻璃：页面从顶栏下滑过时有通透感（v2.0.0 视觉）
@@ -240,7 +241,8 @@ export default function AdminLayout() {
             </Dropdown>
           </Space>
         </Header>
-        <Content style={{ padding: isMobile ? 12 : 24, background: '#F6F7FB', overflow: 'auto' }}>
+        {/* 背景透明：露出根元素 content-bg 的柔和色斑（v2.0.0 视觉） */}
+        <Content style={{ padding: isMobile ? 12 : 20, background: 'transparent', overflow: 'auto' }}>
           <MonthlyBackupReminder />
           <Outlet />
         </Content>

@@ -245,7 +245,7 @@ export default function Dashboard() {
   if (role === 'COACH') {
     return (
       <div>
-        <Row gutter={[16, 16]}>
+        <Row gutter={[12, 12]}>
           <Col xs={24} md={12}>
             <Card loading={loading} className="card-lift" style={{ cursor: 'pointer' }} onClick={() => navigate('/records')}>
               <Statistic title="今日消课人次" value={data?.todayConsumption ?? 0} prefix={statChip('#EAEFFE', '#4F6BED', <CheckCircleOutlined />)} />
@@ -254,7 +254,7 @@ export default function Dashboard() {
         </Row>
 
         {/* 今日 / 明日上课提醒：周几、时间、课程类型、学员数；整行可点进课程详情（数据来自「排课」） */}
-        <Row gutter={16} style={{ marginTop: 16 }}>
+        <Row gutter={12} style={{ marginTop: 12 }}>
           <Col xs={24} lg={12}>
             <ScheduleCard title="今日课程" list={data?.todaySchedule} emptyText="今天没有排课" />
           </Col>
@@ -263,13 +263,13 @@ export default function Dashboard() {
           </Col>
         </Row>
 
-        <Row gutter={16} style={{ marginTop: 16 }}>
+        <Row gutter={12} style={{ marginTop: 12 }}>
           <Col xs={24}>
             <CoachTimetable />
           </Col>
         </Row>
 
-        <Row gutter={16} style={{ marginTop: 16 }}>
+        <Row gutter={12} style={{ marginTop: 12 }}>
           <Col xs={24}>
             <Card
               title="签到数量趋势"
@@ -299,7 +299,7 @@ export default function Dashboard() {
   return (
     <div>
       {/* 四个统计卡片均可点击直达对应明细，界面样式保持不变（v1.3.0） */}
-        <Row gutter={[16, 16]}>
+        <Row gutter={[12, 12]}>
           <Col xs={12} md={6}>
             <Card loading={loading} className="card-lift" style={{ cursor: 'pointer' }} onClick={() => navigate('/records')}>
               <Statistic title="今日消课人次" value={data?.todayConsumption ?? 0} prefix={statChip('#EAEFFE', '#4F6BED', <CheckCircleOutlined />)} />
@@ -325,7 +325,7 @@ export default function Dashboard() {
       {/* v1.7.1 分馆长兼任教练：管理卡片之外追加今日/明日课程与我的课表（入口形态=并集，PRD 4.2） */}
       {hasCoachProfile && (
         <>
-          <Row gutter={16} style={{ marginTop: 16 }}>
+          <Row gutter={12} style={{ marginTop: 12 }}>
             <Col xs={24} lg={12}>
               <ScheduleCard title="今日课程" list={data?.todaySchedule} emptyText="今天没有排课" />
             </Col>
@@ -333,7 +333,7 @@ export default function Dashboard() {
               <ScheduleCard title="明日课程" list={data?.tomorrowSchedule} emptyText="明天没有排课" />
             </Col>
           </Row>
-          <Row gutter={16} style={{ marginTop: 16 }}>
+          <Row gutter={12} style={{ marginTop: 12 }}>
             <Col xs={24}>
               <CoachTimetable />
             </Col>
@@ -341,7 +341,7 @@ export default function Dashboard() {
         </>
       )}
 
-      <Row gutter={16} style={{ marginTop: 16 }}>
+      <Row gutter={12} style={{ marginTop: 12 }}>
         <Col xs={24} lg={14}>
           <Card
             title="消课趋势"
@@ -401,7 +401,7 @@ export default function Dashboard() {
       </Row>
 
       {/* 续费金额折线图（v1.2.0）：30 / 60 / 90 天切换 */}
-      <Row gutter={16} style={{ marginTop: 16 }}>
+      <Row gutter={12} style={{ marginTop: 12 }}>
         <Col xs={24}>
           <Card
             title="续费金额趋势"

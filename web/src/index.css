@@ -33,6 +33,16 @@ body,
 
 /* ===== v2.0.0 柔和浅色 SaaS 视觉（PRD 5.1）：以下均为装饰层，业务样式不在此 ===== */
 
+/* 管理端内容区底色上的柔和色斑（与登录页同一档浓度，盖在卡片底下形成层次）。
+   挂在 Layout 根元素上、内层 Content 透明——色斑相对屏幕固定，滚动时背景不跟着跑 */
+.content-bg {
+  background:
+    radial-gradient(900px 520px at 88% -12%, rgba(79, 107, 237, 0.14), transparent 62%),
+    radial-gradient(820px 540px at -8% 34%, rgba(138, 92, 246, 0.12), transparent 60%),
+    radial-gradient(760px 500px at 58% 112%, rgba(232, 85, 156, 0.08), transparent 60%),
+    linear-gradient(180deg, #f5f6fb 0%, #f6f7fb 60%);
+}
+
 /* 卡片：大圆角 + 分层软阴影（Emaily 风），代替 antd 默认的无阴影描边卡 */
 .ant-card {
   box-shadow: 0 1px 2px rgba(38, 46, 82, 0.03), 0 4px 16px rgba(38, 46, 82, 0.05);
@@ -43,6 +53,40 @@ body,
 .ant-card.card-lift:hover {
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(38, 46, 82, 0.06), 0 12px 32px rgba(38, 46, 82, 0.10);
+}
+
+/* 入场动效：每次进入页面，卡片自下而上浮入，同一行的卡片从左到右错峰。
+   fill-mode 用 backwards——动画结束回落到自然样式，悬浮升起（card-lift）不被最后一帧钉住；
+   系统开了「减弱动态效果」时全部停用 */
+@media (prefers-reduced-motion: no-preference) {
+  .ant-card {
+    animation: card-in 0.4s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+  }
+  .ant-row > .ant-col:nth-child(2) > .ant-card { animation-delay: 0.06s; }
+  .ant-row > .ant-col:nth-child(3) > .ant-card { animation-delay: 0.12s; }
+  .ant-row > .ant-col:nth-child(4) > .ant-card { animation-delay: 0.18s; }
+  .ant-row > .ant-col:nth-child(5) > .ant-card { animation-delay: 0.24s; }
+}
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 菜单徽章微动效：悬浮时图标徽章轻微放大，给导航一点「活」的感觉。
+   antd 会把菜单图标的过渡规则一并打到 icon 节点上、优先级更高，这里的过渡声明需要加 !important 才能接管 */
+.ant-menu-item .menu-chip,
+.ant-menu-submenu-title .menu-chip {
+  transition: transform 0.2s ease !important;
+}
+.ant-menu-item:hover .menu-chip,
+.ant-menu-submenu-title:hover .menu-chip {
+  transform: scale(1.12);
 }
 
 /* 菜单/指标的彩色图标徽章：浅底圆角块，内放 antd 图标 */

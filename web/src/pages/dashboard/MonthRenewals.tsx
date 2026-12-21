@@ -175,7 +175,7 @@ export default function MonthRenewals() {
         }
         extra={<Button size="small" icon={<ReloadOutlined />} onClick={load}>刷新</Button>}
       >
-        <Row gutter={[16, 16]}>
+        <Row gutter={[12, 12]}>
           <Col xs={24} sm={8}>
             <Statistic
               title={`${periodLabel}续费金额`}

@@ -24,18 +24,19 @@ const theme: ThemeConfig['token'] = {
   boxShadowSecondary: '0 4px 16px rgba(38, 46, 82, 0.10)',
 }
 
-/** 手机窄屏（PRD NFR-09）：卡片标题栏与正文内边距收到 16px、表格行更紧凑，一屏多显示几行；
- *  指标数字略小，工作台半宽卡片里放得下金额 */
+/** 手机窄屏（PRD NFR-09）：表格行更紧凑，一屏多显示几行；指标数字略小，工作台半宽卡片里放得下金额 */
 const MOBILE_COMPONENTS: ThemeConfig['components'] = {
-  Card: { bodyPadding: 16, headerPadding: 16 },
   Table: { cellPaddingBlockMD: 8, cellPaddingInlineMD: 8 },
   Statistic: { contentFontSize: 20 },
 }
 
+/** 卡片组件 token 单独提成常量：Root 里要按端合并内边距，直接从 components 索引会拿到可空类型 */
+const CARD_COMPONENTS: NonNullable<ThemeConfig['components']>['Card'] = { borderRadiusLG: 14 }
+
 /** 全端组件级调整：卡片 14px 大圆角；侧边菜单从「灰字列表」改成 Emaily 式——
  *  选中浅色胶囊、无左侧竖条、圆角行 */
 const BASE_COMPONENTS: ThemeConfig['components'] = {
-  Card: { borderRadiusLG: 14 },
+  Card: CARD_COMPONENTS,
   Menu: {
     itemBg: 'transparent',
     itemSelectedBg: '#EAEFFE',
@@ -52,7 +53,16 @@ function Root() {
   return (
     <ConfigProvider
       locale={zhCN}
-      theme={{ token: theme, components: { ...BASE_COMPONENTS, ...(isMobile ? MOBILE_COMPONENTS : undefined) } }}
+      theme={{
+        token: theme,
+        components: {
+          ...BASE_COMPONENTS,
+          // 卡片内边距：桌面收紧到 20px（页面密度更高），手机窄屏 16px。
+          // Card 必须在这里合并——components 里同名键是整键覆盖，靠下面的展开兜不住
+          Card: { ...CARD_COMPONENTS, bodyPadding: isMobile ? 16 : 20, headerPadding: isMobile ? 16 : 20 },
+          ...(isMobile ? MOBILE_COMPONENTS : undefined),
+        },
+      }}
     >
       <App />
     </ConfigProvider>

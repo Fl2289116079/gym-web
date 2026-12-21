@@ -136,7 +136,7 @@ export default function Points() {
   ]
 
   return (
-    <Row gutter={16}>
+    <Row gutter={12}>
       <Col xs={24} lg={9}>
         <Card
           title="学员积分"
