@@ -28,9 +28,9 @@ mybatis-plus:
 
 sa-token:
   token-name: satoken
-  # 7 天免重复登录 + 30 分钟无操作失效（PRD FR-01）
+  # 7 天免重复登录（PRD FR-01 / V2.7）；-1 取消无操作过期——馆长反馈半小时空档即被踢，影响使用
   timeout: 604800
-  active-timeout: 1800
+  active-timeout: -1
   is-concurrent: true
   is-share: false
   token-style: uuid
