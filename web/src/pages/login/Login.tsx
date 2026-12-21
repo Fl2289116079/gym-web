@@ -49,7 +49,7 @@ export default function Login() {
   }
 
   return (
-    // v2.0.0 视觉（PRD 5.1）：柔和蓝紫渐变背景 + 彩色光斑，白卡片大圆角软阴影
+    // v2.0.0 视觉（PRD 5.1）：柔和蓝紫渐变背景 + 动态漂移光斑，白卡片大圆角软阴影
     <div
       className="fill-viewport login-bg"
       style={{
@@ -59,6 +59,10 @@ export default function Login() {
         justifyContent: 'center',
       }}
     >
+      {/* 动态光斑：缓慢漂移缩放（22–34 秒循环），垫在卡片底下；减弱动态效果时静止 */}
+      <span className="login-blob login-blob-a" aria-hidden />
+      <span className="login-blob login-blob-b" aria-hidden />
+      <span className="login-blob login-blob-c" aria-hidden />
       <Card
         style={{
           width: 400,

@@ -128,11 +128,60 @@ body,
   flex: none;
 }
 
-/* 登录页背景：三处彩色光斑 + 柔和蓝紫渐变底 */
+/* 登录页背景：基色渐变 + 三处缓慢漂移缩放的光斑（光斑元素由 Login.tsx 注入，动画循环 22–34 秒）。
+   z-index: 0 建立堆叠上下文，光斑 z-index: -1 垫在基色之上、卡片之下 */
 .login-bg {
-  background:
-    radial-gradient(640px 420px at 12% 6%, rgba(138, 92, 246, 0.13), transparent 60%),
-    radial-gradient(720px 480px at 90% 16%, rgba(79, 107, 237, 0.15), transparent 60%),
-    radial-gradient(640px 420px at 80% 94%, rgba(232, 85, 156, 0.10), transparent 60%),
-    linear-gradient(160deg, #f7f8ff 0%, #eef1fb 48%, #f2f0fb 100%);
+  position: relative;
+  z-index: 0;
+  overflow: hidden;
+  background: linear-gradient(160deg, #f7f8ff 0%, #eef1fb 48%, #f2f0fb 100%);
+}
+.login-blob {
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  pointer-events: none;
+  /* 用径向渐变自身做柔和衰减，不开 filter: blur（大元素上模糊很吃性能） */
+}
+.login-blob-a {
+  width: 640px;
+  height: 640px;
+  top: -200px;
+  right: -140px;
+  background: radial-gradient(closest-side, rgba(79, 107, 237, 0.25), transparent 72%);
+  animation: blob-a 26s ease-in-out infinite alternate;
+}
+.login-blob-b {
+  width: 680px;
+  height: 680px;
+  top: 22%;
+  left: -260px;
+  background: radial-gradient(closest-side, rgba(138, 92, 246, 0.2), transparent 72%);
+  animation: blob-b 22s ease-in-out infinite alternate;
+}
+.login-blob-c {
+  width: 620px;
+  height: 620px;
+  bottom: -240px;
+  right: 4%;
+  background: radial-gradient(closest-side, rgba(232, 85, 156, 0.16), transparent 72%);
+  animation: blob-c 34s ease-in-out infinite alternate;
+}
+@keyframes blob-a {
+  from { transform: translate(0, 0) scale(1); }
+  to { transform: translate(-130px, 110px) scale(1.16); }
+}
+@keyframes blob-b {
+  from { transform: translate(0, 0) scale(1); }
+  to { transform: translate(170px, -70px) scale(1.14); }
+}
+@keyframes blob-c {
+  from { transform: translate(0, 0) scale(1); }
+  to { transform: translate(-110px, -100px) scale(1.24); }
+}
+/* 系统开了「减弱动态效果」：光斑静止，回退为静态色斑 */
+@media (prefers-reduced-motion: reduce) {
+  .login-blob {
+    animation: none;
+  }
 }
