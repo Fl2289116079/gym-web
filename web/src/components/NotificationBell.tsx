@@ -2,7 +2,7 @@
  *  教练收到：学员请假、新约课、候补补进、有学员没能自动签到；学员收到：候补成功、自动签到结果。
  *  每 60 秒查一次未读数；点开看列表并全部标为已读，点某条跳到对应页面 */
 import { useCallback, useEffect, useState } from 'react'
-import { Badge, Button, Drawer, Empty, List, Space, Tag, Typography } from 'antd'
+import { Badge, Button, Drawer, Empty, List, Space, Tag, Typography, theme as antdTheme } from 'antd'
 import { BellOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { notificationApi } from '@/api/system'
@@ -41,6 +41,7 @@ function useUnreadCount() {
 }
 
 export default function NotificationBell({ size }: { size?: 'small' | 'middle' }) {
+  const { token } = antdTheme.useToken()
   const navigate = useNavigate()
   const { unread, refresh } = useUnreadCount()
   const [open, setOpen] = useState(false)
@@ -95,7 +96,7 @@ export default function NotificationBell({ size }: { size?: 'small' | 'middle' }
           locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无通知" /> }}
           renderItem={(n) => (
             <List.Item
-              style={{ cursor: n.link ? 'pointer' : undefined, background: n.read ? undefined : '#F5FAFF', paddingInline: 8 }}
+              style={{ cursor: n.link ? 'pointer' : undefined, background: n.read ? undefined : token.colorPrimaryBg, paddingInline: 8 }}
               onClick={() => go(n)}
             >
               <List.Item.Meta

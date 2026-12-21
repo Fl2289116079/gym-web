@@ -32,14 +32,14 @@ export default function ChangePassword() {
   }
 
   return (
+    // login-bg：与登录页同一套渐变底（不含光斑），深浅色模式自动跟随（v2.0.0，PRD 5.1）
     <div
-      className="fill-viewport"
+      className="fill-viewport login-bg"
       style={{
         padding: 16,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: '#F5F5F7',
       }}
     >
       <Card style={{ width: 380, maxWidth: '100%' }} title="修改密码">

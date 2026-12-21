@@ -185,3 +185,42 @@ body,
     animation: none;
   }
 }
+
+/* ===== 深色模式（v2.0.0，PRD 5.1）：只覆盖 CSS 层的背景类装饰，
+   组件配色由 main.tsx 里的 antd 暗色算法接管；html data-theme 由 Root 按 store 同步 ===== */
+
+/* 深色下的底色与色斑：暗底 + 稍高的光斑浓度（暗色吸收强，浓度不够会看不见） */
+[data-theme='dark'] .content-bg {
+  background:
+    radial-gradient(900px 520px at 88% -12%, rgba(79, 107, 237, 0.20), transparent 62%),
+    radial-gradient(820px 540px at -8% 34%, rgba(138, 92, 246, 0.16), transparent 60%),
+    radial-gradient(760px 500px at 58% 112%, rgba(232, 85, 156, 0.10), transparent 60%),
+    #14161f;
+}
+
+/* 深色下卡片阴影换成黑基（白基阴影在暗底上发灰） */
+[data-theme='dark'] .ant-card {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 16px rgba(0, 0, 0, 0.28);
+}
+[data-theme='dark'] .ant-card.card-lift:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+/* 深色登录页：暗色渐变底，光斑浓度提高 */
+[data-theme='dark'] .login-bg {
+  background: linear-gradient(160deg, #14161f 0%, #171926 48%, #191727 100%);
+}
+[data-theme='dark'] .login-blob-a {
+  background: radial-gradient(closest-side, rgba(79, 107, 237, 0.42), transparent 72%);
+}
+[data-theme='dark'] .login-blob-b {
+  background: radial-gradient(closest-side, rgba(138, 92, 246, 0.34), transparent 72%);
+}
+[data-theme='dark'] .login-blob-c {
+  background: radial-gradient(closest-side, rgba(232, 85, 156, 0.26), transparent 72%);
+}
+
+/* antd 暗色算法只管组件，body 底色要自己跟（H5 等没有背景包装层的页面靠它兜底） */
+[data-theme='dark'] body {
+  background: #141414;
+}

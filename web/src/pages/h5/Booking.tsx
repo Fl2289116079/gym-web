@@ -4,7 +4,7 @@
  *  班级满了约不进，可以候补；有人请假自动补进并发通知。
  *  v1.7.0：自己的固定班级不再出现在约课列表（首页已显示这些课），只提供别人的班；约上的课在首页可请假取消 */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Button, Card, Form, Input, List, Modal, Popconfirm, Radio, Space, Tag, Typography, message } from 'antd'
+import { Button, Card, Form, Input, List, Modal, Popconfirm, Radio, Space, Tag, Typography, message, theme as antdTheme } from 'antd'
 import { CalendarOutlined, ReloadOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { meApi } from '@/api/system'
@@ -38,6 +38,7 @@ interface BookForm {
 }
 
 export default function H5Booking() {
+  const { token } = antdTheme.useToken()
   const [options, setOptions] = useState<BookingOption[]>([])
   const [loading, setLoading] = useState(true)
   const [target, setTarget] = useState<BookingOption | null>(null)
@@ -133,7 +134,7 @@ export default function H5Booking() {
               {g.items.map((o) => (
                 <div
                   key={`${o.classId}-${o.date}`}
-                  style={{ marginTop: 8, padding: '8px 10px', background: '#FAFAFA', borderRadius: 6 }}
+                  style={{ marginTop: 8, padding: '8px 10px', background: token.colorFillQuaternary, borderRadius: 6 }}
                 >
                   <Space size={6} wrap>
                     <Text strong>{WEEKDAY_NAMES[o.weekday]} {o.startTime}–{o.endTime}</Text>

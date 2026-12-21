@@ -13,6 +13,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import ReactECharts from 'echarts-for-react'
 import { dashboardApi } from '@/api/system'
 import { fmtDate, fmtDateTime, fmtMoney, idParam } from '@/utils/format'
+import { useThemeStore } from '@/stores/theme'
+import { chartAxisTheme } from '@/utils/theme'
 import type { MonthRenewalOverview, MonthRenewalRecord } from '@/types'
 
 const { Text } = Typography
@@ -108,16 +110,21 @@ export default function MonthRenewals() {
 
   const chartData = chartPoints(data, range)
 
+  // 深浅色（v2.0.0，PRD 5.1）：深色下坐标轴用浅色文字与暗色分隔线
+  const axisTheme = chartAxisTheme(useThemeStore((s) => s.mode))
+
   const chartOption = {
     tooltip: {
       trigger: 'axis' as const,
       valueFormatter: (v: number) => fmtMoney(Number(v)),
     },
     grid: { left: 56, right: 16, top: 20, bottom: 24 },
-    xAxis: { type: 'category' as const, data: chartData.map((t) => t.date.slice(5)) },
+    xAxis: { type: 'category' as const, data: chartData.map((t) => t.date.slice(5)), ...axisTheme },
     yAxis: {
+      ...axisTheme,
       type: 'value' as const,
-      axisLabel: { formatter: (v: number) => (v >= 10000 ? `${v / 10000}万` : v) },
+      // 主题色先铺开、axisLabel 键级合并——整键展开会丢掉「万」格式化（与工作台续费图同一写法）
+      axisLabel: { formatter: (v: number) => (v >= 10000 ? `${v / 10000}万` : v), ...(axisTheme.axisLabel ?? {}) },
     },
     series: [
       {

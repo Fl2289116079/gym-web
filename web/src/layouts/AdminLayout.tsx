@@ -6,11 +6,13 @@ import {
   DashboardOutlined, TeamOutlined, UserOutlined, CheckSquareOutlined,
   FileSearchOutlined, ExportOutlined, SettingOutlined, LineChartOutlined,
   LogoutOutlined, KeyOutlined, MenuOutlined, CalendarOutlined, GiftOutlined,
-  AimOutlined,
+  AimOutlined, SunOutlined, MoonOutlined,
 } from '@ant-design/icons'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
+import { useThemeStore, type ThemeMode } from '@/stores/theme'
+import { chipColor } from '@/utils/theme'
 import { authApi } from '@/api/auth'
 import { ROLE_LABEL } from '@/types'
 import { useIsMobile } from '@/utils/responsive'
@@ -29,8 +31,9 @@ type MenuDef = { key: string; icon?: React.ReactNode; label: string; roles: stri
 /** 交给 Menu 的项：已按角色过滤，不带 roles */
 type MenuItem = { key: string; icon?: React.ReactNode; label: string; children?: MenuItem[] }
 
-/** v2.0.0 视觉（PRD 5.1）：每个菜单项配一枚柔和彩色图标徽章（浅底深字，Emaily 风），
- *  选中态仍由主题的浅色胶囊表达，徽章颜色只做导航辨识度 */
+/** v2.0.0 视觉（PRD 5.1）：每个菜单项配一枚柔和彩色图标徽章（浅底深字，Emaily 风）。
+ *  浅色底是模块级常量；实际底色按深浅模式经 chipColor 转换（深色=主色半透明底），
+ *  所以徽章在组件内按 mode 组装（ITEMS_WITH_CHIPS），不能在模块级把样式钉死 */
 const CHIP_COLORS: Record<string, { fg: string; bg: string }> = {
   '/': { fg: '#4F6BED', bg: '#EAEFFE' },          // 工作台：蓝
   '/students': { fg: '#22A05E', bg: '#E4F6EC' },  // 学员：绿
@@ -44,8 +47,8 @@ const CHIP_COLORS: Record<string, { fg: string; bg: string }> = {
   '/system': { fg: '#64748B', bg: '#EEF1F6' },    // 系统：石板灰
 }
 
-function chipIcon(key: string, icon: React.ReactNode) {
-  const c = CHIP_COLORS[key] ?? { fg: '#4F6BED', bg: '#EAEFFE' }
+function chipIcon(key: string, icon: React.ReactNode, mode: ThemeMode) {
+  const c = chipColor(mode, CHIP_COLORS[key] ?? { fg: '#4F6BED', bg: '#EAEFFE' })
   return (
     <span className="menu-chip" style={{ background: c.bg, color: c.fg }}>
       {icon}
@@ -53,22 +56,32 @@ function chipIcon(key: string, icon: React.ReactNode) {
   )
 }
 
-/** 按角色的菜单项（PRD 附录 C：教练=工作台/我的学员/消课签到/记录/排课/积分；分馆长与超管另有管理项） */
+/** 给按角色过滤后的菜单递归套上彩色徽章（切深浅色时整个 items 会重算） */
+function withChips(items: MenuItem[], mode: ThemeMode): MenuItem[] {
+  return items.map(({ key, icon, label, children }) => ({
+    key,
+    label,
+    icon: icon ? chipIcon(key, icon, mode) : undefined,
+    children: children ? withChips(children, mode) : undefined,
+  }))
+}
+
+/** 菜单项原始定义（不带徽章样式）：教练=工作台/我的学员/消课签到/记录/排课/积分；分馆长与超管另有管理项（PRD 附录 C） */
 const MENU: MenuDef[] = [
-  { key: '/', icon: chipIcon('/', <DashboardOutlined />), label: '工作台', roles: ALL_STAFF },
+  { key: '/', icon: <DashboardOutlined />, label: '工作台', roles: ALL_STAFF },
   {
-    key: '/students', icon: chipIcon('/students', <TeamOutlined />), label: '学员管理', roles: ALL_STAFF,
+    key: '/students', icon: <TeamOutlined />, label: '学员管理', roles: ALL_STAFF,
     // 教练的菜单文案在下方按角色替换
   },
-  { key: '/consume', icon: chipIcon('/consume', <CheckSquareOutlined />), label: '消课签到', roles: ALL_STAFF },
-  { key: '/records', icon: chipIcon('/records', <FileSearchOutlined />), label: '消课记录', roles: ALL_STAFF },
-  { key: '/schedule', icon: chipIcon('/schedule', <CalendarOutlined />), label: '排课', roles: ALL_STAFF },
-  { key: '/points', icon: chipIcon('/points', <GiftOutlined />), label: '积分', roles: ALL_STAFF },
-  { key: '/coaches', icon: chipIcon('/coaches', <UserOutlined />), label: '教练管理', roles: MANAGERS },
-  { key: '/reports', icon: chipIcon('/reports', <LineChartOutlined />), label: '汇总报表', roles: MANAGERS },
-  { key: '/export', icon: chipIcon('/export', <ExportOutlined />), label: '数据导出', roles: MANAGERS },
+  { key: '/consume', icon: <CheckSquareOutlined />, label: '消课签到', roles: ALL_STAFF },
+  { key: '/records', icon: <FileSearchOutlined />, label: '消课记录', roles: ALL_STAFF },
+  { key: '/schedule', icon: <CalendarOutlined />, label: '排课', roles: ALL_STAFF },
+  { key: '/points', icon: <GiftOutlined />, label: '积分', roles: ALL_STAFF },
+  { key: '/coaches', icon: <UserOutlined />, label: '教练管理', roles: MANAGERS },
+  { key: '/reports', icon: <LineChartOutlined />, label: '汇总报表', roles: MANAGERS },
+  { key: '/export', icon: <ExportOutlined />, label: '数据导出', roles: MANAGERS },
   {
-    key: '/system', icon: chipIcon('/system', <SettingOutlined />), label: '系统管理', roles: MANAGERS, children: [
+    key: '/system', icon: <SettingOutlined />, label: '系统管理', roles: MANAGERS, children: [
       { key: '/system/users', label: '账号管理', roles: MANAGERS },
       { key: '/system/dict', label: '字典管理', roles: MANAGERS },
       { key: '/system/config', label: '阈值配置', roles: MANAGERS },
@@ -96,6 +109,10 @@ export default function AdminLayout() {
   const navigate = useNavigate()
   const location = useLocation()
   const isMobile = useIsMobile()
+  // 深浅色（v2.0.0，PRD 5.1）：mode 同时驱动徽章配色与顶栏/侧栏的内联色
+  const mode = useThemeStore((s) => s.mode)
+  const toggleTheme = useThemeStore((s) => s.toggle)
+  const dark = mode === 'dark'
   const [menuOpen, setMenuOpen] = useState(false)
   const loadConfig = useConfigStore((s) => s.load)
 
@@ -117,7 +134,8 @@ export default function AdminLayout() {
     }
   }, [loadConfig])
 
-  const items = useMemo(() => visible(MENU, user?.role ?? ''), [user?.role])
+  // 徽章底色按深浅模式转换，所以 items 依赖里带 mode（切色时整棵菜单重算）
+  const items = useMemo(() => withChips(visible(MENU, user?.role ?? ''), mode), [user?.role, mode])
 
   const selectedKey = location.pathname
   // 系统管理子路由统一高亮；分馆长没有操作日志，直接访问该地址会被路由守卫带回工作台
@@ -165,7 +183,7 @@ export default function AdminLayout() {
           title={(
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <span className="logo-chip"><AimOutlined /></span>
-              <span style={{ fontSize: 15, fontWeight: 700, color: '#26262E' }}>{SYSTEM_TITLE}</span>
+              <span style={{ fontSize: 15, fontWeight: 700, color: dark ? '#E8EAF2' : '#26262E' }}>{SYSTEM_TITLE}</span>
             </div>
           )}
           onClose={() => setMenuOpen(false)}
@@ -175,11 +193,18 @@ export default function AdminLayout() {
           <Menu {...menuProps} style={{ background: 'transparent' }} openKeys={drawerOpenKeys} onOpenChange={(keys) => setDrawerOpenKeys(keys)} />
         </Drawer>
       ) : (
-        <Sider theme="light" width={208} style={{ borderRight: '1px solid #EEF0F6', background: '#FBFCFF' }}>
+        <Sider
+          theme="light"
+          width={208}
+          style={{
+            borderRight: dark ? '1px solid #262A38' : '1px solid #EEF0F6',
+            background: dark ? '#161821' : '#FBFCFF',
+          }}
+        >
           {/* 品牌标：蓝紫渐变圆角块 + 系统名（v2.0.0 视觉，PRD 5.1） */}
           <div style={{ padding: '18px 16px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
             <span className="logo-chip"><AimOutlined /></span>
-            <span style={{ fontSize: 16, fontWeight: 700, color: '#26262E', whiteSpace: 'nowrap' }}>
+            <span style={{ fontSize: 16, fontWeight: 700, color: dark ? '#E8EAF2' : '#26262E', whiteSpace: 'nowrap' }}>
               {SYSTEM_TITLE}
             </span>
           </div>
@@ -190,9 +215,9 @@ export default function AdminLayout() {
         <Header
           style={{
             // 半透明 + 毛玻璃：页面从顶栏下滑过时有通透感（v2.0.0 视觉）
-            background: 'rgba(255, 255, 255, 0.82)',
+            background: dark ? 'rgba(22, 24, 33, 0.78)' : 'rgba(255, 255, 255, 0.82)',
             backdropFilter: 'blur(8px)',
-            borderBottom: '1px solid #EEF0F6',
+            borderBottom: dark ? '1px solid #262A38' : '1px solid #EEF0F6',
             display: 'flex',
             justifyContent: isMobile ? 'space-between' : 'flex-end',
             alignItems: 'center',
@@ -214,6 +239,14 @@ export default function AdminLayout() {
             />
           )}
           <Space>
+            {/* 深浅色切换（v2.0.0，PRD 5.1）：偏好存本机 localStorage，不跟账号走 */}
+            <Button
+              type="text"
+              aria-label="切换深浅色"
+              title={dark ? '切换为浅色' : '切换为深色'}
+              icon={dark ? <SunOutlined /> : <MoonOutlined />}
+              onClick={toggleTheme}
+            />
             {/* 站内通知（v1.5.0）：学员请假、新约课、候补补进、有人没能自动签到 */}
             <NotificationBell />
             <Button

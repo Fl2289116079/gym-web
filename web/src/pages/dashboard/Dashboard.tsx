@@ -20,6 +20,8 @@ import { fmtMoney } from '@/utils/format'
 import { useIsMobile } from '@/utils/responsive'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
+import { useThemeStore, type ThemeMode } from '@/stores/theme'
+import { chartAxisTheme } from '@/utils/theme'
 import Timetable from '@/components/Timetable'
 import { WEEKDAY_NAMES, type DashboardSummary, type Timetable as TimetableData } from '@/types'
 
@@ -69,9 +71,14 @@ function useChartDayClick(
   }, [ref, dates.length])
 }
 
-/** v2.0.0 视觉（PRD 5.1）：指标卡的彩色图标徽章（浅底圆角块），与侧边菜单徽章同一套配色语言 */
-function statChip(bg: string, fg: string, icon: React.ReactNode) {
-  return <span className="stat-chip" style={{ background: bg, color: fg }}>{icon}</span>
+/** v2.0.0 视觉（PRD 5.1）：指标卡的彩色图标徽章（浅底圆角块），与侧边菜单徽章同一套配色语言；
+ *  深色模式下浅彩底换成主色 18% 半透明（浅彩底在暗背景上刺眼），字色不变 */
+function statChip(mode: ThemeMode, lightBg: string, fg: string, icon: React.ReactNode) {
+  return (
+    <span className="stat-chip" style={{ background: mode === 'dark' ? `${fg}2E` : lightBg, color: fg }}>
+      {icon}
+    </span>
+  )
 }
 
 type ScheduleItem = NonNullable<DashboardSummary['todaySchedule']>[number]
@@ -148,6 +155,9 @@ export default function Dashboard() {
   const navigate = useNavigate()
   const isMobile = useIsMobile()
   const threshold = useConfigStore((s) => s.threshold)
+  // 深浅色（v2.0.0，PRD 5.1）：指标徽章底色与折线图坐标轴配色跟随
+  const mode = useThemeStore((s) => s.mode)
+  const axisTheme = chartAxisTheme(mode)
   const [data, setData] = useState<DashboardSummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [renewalDays, setRenewalDays] = useState<Days>(30)
@@ -182,8 +192,8 @@ export default function Dashboard() {
   const trendOption = {
     tooltip: { trigger: 'axis' as const },
     grid: { left: 40, right: 16, top: 20, bottom: 24 },
-    xAxis: { type: 'category' as const, data: trendPoints.map((t) => t.date.slice(5)) },
-    yAxis: { type: 'value' as const, minInterval: 1 },
+    xAxis: { type: 'category' as const, data: trendPoints.map((t) => t.date.slice(5)), ...axisTheme },
+    yAxis: { type: 'value' as const, minInterval: 1, ...axisTheme },
     series: [
       {
         name: '签到数量',
@@ -202,8 +212,13 @@ export default function Dashboard() {
       valueFormatter: (v: number) => fmtMoney(Number(v)),
     },
     grid: { left: 56, right: 16, top: 20, bottom: 24 },
-    xAxis: { type: 'category' as const, data: renewalPoints.map((t) => t.date.slice(5)) },
-    yAxis: { type: 'value' as const, axisLabel: { formatter: (v: number) => (v >= 10000 ? `${v / 10000}万` : v) } },
+    xAxis: { type: 'category' as const, data: renewalPoints.map((t) => t.date.slice(5)), ...axisTheme },
+    // 注意合并顺序：主题色先铺开，axisLabel 键级合并——整键展开会丢掉金额的「万」格式化
+    yAxis: {
+      ...axisTheme,
+      type: 'value' as const,
+      axisLabel: { formatter: (v: number) => (v >= 10000 ? `${v / 10000}万` : v), ...(axisTheme.axisLabel ?? {}) },
+    },
     series: [
       {
         name: '续费金额',
@@ -248,7 +263,7 @@ export default function Dashboard() {
         <Row gutter={[12, 12]}>
           <Col xs={24} md={12}>
             <Card loading={loading} className="card-lift" style={{ cursor: 'pointer' }} onClick={() => navigate('/records')}>
-              <Statistic title="今日消课人次" value={data?.todayConsumption ?? 0} prefix={statChip('#EAEFFE', '#4F6BED', <CheckCircleOutlined />)} />
+              <Statistic title="今日消课人次" value={data?.todayConsumption ?? 0} prefix={statChip(mode, '#EAEFFE', '#4F6BED', <CheckCircleOutlined />)} />
             </Card>
           </Col>
         </Row>
@@ -302,22 +317,22 @@ export default function Dashboard() {
         <Row gutter={[12, 12]}>
           <Col xs={12} md={6}>
             <Card loading={loading} className="card-lift" style={{ cursor: 'pointer' }} onClick={() => navigate('/records')}>
-              <Statistic title="今日消课人次" value={data?.todayConsumption ?? 0} prefix={statChip('#EAEFFE', '#4F6BED', <CheckCircleOutlined />)} />
+              <Statistic title="今日消课人次" value={data?.todayConsumption ?? 0} prefix={statChip(mode, '#EAEFFE', '#4F6BED', <CheckCircleOutlined />)} />
             </Card>
           </Col>
           <Col xs={12} md={6}>
             <Card loading={loading} className="card-lift" style={{ cursor: 'pointer' }} onClick={() => navigate('/students')}>
-              <Statistic title="在册学员数" value={data?.totalStudents ?? 0} prefix={statChip('#E4F6EC', '#22A05E', <TeamOutlined />)} />
+              <Statistic title="在册学员数" value={data?.totalStudents ?? 0} prefix={statChip(mode, '#E4F6EC', '#22A05E', <TeamOutlined />)} />
             </Card>
           </Col>
           <Col xs={12} md={6}>
             <Card loading={loading} className="card-lift" style={{ cursor: 'pointer' }} onClick={() => navigate('/students?alertOnly=1')}>
-              <Statistic title="预警学员数" value={alertTotal} prefix={statChip('#FEF1E0', '#F08A1D', <WarningOutlined />)} />
+              <Statistic title="预警学员数" value={alertTotal} prefix={statChip(mode, '#FEF1E0', '#F08A1D', <WarningOutlined />)} />
             </Card>
           </Col>
           <Col xs={12} md={6}>
             <Card loading={loading} className="card-lift" style={{ cursor: 'pointer' }} onClick={() => navigate('/dashboard/renewals')}>
-              <Statistic title="本月续费金额" value={data?.monthRenewalAmount ?? 0} prefix={statChip('#FFF8E0', '#E4A11B', <PayCircleOutlined />)} formatter={(v) => fmtMoney(Number(v))} />
+              <Statistic title="本月续费金额" value={data?.monthRenewalAmount ?? 0} prefix={statChip(mode, '#FFF8E0', '#E4A11B', <PayCircleOutlined />)} formatter={(v) => fmtMoney(Number(v))} />
             </Card>
           </Col>
         </Row>

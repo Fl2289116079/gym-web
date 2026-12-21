@@ -1,10 +1,11 @@
 /** 周课表（v1.5.0）：行是上课时间，列是周一到周日。
  *  排课页的课程总表（分馆长及以上，每个班显示上课教练姓名和学员数量）与教练工作台的「我的课表」共用同一套排版。
  *  用手写的 table 而不是 antd Table：要 table-layout: fixed 加窄屏压缩字号，保证在手机屏幕宽度内放得下，不用横向滑动 */
-import { Empty, Spin, Tag } from 'antd'
+import { Empty, Spin, Tag, theme as antdTheme } from 'antd'
 import type { CSSProperties, ReactNode } from 'react'
 import { WEEKDAY_NAMES, type Timetable as TimetableData, type TimetableCell } from '@/types'
 import { useIsMobile } from '@/utils/responsive'
+import { useThemeStore } from '@/stores/theme'
 
 /** 班级底色：按班级 ID 取，同一个班在各处颜色一致；都是浅色底，文字用深色 */
 const PALETTE = ['#E6F4FF', '#F6FFED', '#FFF7E6', '#F9F0FF', '#E6FFFB', '#FFF1F0', '#FCFFE6', '#F0F5FF', '#FFE7BA', '#D3ADF7']
@@ -38,6 +39,11 @@ function localToday(): string {
 export default function Timetable({ data, loading, showCoach, emptyText = '这一周没有排课', onSelect }: Props) {
   // 窄屏压缩表头和格子里的文字，七列在手机屏幕宽度内放得下
   const compact = useIsMobile()
+  // 表头/边框/今日列的颜色用主题 token：深浅色模式自动切换（v2.0.0，PRD 5.1）
+  const { token } = antdTheme.useToken()
+  // 深色模式下班级浅彩色块整体太亮：底色换半透明版、副文字换浅色；今日列用低透明度主色（token 推导的底色偏亮）
+  const dark = useThemeStore((s) => s.mode) === 'dark'
+  const subText = dark ? 'rgba(230, 232, 242, 0.72)' : '#595959'
 
   if (!data) {
     return (
@@ -60,8 +66,8 @@ export default function Timetable({ data, loading, showCoach, emptyText = '这�
     whiteSpace: 'nowrap',
     padding: compact ? '4px 0' : '6px 4px',
     textAlign: 'center',
-    background: '#FAFAFA',
-    color: '#595959',
+    background: token.colorFillQuaternary,
+    color: token.colorTextSecondary,
   }
 
   return (
@@ -72,7 +78,7 @@ export default function Timetable({ data, loading, showCoach, emptyText = '这�
           {data.days.map((d, i) => {
             const isToday = d === today
             return (
-              <th key={d} style={{ ...thStyle, ...(isToday ? { color: '#4F6BED', background: '#EAEFFE' } : {}) }}>
+              <th key={d} style={{ ...thStyle, ...(isToday ? { color: token.colorPrimary, background: dark ? 'rgba(79, 107, 237, 0.28)' : token.colorPrimaryBg } : {}) }}>
                 {WEEKDAY_NAMES[i + 1]}
                 {!compact && (
                   <span style={{ fontWeight: 400, marginLeft: 4 }}>
@@ -87,7 +93,7 @@ export default function Timetable({ data, loading, showCoach, emptyText = '这�
       <tbody>
         {data.slots.length === 0 && (
           <tr>
-            <td colSpan={8} style={{ textAlign: 'center', color: '#999', padding: 24 }}>{emptyText}</td>
+            <td colSpan={8} style={{ textAlign: 'center', color: token.colorTextTertiary, padding: 24 }}>{emptyText}</td>
           </tr>
         )}
         {data.slots.map((slot) => (
@@ -99,11 +105,11 @@ export default function Timetable({ data, loading, showCoach, emptyText = '这�
                 <td
                   key={d}
                   style={{
-                    border: '1px solid #F0F0F0',
+                    border: `1px solid ${token.colorBorderSecondary}`,
                     padding: compact ? 1 : 2,
                     height: compact ? 50 : 62,
                     verticalAlign: 'top',
-                    background: d === today ? '#F5FAFF' : undefined,
+                    background: d === today ? (dark ? 'rgba(79, 107, 237, 0.12)' : token.colorPrimaryBg) : undefined,
                   }}
                 >
                   {cells.map((c) => {
@@ -114,7 +120,8 @@ export default function Timetable({ data, loading, showCoach, emptyText = '这�
                         key={String(c.classId)}
                         onClick={() => onSelect?.(c, d)}
                         style={{
-                          background: tintOf(c.classId),
+                          // 浅色：浅彩底深字；深色：同一色相的半透明底 + 浅字，避免色块在暗底上过亮
+                          background: dark ? `${tintOf(c.classId)}55` : tintOf(c.classId),
                           borderRadius: 4,
                           padding: compact ? '2px 3px' : '4px 6px',
                           marginBottom: 2,
@@ -124,9 +131,9 @@ export default function Timetable({ data, loading, showCoach, emptyText = '这�
                         }}
                       >
                         <div style={{ fontWeight: 600, fontSize: compact ? 11 : undefined }}>{c.project}</div>
-                        {showEnd && <div style={{ color: '#595959' }}>{compact ? `至${c.endTime}` : `${c.startTime}–${c.endTime}`}</div>}
-                        {showCoach && c.coachName && <div style={{ color: '#595959' }}>{c.coachName}</div>}
-                        <div style={{ color: '#595959' }}>{countText(c)}</div>
+                        {showEnd && <div style={{ color: subText }}>{compact ? `至${c.endTime}` : `${c.startTime}–${c.endTime}`}</div>}
+                        {showCoach && c.coachName && <div style={{ color: subText }}>{c.coachName}</div>}
+                        <div style={{ color: subText }}>{countText(c)}</div>
                       </div>
                     )
                   })}

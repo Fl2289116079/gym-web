@@ -6,7 +6,7 @@
  *  v1.7.0：临时约的课在这里用「请假」取消（约课处不再显示自己的固定班级）
  *  v1.10.0：当天的课当天内都可以请假（能否请由后端按课次是否已处理判定）；请假提示同步给馆长 */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Button, Card, Form, Input, Modal, Popconfirm, Result, Skeleton, Tag, Typography, message } from 'antd'
+import { Alert, Button, Card, Form, Input, Modal, Popconfirm, Result, Skeleton, Tag, Typography, message, theme as antdTheme } from 'antd'
 import { CalendarOutlined, ReloadOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { useNavigate } from 'react-router-dom'
@@ -38,6 +38,7 @@ function CourseTags({ c }: { c: MeCourse }) {
 }
 
 export default function H5Home() {
+  const { token } = antdTheme.useToken()
   const [profile, setProfile] = useState<MeProfile | null>(null)
   const [courses, setCourses] = useState<MeCourse[]>([])
   const [loading, setLoading] = useState(true)
@@ -205,7 +206,7 @@ export default function H5Home() {
               {g.items.map((c) => (
                 <div
                   key={`${c.classId}-${c.date}`}
-                  style={{ marginTop: 6, padding: '8px 10px', background: '#FAFAFA', borderRadius: 6 }}
+                  style={{ marginTop: 6, padding: '8px 10px', background: token.colorFillQuaternary, borderRadius: 6 }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     {/* 上课时间前面带周几（V5.0 需求文档） */}

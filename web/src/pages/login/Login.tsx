@@ -2,10 +2,11 @@
  *  v1.2.0：输入框「手机号」改为「账号」——教练/分馆长/超管用手机号，学员用姓名登录 */
 import { useState } from 'react'
 import { Button, Card, Form, Input, message } from 'antd'
-import { UserOutlined, LockOutlined, AimOutlined } from '@ant-design/icons'
+import { UserOutlined, LockOutlined, AimOutlined, SunOutlined, MoonOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { authApi } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
+import { useThemeStore } from '@/stores/theme'
 import type { Role } from '@/types'
 
 interface LoginForm {
@@ -27,6 +28,9 @@ export default function Login() {
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
   const setAuth = useAuthStore((s) => s.setAuth)
+  // 深浅色（v2.0.0，PRD 5.1）：登录页跟管理端共用一个偏好
+  const dark = useThemeStore((s) => s.mode) === 'dark'
+  const toggleTheme = useThemeStore((s) => s.toggle)
 
   const onFinish = async (values: LoginForm) => {
     setLoading(true)
@@ -63,12 +67,24 @@ export default function Login() {
       <span className="login-blob login-blob-a" aria-hidden />
       <span className="login-blob login-blob-b" aria-hidden />
       <span className="login-blob login-blob-c" aria-hidden />
+      {/* 深浅色切换：固定右上角，登录前就能选好主题 */}
+      <Button
+        type="text"
+        aria-label="切换深浅色"
+        title={dark ? '切换为浅色' : '切换为深色'}
+        icon={dark ? <SunOutlined /> : <MoonOutlined />}
+        onClick={toggleTheme}
+        style={{ position: 'absolute', top: 16, right: 16 }}
+      />
       <Card
         style={{
           width: 400,
           maxWidth: '100%',
           borderRadius: 16,
-          boxShadow: '0 8px 24px rgba(38, 46, 82, 0.06), 0 24px 64px rgba(38, 46, 82, 0.10)',
+          // 深色下用黑基投影（白基投影在暗底上发灰、几乎看不见）
+          boxShadow: dark
+            ? '0 8px 24px rgba(0, 0, 0, 0.40), 0 24px 64px rgba(0, 0, 0, 0.50)'
+            : '0 8px 24px rgba(38, 46, 82, 0.06), 0 24px 64px rgba(38, 46, 82, 0.10)',
         }}
         styles={{ body: { padding: '32px 28px 24px' } }}
         title={null}
@@ -77,7 +93,8 @@ export default function Login() {
           <span className="logo-chip" style={{ width: 48, height: 48, fontSize: 22, borderRadius: 14, marginBottom: 14 }}>
             <AimOutlined />
           </span>
-          <div style={{ fontSize: 22, fontWeight: 700, color: '#26262E', whiteSpace: 'nowrap' }}>
+          {/* 标题不写死颜色：跟随主题正文字色（深浅色自动切换） */}
+          <div style={{ fontSize: 22, fontWeight: 700, whiteSpace: 'nowrap' }}>
             教务统一管理系统
           </div>
           <div style={{ fontSize: 13, color: '#8A8FA3', marginTop: 6 }}>

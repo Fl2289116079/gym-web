@@ -2,7 +2,7 @@
  *  v1.3.0：新增自定义快捷设置，配置后显示在积分页面，选中学员后点击即可一键增减积分。
  *  v1.5.0：数据按分馆隔离——分馆长只看本馆学员；超管看全部，分馆多于一个时可按分馆切换，列表带分馆来源。 */
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Card, Col, Empty, Input, Row, Select, Space, Table, Tag, Typography, message } from 'antd'
+import { Button, Card, Col, Empty, Input, Row, Select, Space, Table, Tag, Typography, message, theme as antdTheme } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { SettingOutlined, SwapOutlined, ThunderboltOutlined } from '@ant-design/icons'
 import { branchApi, pointsApi } from '@/api/system'
@@ -19,6 +19,7 @@ const { Text } = Typography
 const PAGE_SIZE = 20
 
 export default function Points() {
+  const { token } = antdTheme.useToken()
   const role = useAuthStore((s) => s.user?.role)
   const manager = role === 'SUPER_ADMIN' || role === 'BRANCH_ADMIN'
   const isSuper = role === 'SUPER_ADMIN'
@@ -214,8 +215,8 @@ export default function Points() {
               {(presets.length > 0 || manager) && (
                 <div
                   style={{
-                    background: '#FAFAFA',
-                    border: '1px solid #F0F0F0',
+                    background: token.colorFillQuaternary,
+                    border: `1px solid ${token.colorBorderSecondary}`,
                     borderRadius: 8,
                     padding: '10px 12px',
                     marginBottom: 14,
