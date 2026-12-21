@@ -306,6 +306,7 @@ curl -H "satoken: <token>" 'http://127.0.0.1:8080/api/v1/students?pageNum=1&page
 
 | 日期 | 更新人 | 摘要 |
 | --- | --- | --- |
+| 2026-12-21 | ZCode | **更新日志页补全并随 v1.10.1 二次发布**：超管「更新日志与回档」页自 v1.5.0 起六次发版均未维护（`changelog/releases.json` 与 `CURRENT_VERSION` 双处遗漏），页面一直停在 v1.5.0；本次补 v1.6.0~v1.10.1 六条日志（口径取自 CHANGELOG）、当前版本更正 v1.10.1、常量处加防漏注释。112 项单测全绿；线上以超管实测 changelog 接口 12 条、快照按新版本号自动补建 v1.10.1 存档并裁剪至 3 个（v1.10.1/v1.5.0/v1.4.0）。无数据库变更，`8a998d8` 于 13:33:31 发布；重启再次使在线用户掉线一次 |
 | 2026-12-21 | ZCode | **v1.10.1 上线**：随提交 `edbec8a` 于 13:18:12 发布（`/opt/gym/RELEASE` = `commit edbec8a`）。无数据库变更，发布流程内自动备份 `gym_lesson-20261221-131822.sql.gz`；发布构建 112 项单测全绿。线上验证：服务 active、健康 UP、内存 852MB/1613MB；jar 内 `application.yml` 确认 `active-timeout: -1` 生效（python3 zipfile 直读）、server.log 0 ERROR；前端包仍为 `index-lkRuBr1t.js`（源码未变）。重启致全员掉线一次，重登后 7 天内无操作不再被踢。回滚 `deploy/release.sh --rollback`，无数据库耦合 |
 | 2026-12-21 | ZCode | **v1.10.1 修复发布**：馆长账号频繁掉线排查——非账号问题，主因「无操作 30 分钟自动过期」（PRD 4.1 规则 2 / `active-timeout=1800`），按用户拍板「直接取消」改为 `-1`（PRD 升 V2.7，见 §3）；发版重启掉线为会话存内存所致，保持现状。切出 `v1.10.1` 分支，仅一行配置 + 文档，无数据库变更 |
 | 2026-12-20 | ZCode | **v1.10.0 上线**：随提交 `c2abb59` 于 03:20:21 发布（凌晨非营业时段，`/opt/gym/RELEASE` = `commit c2abb59`）。无数据库变更，发布流程内自动备份 `gym_lesson-20261220-032032.sql.gz`；发布构建 112 项单测全绿。线上验证：服务 active、健康 UP、server.log 近期 0 ERROR、线上前端包 `index-lkRuBr1t.js` sha256 与本地一致（`e3fd855b…`）、jar 含 RecordLeaveDTO/LeaveRefundVO（python3 zipfile 核对）、`POST /consumptions/{id}/leave` 未登录 401。线上未做写操作点测与真机验证（语义由单测 + 本地临时环境接口链路实测覆盖，见 QA §10）。回滚 `deploy/release.sh --rollback`，无数据库耦合 |
