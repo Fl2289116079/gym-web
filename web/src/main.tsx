@@ -11,13 +11,17 @@ import './index.css'
 
 dayjs.locale('zh-cn')
 
+/** v2.0.0 视觉升级：Emaily 式柔和浅色 SaaS 风——蓝紫主色、微灰蓝底、大圆角、分层软阴影。
+ *  业务规则与数据口径不变，只动主题层（PRD 5.1 界面视觉风格节） */
 const theme: ThemeConfig['token'] = {
-  // 对齐单机版视觉（PRD 4.3 与旧版 main_window.qss 色系）
-  colorPrimary: '#0066D6',
-  colorBgLayout: '#F5F5F7',
-  colorText: '#1D1D1F',
-  colorTextSecondary: '#86868B',
-  borderRadius: 8,
+  colorPrimary: '#4F6BED',
+  colorBgLayout: '#F6F7FB',
+  colorText: '#26262E',
+  colorTextSecondary: '#8A8FA3',
+  colorBorderSecondary: '#EFF0F6',
+  borderRadius: 10,
+  // 弹层（下拉/浮层）用更柔和的投影，替代 antd 默认偏硬的阴影
+  boxShadowSecondary: '0 4px 16px rgba(38, 46, 82, 0.10)',
 }
 
 /** 手机窄屏（PRD NFR-09）：卡片标题栏与正文内边距收到 16px、表格行更紧凑，一屏多显示几行；
@@ -28,12 +32,27 @@ const MOBILE_COMPONENTS: ThemeConfig['components'] = {
   Statistic: { contentFontSize: 20 },
 }
 
+/** 全端组件级调整：卡片 14px 大圆角；侧边菜单从「灰字列表」改成 Emaily 式——
+ *  选中浅色胶囊、无左侧竖条、圆角行 */
+const BASE_COMPONENTS: ThemeConfig['components'] = {
+  Card: { borderRadiusLG: 14 },
+  Menu: {
+    itemBg: 'transparent',
+    itemSelectedBg: '#EAEFFE',
+    itemSelectedColor: '#4F6BED',
+    itemBorderRadius: 10,
+    itemMarginInline: 10,
+    itemHeight: 40,
+    subMenuItemBg: 'transparent',
+  },
+}
+
 function Root() {
   const isMobile = useIsMobile()
   return (
     <ConfigProvider
       locale={zhCN}
-      theme={{ token: theme, components: isMobile ? MOBILE_COMPONENTS : undefined }}
+      theme={{ token: theme, components: { ...BASE_COMPONENTS, ...(isMobile ? MOBILE_COMPONENTS : undefined) } }}
     >
       <App />
     </ConfigProvider>

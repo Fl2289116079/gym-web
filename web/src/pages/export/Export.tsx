@@ -113,7 +113,7 @@ export default function Export() {
           size="small"
           title={
             <Space>
-              <SafetyCertificateOutlined style={{ color: '#0066D6' }} />
+              <SafetyCertificateOutlined style={{ color: '#4F6BED' }} />
               <span>月度学员数据本地备份（每月一次）</span>
               {backupStatus && (
                 backupStatus.backedUpThisMonth

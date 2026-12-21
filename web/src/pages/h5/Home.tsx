@@ -141,12 +141,12 @@ export default function H5Home() {
               <div style={{ textAlign: 'center', margin: '16px 0' }}>
                 {profile.unlimited ? (
                   // 不限次卡（半年卡）没有课时数字，课时处直接显示卡类型
-                  <div style={{ fontSize: 34, fontWeight: 700, color: '#0066D6', lineHeight: 1.2, padding: '10px 0' }}>
+                  <div style={{ fontSize: 34, fontWeight: 700, color: '#4F6BED', lineHeight: 1.2, padding: '10px 0' }}>
                     半年卡不限次
                   </div>
                 ) : (
                   <>
-                    <div style={{ fontSize: 56, fontWeight: 700, color: '#0066D6', lineHeight: 1 }}>
+                    <div style={{ fontSize: 56, fontWeight: 700, color: '#4F6BED', lineHeight: 1 }}>
                       {profile.lessonCount}
                     </div>
                     <Text type="secondary" style={{ fontSize: 13 }}>剩余课时</Text>

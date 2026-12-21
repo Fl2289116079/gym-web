@@ -6,6 +6,7 @@ import {
   DashboardOutlined, TeamOutlined, UserOutlined, CheckSquareOutlined,
   FileSearchOutlined, ExportOutlined, SettingOutlined, LineChartOutlined,
   LogoutOutlined, KeyOutlined, MenuOutlined, CalendarOutlined, GiftOutlined,
+  AimOutlined,
 } from '@ant-design/icons'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth'
@@ -28,22 +29,46 @@ type MenuDef = { key: string; icon?: React.ReactNode; label: string; roles: stri
 /** 交给 Menu 的项：已按角色过滤，不带 roles */
 type MenuItem = { key: string; icon?: React.ReactNode; label: string; children?: MenuItem[] }
 
+/** v2.0.0 视觉（PRD 5.1）：每个菜单项配一枚柔和彩色图标徽章（浅底深字，Emaily 风），
+ *  选中态仍由主题的浅色胶囊表达，徽章颜色只做导航辨识度 */
+const CHIP_COLORS: Record<string, { fg: string; bg: string }> = {
+  '/': { fg: '#4F6BED', bg: '#EAEFFE' },          // 工作台：蓝
+  '/students': { fg: '#22A05E', bg: '#E4F6EC' },  // 学员：绿
+  '/consume': { fg: '#8A5CF6', bg: '#F0EBFF' },   // 消课签到：紫
+  '/records': { fg: '#1FA8CC', bg: '#E4F6FA' },   // 消课记录：青
+  '/schedule': { fg: '#F08A1D', bg: '#FEF1E0' },  // 排课：橙
+  '/points': { fg: '#E8559C', bg: '#FDEAF4' },    // 积分：粉
+  '/coaches': { fg: '#0FA98D', bg: '#E2F6F1' },   // 教练：青绿
+  '/reports': { fg: '#6172F3', bg: '#EBEEFE' },   // 报表：靛蓝
+  '/export': { fg: '#2E90FA', bg: '#E6F1FE' },    // 导出：亮蓝
+  '/system': { fg: '#64748B', bg: '#EEF1F6' },    // 系统：石板灰
+}
+
+function chipIcon(key: string, icon: React.ReactNode) {
+  const c = CHIP_COLORS[key] ?? { fg: '#4F6BED', bg: '#EAEFFE' }
+  return (
+    <span className="menu-chip" style={{ background: c.bg, color: c.fg }}>
+      {icon}
+    </span>
+  )
+}
+
 /** 按角色的菜单项（PRD 附录 C：教练=工作台/我的学员/消课签到/记录/排课/积分；分馆长与超管另有管理项） */
 const MENU: MenuDef[] = [
-  { key: '/', icon: <DashboardOutlined />, label: '工作台', roles: ALL_STAFF },
+  { key: '/', icon: chipIcon('/', <DashboardOutlined />), label: '工作台', roles: ALL_STAFF },
   {
-    key: '/students', icon: <TeamOutlined />, label: '学员管理', roles: ALL_STAFF,
+    key: '/students', icon: chipIcon('/students', <TeamOutlined />), label: '学员管理', roles: ALL_STAFF,
     // 教练的菜单文案在下方按角色替换
   },
-  { key: '/consume', icon: <CheckSquareOutlined />, label: '消课签到', roles: ALL_STAFF },
-  { key: '/records', icon: <FileSearchOutlined />, label: '消课记录', roles: ALL_STAFF },
-  { key: '/schedule', icon: <CalendarOutlined />, label: '排课', roles: ALL_STAFF },
-  { key: '/points', icon: <GiftOutlined />, label: '积分', roles: ALL_STAFF },
-  { key: '/coaches', icon: <UserOutlined />, label: '教练管理', roles: MANAGERS },
-  { key: '/reports', icon: <LineChartOutlined />, label: '汇总报表', roles: MANAGERS },
-  { key: '/export', icon: <ExportOutlined />, label: '数据导出', roles: MANAGERS },
+  { key: '/consume', icon: chipIcon('/consume', <CheckSquareOutlined />), label: '消课签到', roles: ALL_STAFF },
+  { key: '/records', icon: chipIcon('/records', <FileSearchOutlined />), label: '消课记录', roles: ALL_STAFF },
+  { key: '/schedule', icon: chipIcon('/schedule', <CalendarOutlined />), label: '排课', roles: ALL_STAFF },
+  { key: '/points', icon: chipIcon('/points', <GiftOutlined />), label: '积分', roles: ALL_STAFF },
+  { key: '/coaches', icon: chipIcon('/coaches', <UserOutlined />), label: '教练管理', roles: MANAGERS },
+  { key: '/reports', icon: chipIcon('/reports', <LineChartOutlined />), label: '汇总报表', roles: MANAGERS },
+  { key: '/export', icon: chipIcon('/export', <ExportOutlined />), label: '数据导出', roles: MANAGERS },
   {
-    key: '/system', icon: <SettingOutlined />, label: '系统管理', roles: MANAGERS, children: [
+    key: '/system', icon: chipIcon('/system', <SettingOutlined />), label: '系统管理', roles: MANAGERS, children: [
       { key: '/system/users', label: '账号管理', roles: MANAGERS },
       { key: '/system/dict', label: '字典管理', roles: MANAGERS },
       { key: '/system/config', label: '阈值配置', roles: MANAGERS },
@@ -136,26 +161,37 @@ export default function AdminLayout() {
           placement="left"
           open={menuOpen}
           width={256}
-          title={SYSTEM_TITLE}
+          title={(
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span className="logo-chip"><AimOutlined /></span>
+              <span style={{ fontSize: 15, fontWeight: 700, color: '#26262E' }}>{SYSTEM_TITLE}</span>
+            </div>
+          )}
           onClose={() => setMenuOpen(false)}
           forceRender
           styles={{ body: { padding: 0 } }}
         >
-          <Menu {...menuProps} openKeys={drawerOpenKeys} onOpenChange={(keys) => setDrawerOpenKeys(keys)} />
+          <Menu {...menuProps} style={{ background: 'transparent' }} openKeys={drawerOpenKeys} onOpenChange={(keys) => setDrawerOpenKeys(keys)} />
         </Drawer>
       ) : (
-        <Sider theme="light" width={200} style={{ borderRight: '1px solid #f0f0f0' }}>
-          <div style={{ padding: '20px 16px', fontSize: 16, fontWeight: 700, color: '#1D1D1F', whiteSpace: 'nowrap' }}>
-            {SYSTEM_TITLE}
+        <Sider theme="light" width={208} style={{ borderRight: '1px solid #EEF0F6', background: '#FBFCFF' }}>
+          {/* 品牌标：蓝紫渐变圆角块 + 系统名（v2.0.0 视觉，PRD 5.1） */}
+          <div style={{ padding: '18px 16px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span className="logo-chip"><AimOutlined /></span>
+            <span style={{ fontSize: 16, fontWeight: 700, color: '#26262E', whiteSpace: 'nowrap' }}>
+              {SYSTEM_TITLE}
+            </span>
           </div>
-          <Menu {...menuProps} defaultOpenKeys={openKeys} />
+          <Menu {...menuProps} style={{ background: 'transparent' }} defaultOpenKeys={openKeys} />
         </Sider>
       )}
       <Layout>
         <Header
           style={{
-            background: '#fff',
-            borderBottom: '1px solid #f0f0f0',
+            // 半透明 + 毛玻璃：页面从顶栏下滑过时有通透感（v2.0.0 视觉）
+            background: 'rgba(255, 255, 255, 0.82)',
+            backdropFilter: 'blur(8px)',
+            borderBottom: '1px solid #EEF0F6',
             display: 'flex',
             justifyContent: isMobile ? 'space-between' : 'flex-end',
             alignItems: 'center',
@@ -204,7 +240,7 @@ export default function AdminLayout() {
             </Dropdown>
           </Space>
         </Header>
-        <Content style={{ padding: isMobile ? 12 : 24, background: '#F5F5F7', overflow: 'auto' }}>
+        <Content style={{ padding: isMobile ? 12 : 24, background: '#F6F7FB', overflow: 'auto' }}>
           <MonthlyBackupReminder />
           <Outlet />
         </Content>

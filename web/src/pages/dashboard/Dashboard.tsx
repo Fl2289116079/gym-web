@@ -69,6 +69,11 @@ function useChartDayClick(
   }, [ref, dates.length])
 }
 
+/** v2.0.0 视觉（PRD 5.1）：指标卡的彩色图标徽章（浅底圆角块），与侧边菜单徽章同一套配色语言 */
+function statChip(bg: string, fg: string, icon: React.ReactNode) {
+  return <span className="stat-chip" style={{ background: bg, color: fg }}>{icon}</span>
+}
+
 type ScheduleItem = NonNullable<DashboardSummary['todaySchedule']>[number]
 
 /** 一天的课程提醒列表（教练工作台）。整行可点，进入这一节课的课程详情（v1.5.0） */
@@ -185,7 +190,7 @@ export default function Dashboard() {
         type: 'line' as const,
         smooth: true,
         areaStyle: { opacity: 0.15 },
-        itemStyle: { color: '#0066D6' },
+        itemStyle: { color: '#4F6BED' },
         data: trendPoints.map((t) => t.count),
       },
     ],
@@ -205,7 +210,7 @@ export default function Dashboard() {
         type: 'line' as const,
         smooth: true,
         areaStyle: { opacity: 0.15 },
-        itemStyle: { color: '#D48806' },
+        itemStyle: { color: '#E4A11B' },
         data: renewalPoints.map((t) => t.amount),
       },
     ],
@@ -242,8 +247,8 @@ export default function Dashboard() {
       <div>
         <Row gutter={[16, 16]}>
           <Col xs={24} md={12}>
-            <Card loading={loading} style={{ cursor: 'pointer' }} onClick={() => navigate('/records')}>
-              <Statistic title="今日消课人次" value={data?.todayConsumption ?? 0} prefix={<CheckCircleOutlined />} />
+            <Card loading={loading} className="card-lift" style={{ cursor: 'pointer' }} onClick={() => navigate('/records')}>
+              <Statistic title="今日消课人次" value={data?.todayConsumption ?? 0} prefix={statChip('#EAEFFE', '#4F6BED', <CheckCircleOutlined />)} />
             </Card>
           </Col>
         </Row>
@@ -294,28 +299,28 @@ export default function Dashboard() {
   return (
     <div>
       {/* 四个统计卡片均可点击直达对应明细，界面样式保持不变（v1.3.0） */}
-      <Row gutter={[16, 16]}>
-        <Col xs={12} md={6}>
-          <Card loading={loading} style={{ cursor: 'pointer' }} onClick={() => navigate('/records')}>
-            <Statistic title="今日消课人次" value={data?.todayConsumption ?? 0} prefix={<CheckCircleOutlined />} />
-          </Card>
-        </Col>
-        <Col xs={12} md={6}>
-          <Card loading={loading} style={{ cursor: 'pointer' }} onClick={() => navigate('/students')}>
-            <Statistic title="在册学员数" value={data?.totalStudents ?? 0} prefix={<TeamOutlined />} />
-          </Card>
-        </Col>
-        <Col xs={12} md={6}>
-          <Card loading={loading} style={{ cursor: 'pointer' }} onClick={() => navigate('/students?alertOnly=1')}>
-            <Statistic title="预警学员数" value={alertTotal} prefix={<WarningOutlined />} />
-          </Card>
-        </Col>
-        <Col xs={12} md={6}>
-          <Card loading={loading} style={{ cursor: 'pointer' }} onClick={() => navigate('/dashboard/renewals')}>
-            <Statistic title="本月续费金额" value={data?.monthRenewalAmount ?? 0} prefix={<PayCircleOutlined />} formatter={(v) => fmtMoney(Number(v))} />
-          </Card>
-        </Col>
-      </Row>
+        <Row gutter={[16, 16]}>
+          <Col xs={12} md={6}>
+            <Card loading={loading} className="card-lift" style={{ cursor: 'pointer' }} onClick={() => navigate('/records')}>
+              <Statistic title="今日消课人次" value={data?.todayConsumption ?? 0} prefix={statChip('#EAEFFE', '#4F6BED', <CheckCircleOutlined />)} />
+            </Card>
+          </Col>
+          <Col xs={12} md={6}>
+            <Card loading={loading} className="card-lift" style={{ cursor: 'pointer' }} onClick={() => navigate('/students')}>
+              <Statistic title="在册学员数" value={data?.totalStudents ?? 0} prefix={statChip('#E4F6EC', '#22A05E', <TeamOutlined />)} />
+            </Card>
+          </Col>
+          <Col xs={12} md={6}>
+            <Card loading={loading} className="card-lift" style={{ cursor: 'pointer' }} onClick={() => navigate('/students?alertOnly=1')}>
+              <Statistic title="预警学员数" value={alertTotal} prefix={statChip('#FEF1E0', '#F08A1D', <WarningOutlined />)} />
+            </Card>
+          </Col>
+          <Col xs={12} md={6}>
+            <Card loading={loading} className="card-lift" style={{ cursor: 'pointer' }} onClick={() => navigate('/dashboard/renewals')}>
+              <Statistic title="本月续费金额" value={data?.monthRenewalAmount ?? 0} prefix={statChip('#FFF8E0', '#E4A11B', <PayCircleOutlined />)} formatter={(v) => fmtMoney(Number(v))} />
+            </Card>
+          </Col>
+        </Row>
 
       {/* v1.7.1 分馆长兼任教练：管理卡片之外追加今日/明日课程与我的课表（入口形态=并集，PRD 4.2） */}
       {hasCoachProfile && (

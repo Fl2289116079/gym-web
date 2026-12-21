@@ -2,7 +2,7 @@
  *  v1.2.0：输入框「手机号」改为「账号」——教练/分馆长/超管用手机号，学员用姓名登录 */
 import { useState } from 'react'
 import { Button, Card, Form, Input, message } from 'antd'
-import { UserOutlined, LockOutlined } from '@ant-design/icons'
+import { UserOutlined, LockOutlined, AimOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { authApi } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
@@ -49,22 +49,34 @@ export default function Login() {
   }
 
   return (
+    // v2.0.0 视觉（PRD 5.1）：柔和蓝紫渐变背景 + 彩色光斑，白卡片大圆角软阴影
     <div
-      className="fill-viewport"
+      className="fill-viewport login-bg"
       style={{
         padding: 16,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: 'linear-gradient(135deg, #F5F5F7 0%, #E8F2FF 100%)',
       }}
     >
-      <Card style={{ width: 380, maxWidth: '100%', borderRadius: 12 }} title={null}>
-        <div style={{ textAlign: 'center', marginBottom: 24 }}>
-          <div style={{ fontSize: 22, fontWeight: 700, color: '#1D1D1F', whiteSpace: 'nowrap' }}>
+      <Card
+        style={{
+          width: 400,
+          maxWidth: '100%',
+          borderRadius: 16,
+          boxShadow: '0 8px 24px rgba(38, 46, 82, 0.06), 0 24px 64px rgba(38, 46, 82, 0.10)',
+        }}
+        styles={{ body: { padding: '32px 28px 24px' } }}
+        title={null}
+      >
+        <div style={{ textAlign: 'center', marginBottom: 28 }}>
+          <span className="logo-chip" style={{ width: 48, height: 48, fontSize: 22, borderRadius: 14, marginBottom: 14 }}>
+            <AimOutlined />
+          </span>
+          <div style={{ fontSize: 22, fontWeight: 700, color: '#26262E', whiteSpace: 'nowrap' }}>
             教务统一管理系统
           </div>
-          <div style={{ fontSize: 13, color: '#86868B', marginTop: 6 }}>
+          <div style={{ fontSize: 13, color: '#8A8FA3', marginTop: 6 }}>
             馆长 / 教练 / 学员统一登录入口
           </div>
         </div>
@@ -78,13 +90,19 @@ export default function Login() {
           <Form.Item name="password" rules={[{ required: true, message: '请输入密码' }]}>
             <Input.Password prefix={<LockOutlined />} placeholder="密码" autoComplete="current-password" />
           </Form.Item>
-          <Form.Item style={{ marginBottom: 8 }}>
-            <Button type="primary" htmlType="submit" loading={loading} block style={{ height: 44 }}>
+          <Form.Item style={{ marginBottom: 12 }}>
+            <Button
+              type="primary"
+              htmlType="submit"
+              loading={loading}
+              block
+              style={{ height: 44, fontWeight: 600, boxShadow: '0 6px 16px rgba(79, 107, 237, 0.35)' }}
+            >
               登 录
             </Button>
           </Form.Item>
         </Form>
-        <div style={{ fontSize: 12, color: '#86868B', textAlign: 'center' }}>
+        <div style={{ fontSize: 12, color: '#8A8FA3', textAlign: 'center' }}>
           连续 5 次失败将锁定 15 分钟；忘记密码请联系分馆长重置
         </div>
       </Card>

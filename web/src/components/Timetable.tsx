@@ -72,7 +72,7 @@ export default function Timetable({ data, loading, showCoach, emptyText = 'è¿™ä¸
           {data.days.map((d, i) => {
             const isToday = d === today
             return (
-              <th key={d} style={{ ...thStyle, ...(isToday ? { color: '#0066D6', background: '#E6F4FF' } : {}) }}>
+              <th key={d} style={{ ...thStyle, ...(isToday ? { color: '#4F6BED', background: '#EAEFFE' } : {}) }}>
                 {WEEKDAY_NAMES[i + 1]}
                 {!compact && (
                   <span style={{ fontWeight: 400, marginLeft: 4 }}>

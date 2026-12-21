@@ -1,7 +1,7 @@
 /** 全站通用颜色与判定（v1.4.0）：学员端与各管理页共用，避免各处各写一套色值 */
 
 /** 「未设置所属教练」学员的蓝色标注：教练账号被超管删除后，名下学员全部释放并标蓝 */
-export const NO_COACH_COLOR = '#0066D6'
+export const NO_COACH_COLOR = '#4F6BED'
 
 /** 未设置教练时的占位文案 */
 export const NO_COACH_LABEL = '未设置'

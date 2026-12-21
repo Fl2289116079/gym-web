@@ -112,7 +112,7 @@ export default function Points() {
     {
       title: '姓名', dataIndex: 'name', width: 110,
       render: (v: string, r) => (
-        <Text strong={current?.studentId === r.studentId} style={current?.studentId === r.studentId ? { color: '#0066D6' } : undefined}>{v}</Text>
+        <Text strong={current?.studentId === r.studentId} style={current?.studentId === r.studentId ? { color: '#4F6BED' } : undefined}>{v}</Text>
       ),
     },
     { title: '项目', dataIndex: 'project', width: 90 },

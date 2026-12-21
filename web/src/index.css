@@ -30,3 +30,65 @@ body,
     font-size: 14px;
   }
 }
+
+/* ===== v2.0.0 柔和浅色 SaaS 视觉（PRD 5.1）：以下均为装饰层，业务样式不在此 ===== */
+
+/* 卡片：大圆角 + 分层软阴影（Emaily 风），代替 antd 默认的无阴影描边卡 */
+.ant-card {
+  box-shadow: 0 1px 2px rgba(38, 46, 82, 0.03), 0 4px 16px rgba(38, 46, 82, 0.05);
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+/* 可点击卡片（工作台指标等）悬浮微升起 */
+.ant-card.card-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(38, 46, 82, 0.06), 0 12px 32px rgba(38, 46, 82, 0.10);
+}
+
+/* 菜单/指标的彩色图标徽章：浅底圆角块，内放 antd 图标 */
+.menu-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  font-size: 14px;
+  flex: none;
+}
+
+.stat-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 17px;
+  margin-inline-end: 4px;
+  flex: none;
+}
+
+/* 侧边栏顶部品牌标：蓝紫渐变圆角块 */
+.logo-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  font-size: 17px;
+  color: #fff;
+  background: linear-gradient(135deg, #4f6bed 0%, #8a5cf6 100%);
+  box-shadow: 0 4px 12px rgba(79, 107, 237, 0.35);
+  flex: none;
+}
+
+/* 登录页背景：三处彩色光斑 + 柔和蓝紫渐变底 */
+.login-bg {
+  background:
+    radial-gradient(640px 420px at 12% 6%, rgba(138, 92, 246, 0.13), transparent 60%),
+    radial-gradient(720px 480px at 90% 16%, rgba(79, 107, 237, 0.15), transparent 60%),
+    radial-gradient(640px 420px at 80% 94%, rgba(232, 85, 156, 0.10), transparent 60%),
+    linear-gradient(160deg, #f7f8ff 0%, #eef1fb 48%, #f2f0fb 100%);
+}
