@@ -88,7 +88,12 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class SystemVersionService {
 
-    public static final String CURRENT_VERSION = "v1.5.0";
+    /**
+     * 当前版本号：每次发新版本分支时同步更新（2026-12-21 补），
+     * 并给 changelog/releases.json 首条新增/更新对应版本的 current=true 条目——两处都改，
+     * 否则更新日志页一直停在旧版本（v1.5.0 之后漏了六次）。
+     */
+    public static final String CURRENT_VERSION = "v1.10.1";
     /** 最多保留 3 个版本的数据快照（v1.3.0 需求） */
     public static final int MAX_SNAPSHOTS = 3;
 
