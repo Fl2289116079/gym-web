@@ -10,8 +10,10 @@ import { Alert, Button, Card, Form, Input, Modal, Popconfirm, Result, Skeleton, 
 import { CalendarOutlined, ReloadOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { useNavigate } from 'react-router-dom'
+import { PullToRefresh } from 'antd-mobile'
 import { meApi } from '@/api/system'
 import { fmtDate } from '@/utils/format'
+import { useIsTouchDevice } from '@/utils/device'
 import { POINT_COLOR } from '@/utils/constants'
 import { WEEKDAY_NAMES, type MeCourse, type MeProfile } from '@/types'
 
@@ -39,6 +41,8 @@ function CourseTags({ c }: { c: MeCourse }) {
 
 export default function H5Home() {
   const { token } = antdTheme.useToken()
+  // 触屏设备：下拉刷新替代顶部的「刷新」按钮（PRD V2.9 4.11），App 式手势
+  const isTouch = useIsTouchDevice()
   const [profile, setProfile] = useState<MeProfile | null>(null)
   const [courses, setCourses] = useState<MeCourse[]>([])
   const [loading, setLoading] = useState(true)
@@ -131,155 +135,160 @@ export default function H5Home() {
   }
 
   return (
-    <div style={{ padding: 16, paddingTop: 16 }}>
-      <Card>
-        <Skeleton loading={loading} active paragraph={{ rows: 4 }}>
-          {profile && (
-            <>
-              <Text type="secondary" style={{ fontSize: 13 }}>
-                {profile.name} ｜ {profile.project}
-              </Text>
-              <div style={{ textAlign: 'center', margin: '16px 0' }}>
-                {profile.unlimited ? (
-                  // 不限次卡（半年卡）没有课时数字，课时处直接显示卡类型
-                  <div style={{ fontSize: 34, fontWeight: 700, color: '#4F6BED', lineHeight: 1.2, padding: '10px 0' }}>
-                    半年卡不限次
-                  </div>
-                ) : (
-                  <>
-                    <div style={{ fontSize: 56, fontWeight: 700, color: '#4F6BED', lineHeight: 1 }}>
-                      {profile.lessonCount}
+    <PullToRefresh
+      onRefresh={isTouch ? async () => { load() } : undefined}
+    >
+        <div style={{ padding: 16, paddingTop: 16 }}>
+        <Card>
+          <Skeleton loading={loading} active paragraph={{ rows: 4 }}>
+            {profile && (
+              <>
+                <Text type="secondary" style={{ fontSize: 13 }}>
+                  {profile.name} ｜ {profile.project}
+                </Text>
+                <div style={{ textAlign: 'center', margin: '16px 0' }}>
+                  {profile.unlimited ? (
+                    // 不限次卡（半年卡）没有课时数字，课时处直接显示卡类型
+                    <div style={{ fontSize: 34, fontWeight: 700, color: '#4F6BED', lineHeight: 1.2, padding: '10px 0' }}>
+                      半年卡不限次
                     </div>
-                    <Text type="secondary" style={{ fontSize: 13 }}>剩余课时</Text>
-                  </>
-                )}
-              </div>
-              <div style={{ textAlign: 'center', marginBottom: 8 }}>
-                <Text>有效期至 {fmtDate(profile.expireDate)}</Text>
-              </div>
-              {profile.expired && <Alert type="error" message="课时已到期，请联系前台续费" />}
-              {profile.expired === false && profile.nearExpire && (
-                <Alert type="warning" message="即将到期，请联系前台续费" />
-              )}
-              {/* 不限次卡没有课时余额，不提示课时不足 */}
-              {!profile.unlimited && profile.lessonCount > 0 && profile.lowLesson && (
-                <Alert type="warning" message={`课时仅剩 ${profile.lessonCount} 节，建议尽快续费`} />
-              )}
-              {!profile.unlimited && profile.lessonCount === 0 && (
-                <Alert type="error" message="剩余课时为 0，请联系前台续费" />
-              )}
-            </>
-          )}
-        </Skeleton>
-      </Card>
-
-      {/* 我的积分（PRD FR-15）：只展示余额，v1.3.0 移除「积分记录 ›」入口（顶部导航已有「积分」） */}
-      <Card size="small" style={{ marginTop: 16 }} title="我的积分">
-        <span style={{ fontSize: 32, fontWeight: 700, color: POINT_COLOR, lineHeight: 1 }}>
-          {profile ? profile.pointCount : '—'}
-        </span>
-      </Card>
-
-      {/* 课程内容（v1.5.0）：今天起 7 天内的课，下课后系统自动签到 */}
-      <Card
-        size="small"
-        style={{ marginTop: 16 }}
-        title={`课程内容${courses.length > 0 ? `（${courses.length} 节）` : ''}`}
-        extra={(
-          <Button size="small" type="link" icon={<CalendarOutlined />} style={{ padding: 0 }} onClick={() => navigate('/h5/booking')}>
-            约课 / 调课
-          </Button>
-        )}
-      >
-        {/* 不限次卡不扣课时，「自动签到并扣课时」这句对它不适用，不显示（v6.0 需求文档） */}
-        {!profile?.unlimited && (
-          <Text type="secondary" style={{ display: 'block', fontSize: 12, marginBottom: 8 }}>
-            课程结束后系统自动签到并扣课时；有事来不了，当天的课在当天内都可以请假，请假不扣课时。
-          </Text>
-        )}
-        {courseGroups.length === 0 ? (
-          <Text type="secondary">近 7 天没有课程，请联系教练或前台选班</Text>
-        ) : (
-          courseGroups.map((g) => (
-            <div key={g.date} style={{ marginBottom: 12 }}>
-              <Text strong>{courseDateLabel(g.date, today, tomorrow)}</Text>
-              {g.items.map((c) => (
-                <div
-                  key={`${c.classId}-${c.date}`}
-                  style={{ marginTop: 6, padding: '8px 10px', background: token.colorFillQuaternary, borderRadius: 6 }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    {/* 上课时间前面带周几（V5.0 需求文档） */}
-                    <Text strong>{WEEKDAY_NAMES[c.weekday]} {c.startTime}–{c.endTime}</Text>
-                    <Tag color="blue">{c.project}</Tag>
-                    <CourseTags c={c} />
-                  </div>
-                  <Text type="secondary" style={{ display: 'block', fontSize: 13 }}>
-                    所属教练：{c.coachName ?? '-'}
-                  </Text>
-                  <Text style={{ fontSize: 13 }}>
-                    本次课程奖励：
-                    {c.reward > 0 ? (
-                      <Text strong style={{ color: POINT_COLOR }}>{c.reward} 积分</Text>
-                    ) : (
-                      <Text type="secondary">当前未开启上课积分</Text>
-                    )}
-                    {/* 上课积分每个自然日发一次：今天的课已签到领过就标出来，其余课后自动签到时发放 */}
-                    {c.reward > 0 && (c.date === today ? (
-                      c.rewardedToday ? <Text type="secondary">（今日已领取）</Text> : <Text type="secondary">（下课后自动签到时发放）</Text>
-                    ) : (
-                      <Text type="secondary">（当天课后自动签到时发放）</Text>
-                    ))}
-                  </Text>
-                  {(c.canLeave || c.canCancelBooking) && (
-                    <div style={{ marginTop: 6, display: 'flex', gap: 8 }}>
-                      {c.canLeave && <Button size="small" danger onClick={() => { leaveForm.resetFields(); setLeaveFor(c) }}>请假</Button>}
-                      {/* 临时约的课在这里请假=取消这次约课（v7.0 需求文档）；候补中的还是「取消候补」 */}
-                      {c.canCancelBooking && (
-                        <Popconfirm
-                          title={c.type === 'WAITLIST' ? '取消候补这一节课？' : '请假将取消这节临时约的课？'}
-                          okText="确认"
-                          onConfirm={() => cancelBooking(c)}
-                        >
-                          <Button size="small">{c.type === 'WAITLIST' ? '取消候补' : '请假'}</Button>
-                        </Popconfirm>
-                      )}
-                    </div>
+                  ) : (
+                    <>
+                      <div style={{ fontSize: 56, fontWeight: 700, color: '#4F6BED', lineHeight: 1 }}>
+                        {profile.lessonCount}
+                      </div>
+                      <Text type="secondary" style={{ fontSize: 13 }}>剩余课时</Text>
+                    </>
                   )}
                 </div>
-              ))}
-            </div>
-          ))
-        )}
-      </Card>
+                <div style={{ textAlign: 'center', marginBottom: 8 }}>
+                  <Text>有效期至 {fmtDate(profile.expireDate)}</Text>
+                </div>
+                {profile.expired && <Alert type="error" message="课时已到期，请联系前台续费" />}
+                {profile.expired === false && profile.nearExpire && (
+                  <Alert type="warning" message="即将到期，请联系前台续费" />
+                )}
+                {/* 不限次卡没有课时余额，不提示课时不足 */}
+                {!profile.unlimited && profile.lessonCount > 0 && profile.lowLesson && (
+                  <Alert type="warning" message={`课时仅剩 ${profile.lessonCount} 节，建议尽快续费`} />
+                )}
+                {!profile.unlimited && profile.lessonCount === 0 && (
+                  <Alert type="error" message="剩余课时为 0，请联系前台续费" />
+                )}
+              </>
+            )}
+          </Skeleton>
+        </Card>
 
-      <Modal
-        open={leaveFor !== null}
-        title="请假"
-        onCancel={() => setLeaveFor(null)}
-        onOk={() => leaveForm.submit()}
-        confirmLoading={leaving}
-        okText="确认请假"
-        destroyOnClose
-      >
-        {leaveFor && (
-          <>
-            <Text strong style={{ display: 'block', marginBottom: 8 }}>
-              {courseDateLabel(leaveFor.date, today, tomorrow)} {WEEKDAY_NAMES[leaveFor.weekday]} {leaveFor.startTime}–{leaveFor.endTime}　{leaveFor.project}
+        {/* 我的积分（PRD FR-15）：只展示余额，v1.3.0 移除「积分记录 ›」入口（顶部导航已有「积分」） */}
+        <Card size="small" style={{ marginTop: 16 }} title="我的积分">
+          <span style={{ fontSize: 32, fontWeight: 700, color: POINT_COLOR, lineHeight: 1 }}>
+            {profile ? profile.pointCount : '—'}
+          </span>
+        </Card>
+
+        {/* 课程内容（v1.5.0）：今天起 7 天内的课，下课后系统自动签到 */}
+        <Card
+          size="small"
+          style={{ marginTop: 16 }}
+          title={`课程内容${courses.length > 0 ? `（${courses.length} 节）` : ''}`}
+          extra={(
+            <Button size="small" type="link" icon={<CalendarOutlined />} style={{ padding: 0 }} onClick={() => navigate('/h5/booking')}>
+              约课 / 调课
+            </Button>
+          )}
+        >
+          {/* 不限次卡不扣课时，「自动签到并扣课时」这句对它不适用，不显示（v6.0 需求文档） */}
+          {!profile?.unlimited && (
+            <Text type="secondary" style={{ display: 'block', fontSize: 12, marginBottom: 8 }}>
+              课程结束后系统自动签到并扣课时；有事来不了，当天的课在当天内都可以请假，请假不扣课时。
             </Text>
-            <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>请假后这节课不自动签到、不扣课时，教练和馆长会收到通知</Text>
-            <Form form={leaveForm} layout="vertical" onFinish={submitLeave}>
-              <Form.Item name="reason" label="请假原因">
-                <Input maxLength={100} placeholder="选填" />
-              </Form.Item>
-            </Form>
-          </>
-        )}
-      </Modal>
+          )}
+          {courseGroups.length === 0 ? (
+            <Text type="secondary">近 7 天没有课程，请联系教练或前台选班</Text>
+          ) : (
+            courseGroups.map((g) => (
+              <div key={g.date} style={{ marginBottom: 12 }}>
+                <Text strong>{courseDateLabel(g.date, today, tomorrow)}</Text>
+                {g.items.map((c) => (
+                  <div
+                    key={`${c.classId}-${c.date}`}
+                    style={{ marginTop: 6, padding: '8px 10px', background: token.colorFillQuaternary, borderRadius: 6 }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      {/* 上课时间前面带周几（V5.0 需求文档） */}
+                      <Text strong>{WEEKDAY_NAMES[c.weekday]} {c.startTime}–{c.endTime}</Text>
+                      <Tag color="blue">{c.project}</Tag>
+                      <CourseTags c={c} />
+                    </div>
+                    <Text type="secondary" style={{ display: 'block', fontSize: 13 }}>
+                      所属教练：{c.coachName ?? '-'}
+                    </Text>
+                    <Text style={{ fontSize: 13 }}>
+                      本次课程奖励：
+                      {c.reward > 0 ? (
+                        <Text strong style={{ color: POINT_COLOR }}>{c.reward} 积分</Text>
+                      ) : (
+                        <Text type="secondary">当前未开启上课积分</Text>
+                      )}
+                      {/* 上课积分每个自然日发一次：今天的课已签到领过就标出来，其余课后自动签到时发放 */}
+                      {c.reward > 0 && (c.date === today ? (
+                        c.rewardedToday ? <Text type="secondary">（今日已领取）</Text> : <Text type="secondary">（下课后自动签到时发放）</Text>
+                      ) : (
+                        <Text type="secondary">（当天课后自动签到时发放）</Text>
+                      ))}
+                    </Text>
+                    {(c.canLeave || c.canCancelBooking) && (
+                      /* 触屏设备按钮放大到易点尺寸（v2.1.0，PRD V2.9） */
+                      <div style={{ marginTop: 6, display: 'flex', gap: 8 }}>
+                        {c.canLeave && <Button size={isTouch ? 'middle' : 'small'} danger onClick={() => { leaveForm.resetFields(); setLeaveFor(c) }}>请假</Button>}
+                        {/* 临时约的课在这里请假=取消这次约课（v7.0 需求文档）；候补中的还是「取消候补」 */}
+                        {c.canCancelBooking && (
+                          <Popconfirm
+                            title={c.type === 'WAITLIST' ? '取消候补这一节课？' : '请假将取消这节临时约的课？'}
+                            okText="确认"
+                            onConfirm={() => cancelBooking(c)}
+                          >
+                            <Button size={isTouch ? 'middle' : 'small'}>{c.type === 'WAITLIST' ? '取消候补' : '请假'}</Button>
+                          </Popconfirm>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ))
+          )}
+        </Card>
 
-      <div style={{ marginTop: 16, display: 'flex', gap: 12 }}>
-        <Button icon={<ReloadOutlined />} onClick={() => load()}>刷新</Button>
+        <Modal
+          open={leaveFor !== null}
+          title="请假"
+          onCancel={() => setLeaveFor(null)}
+          onOk={() => leaveForm.submit()}
+          confirmLoading={leaving}
+          okText="确认请假"
+          destroyOnClose
+        >
+          {leaveFor && (
+            <>
+              <Text strong style={{ display: 'block', marginBottom: 8 }}>
+                {courseDateLabel(leaveFor.date, today, tomorrow)} {WEEKDAY_NAMES[leaveFor.weekday]} {leaveFor.startTime}–{leaveFor.endTime}　{leaveFor.project}
+              </Text>
+              <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>请假后这节课不自动签到、不扣课时，教练和馆长会收到通知</Text>
+              <Form form={leaveForm} layout="vertical" onFinish={submitLeave}>
+                <Form.Item name="reason" label="请假原因">
+                  <Input maxLength={100} placeholder="选填" />
+                </Form.Item>
+              </Form>
+            </>
+          )}
+        </Modal>
+
+        <div style={{ marginTop: 16, display: 'flex', gap: 12 }}>
+          <Button icon={<ReloadOutlined />} onClick={() => load()}>刷新</Button>
+        </div>
       </div>
-    </div>
+    </PullToRefresh>
   )
 }

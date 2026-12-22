@@ -10,7 +10,7 @@ import dayjs from 'dayjs'
 import { meApi } from '@/api/system'
 import { WEEKDAY_NAMES, type BookingOption } from '@/types'
 
-const { Text } = Typography
+const { Text, Paragraph } = Typography
 
 /** 不调换原课程 */
 const NO_SWAP = 0
@@ -120,8 +120,15 @@ export default function H5Booking() {
         extra={<Button size="small" icon={<ReloadOutlined />} onClick={load}>刷新</Button>}
         styles={{ body: { paddingTop: 8 } }}
       >
+        {/* 约课规则说明较长（v2.1.0）：默认折两行，点「展开」看全文，不占首屏 */}
         <Text type="secondary" style={{ display: 'block', fontSize: 13, marginBottom: 8 }}>
-          最早可提前一周约课，最迟课前一小时。约课为临时更改的课程，本次课程结束后下周自动恢复为原课程时间，若需长期更改请联系教练。若约课班级已满员自动转为候补，有空位时会自动补进。自己班级的课不在这里，约课成功后可在首页「课程内容」请假取消。
+          <Paragraph
+            type="secondary"
+            style={{ fontSize: 13, marginBottom: 0 }}
+            ellipsis={{ rows: 2, expandable: 'collapsible', symbol: '…展开' }}
+          >
+            最早可提前一周约课，最迟课前一小时。约课为临时更改的课程，本次课程结束后下周自动恢复为原课程时间，若需长期更改请联系教练。若约课班级已满员自动转为候补，有空位时会自动补进。自己班级的课不在这里，约课成功后可在首页「课程内容」请假取消。
+          </Paragraph>
         </Text>
         <List
           size="small"
