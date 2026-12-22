@@ -7,6 +7,12 @@ import { useEffect, useState } from 'react'
 
 function detectTouch(): boolean {
   if (typeof window === 'undefined') return false
+  // 手动覆盖（支持排障 / 桌面上预览另一端形态）：localStorage 设 gym-device-override = mobile | pc
+  try {
+    const forced = window.localStorage.getItem('gym-device-override')
+    if (forced === 'mobile') return true
+    if (forced === 'pc') return false
+  } catch { /* localStorage 不可用时按自动识别 */ }
   if (window.matchMedia?.('(pointer: coarse)').matches) return true
   if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)) return true
   // iPadOS 13+ 默认桌面模式：UA 与 macOS 相同，但保留多点触控

@@ -95,9 +95,13 @@ export default function RecordCardList({ rows, loading, pagination, leavingId, o
           </Card>
         ))}
       </Space>
-      {pagination.total ? (
+      {/* 空态：接口分页 total 实测为字符串（"0"），须数值化比较 */}
+      {rows.length === 0 && !loading ? (
+        <Typography.Text type="secondary">这一天暂无消课记录，可翻看其它日期或在「检索目录」里按条件查询</Typography.Text>
+      ) : null}
+      {Number(pagination.total) > 0 ? (
         <div style={{ display: 'flex', justifyContent: 'center', padding: '14px 0 2px' }}>
-          <Pagination size="small" simple current={pagination.current} pageSize={pagination.pageSize} total={pagination.total} onChange={pagination.onChange} />
+          <Pagination size="small" simple current={pagination.current} pageSize={pagination.pageSize} total={Number(pagination.total)} onChange={pagination.onChange} />
         </div>
       ) : null}
     </div>

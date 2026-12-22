@@ -160,10 +160,10 @@ export default function StudentCardList(props: Props) {
           )
         })}
       </Space>
-      {/* 分页：触屏用简单模式（页码 + 前后翻页），不再占两行 */}
-      {pagination.total ? (
+      {/* 分页：触屏用简单模式（页码 + 前后翻页），不再占两行；接口 total 为字符串，数值化比较 */}
+      {Number(pagination.total) > 0 ? (
         <div style={{ display: 'flex', justifyContent: 'center', padding: '14px 0 2px' }}>
-          <Pagination size="small" simple current={pagination.current} pageSize={pagination.pageSize} total={pagination.total} onChange={pagination.onChange} />
+          <Pagination size="small" simple current={pagination.current} pageSize={pagination.pageSize} total={Number(pagination.total)} onChange={pagination.onChange} />
         </div>
       ) : null}
     </div>

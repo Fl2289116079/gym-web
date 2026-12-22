@@ -253,10 +253,11 @@ export default function AdminLayout() {
                 ],
               }}
             >
-              <Button type="text">
-                <Space>
+              {/* 触屏设备顶栏只留图标（姓名与角色在菜单里看全名），375px 宽下四个控件才放得下 */}
+              <Button type="text" aria-label={user?.realName} title={`${ROLE_LABEL[user?.role ?? 'STUDENT']} · ${user?.realName ?? ''}`}>
+                <Space size={isTouch ? 0 : 8}>
                   <UserOutlined />
-                  {user?.realName}
+                  {!isTouch && user?.realName}
                 </Space>
               </Button>
             </Dropdown>
