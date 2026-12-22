@@ -2,7 +2,11 @@
 
 > 记录「每个分支版本做了什么」。**版本小节 = 分支版本**：在哪个 `vX.Y.Z` 分支上开发，条目就记在哪个版本小节下（当前为 `v2.1.0`）；提交信息同样必须带当前分支版本（规则见 `AGENTS.md` §5/§6）。格式参考 Keep a Changelog，类别：Added（新增）/ Changed（变更）/ Fixed（修复）/ Removed（移除）。
 
-## [v2.1.0] —— 2026-12-22 起进行中
+## [v2.1.0] —— 2026-12-22（已上线）
+
+### 上线
+
+- 2026-12-22 **上线（v2.1.0）**：已随提交 `e5d9e47` 于 2026-12-22 11:00:59 发布到云服务器（`/opt/gym/RELEASE` 记为 `commit e5d9e47`）。**无数据库结构变更**（纯前端 + jar 内版本数据同步）；发布流程内服务器自动备份 `gym_lesson-20261222-110110.sql.gz`。发布构建含后端 112 项单测全绿、`npm run build` 通过（前端包 `index-D4cdiq7C.js` / `index-ClQLxOv6.css`）。线上验证：服务 active、健康检查 UP、内存 864MB/1613MB；`/var/www/gym/assets/` 前端包与本地构建一致；超管登录实测 `GET /api/v1/system/changelog` 返回 14 条（首条 v2.1.0 `current=true`、摘要正确）、`GET /api/v1/system/snapshots` 当前版本 v2.1.0，启动时按新版本号自动补建「v2.1.0 版本自动存档」并裁剪为 3 个（v2.1.0 / v2.0.0 / v1.10.1，设计行为）；`/var/log/gym/server.log` 0 ERROR。本次重启使在线用户掉线一次；手机浏览器如见旧版页面请强刷一次（入口页已带 no-store，一般自动拉新）。
 
 ### Changed
 
