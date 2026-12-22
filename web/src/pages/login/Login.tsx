@@ -2,11 +2,12 @@
  *  v1.2.0：输入框「手机号」改为「账号」——教练/分馆长/超管用手机号，学员用姓名登录 */
 import { useState } from 'react'
 import { Button, Card, Form, Input, message } from 'antd'
-import { UserOutlined, LockOutlined, AimOutlined, SunOutlined, MoonOutlined } from '@ant-design/icons'
+import { UserOutlined, LockOutlined, SunOutlined, MoonOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { authApi } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
 import { useThemeStore } from '@/stores/theme'
+import BrandLogo from '@/components/BrandLogo'
 import type { Role } from '@/types'
 
 interface LoginForm {
@@ -90,9 +91,7 @@ export default function Login() {
         title={null}
       >
         <div style={{ textAlign: 'center', marginBottom: 28 }}>
-          <span className="logo-chip" style={{ width: 48, height: 48, fontSize: 22, borderRadius: 14, marginBottom: 14 }}>
-            <AimOutlined />
-          </span>
+          <BrandLogo size={48} style={{ borderRadius: 14, marginBottom: 14 }} />
           {/* 标题不写死颜色：跟随主题正文字色（深浅色自动切换） */}
           <div style={{ fontSize: 22, fontWeight: 700, whiteSpace: 'nowrap' }}>
             教务统一管理系统

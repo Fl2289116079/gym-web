@@ -5,8 +5,16 @@ import { Popup, SafeArea, TabBar } from 'antd-mobile'
 import { AppstoreOutlined } from '@ant-design/icons'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { SAFE_AREA_BOTTOM } from '@/utils/device'
+import { useThemeStore } from '@/stores/theme'
 
-export type MobileMenuItem = { key: string; label: string; icon: React.ReactNode }
+export type MobileMenuItem = {
+  key: string
+  label: string
+  icon: React.ReactNode
+  /** 「更多」宫格里彩色图标徽章的配色（与侧边菜单徽章同源）；不传用中性灰底 */
+  chipBg?: string
+  chipFg?: string
+}
 
 /** 直达的四个高频入口（教练最高频：工作台看今日课、消课签到、我的学员、课表） */
 const CORE_KEYS = ['/', '/consume', '/students', '/schedule']
@@ -18,6 +26,7 @@ export default function MobileTabBar({ items }: { items: MobileMenuItem[] }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [moreOpen, setMoreOpen] = useState(false)
+  const dark = useThemeStore((s) => s.mode) === 'dark'
 
   const core = useMemo(
     () => CORE_KEYS.map((k) => items.find((i) => i.key === k)).filter(Boolean) as MobileMenuItem[],
@@ -66,7 +75,7 @@ export default function MobileTabBar({ items }: { items: MobileMenuItem[] }) {
         visible={moreOpen}
         onMaskClick={() => setMoreOpen(false)}
         bodyClassName="gym-more-popup"
-        bodyStyle={{ padding: '16px 16px 0', borderTopLeftRadius: 16, borderTopRightRadius: 16 }}
+        bodyStyle={{ padding: '16px 16px 0' }}
       >
         <div
           style={{
@@ -90,7 +99,20 @@ export default function MobileTabBar({ items }: { items: MobileMenuItem[] }) {
                 color: 'var(--adm-color-text)',
               }}
             >
-              <span className="menu-chip" style={{ width: 40, height: 40, fontSize: 18 }}>{i.icon}</span>
+              {/* 「更多」格子用与侧边菜单同源的彩色图标徽章；未配色的用中性灰底兜底 */}
+              <span
+                className="menu-chip"
+                style={{
+                  width: 40,
+                  height: 40,
+                  fontSize: 18,
+                  borderRadius: 11,
+                  background: i.chipBg ?? (dark ? 'rgba(148, 163, 184, 0.18)' : '#EEF1F6'),
+                  color: i.chipFg,
+                }}
+              >
+                {i.icon}
+              </span>
               {i.label}
             </div>
           ))}

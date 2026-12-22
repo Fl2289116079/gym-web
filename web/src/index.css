@@ -264,9 +264,13 @@ body,
   height: 22px;
 }
 
-/* 「更多」面板与管理端卡片同一套底色（antd-mobile 默认底色偏灰黑，深色下不匹配） */
+/* 「更多」面板与管理端卡片同一套底色（antd-mobile 默认底色偏灰黑，深色下不匹配）。
+   顶部两角统一圆角（v2.1.1：原来内联单设 borderRadius 被内容溢出削角，左圆右直），
+   overflow hidden 把内容裁进圆角内 */
 .gym-more-popup {
   background: #ffffff;
+  border-radius: 16px 16px 0 0;
+  overflow: hidden;
 }
 [data-theme='dark'] .gym-more-popup {
   background: #161821;

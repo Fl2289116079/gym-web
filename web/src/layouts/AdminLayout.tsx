@@ -8,7 +8,7 @@ import {
   DashboardOutlined, TeamOutlined, UserOutlined, CheckSquareOutlined,
   FileSearchOutlined, ExportOutlined, SettingOutlined, LineChartOutlined,
   LogoutOutlined, KeyOutlined, CalendarOutlined, GiftOutlined,
-  AimOutlined, SunOutlined, MoonOutlined,
+  SunOutlined, MoonOutlined, BookOutlined, ControlOutlined, BankOutlined, HistoryOutlined,
 } from '@ant-design/icons'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth'
@@ -19,6 +19,7 @@ import { authApi } from '@/api/auth'
 import { ROLE_LABEL } from '@/types'
 import { useIsTouchDevice } from '@/utils/device'
 import MobileTabBar, { TABBAR_OFFSET, type MobileMenuItem } from '@/components/MobileTabBar'
+import BrandLogo from '@/components/BrandLogo'
 import MonthlyBackupReminder from '@/components/MonthlyBackupReminder'
 import NotificationBell from '@/components/NotificationBell'
 
@@ -48,6 +49,13 @@ const CHIP_COLORS: Record<string, { fg: string; bg: string }> = {
   '/reports': { fg: '#6172F3', bg: '#EBEEFE' },   // 报表：靛蓝
   '/export': { fg: '#2E90FA', bg: '#E6F1FE' },    // 导出：亮蓝
   '/system': { fg: '#64748B', bg: '#EEF1F6' },    // 系统：石板灰
+  // 「更多」宫格里的系统子项（v2.1.1）：子项原本共用兜底灰底，配专属色后一眼区分
+  '/system/users': { fg: '#2E90FA', bg: '#E6F1FE' },    // 账号：亮蓝
+  '/system/dict': { fg: '#1FA8CC', bg: '#E4F6FA' },     // 字典：青
+  '/system/config': { fg: '#F08A1D', bg: '#FEF1E0' },   // 阈值：橙
+  '/system/branches': { fg: '#8A5CF6', bg: '#F0EBFF' }, // 分馆：紫
+  '/system/logs': { fg: '#E8559C', bg: '#FDEAF4' },     // 日志：粉
+  '/system/versions': { fg: '#6172F3', bg: '#EBEEFE' }, // 版本：靛蓝
 }
 
 function chipIcon(key: string, icon: React.ReactNode, mode: ThemeMode) {
@@ -140,15 +148,31 @@ export default function AdminLayout() {
   // 徽章底色按深浅模式转换，所以 items 依赖里带 mode（切色时整棵菜单重算）
   const items = useMemo(() => withChips(visible(MENU, user?.role ?? ''), mode), [user?.role, mode])
 
-  // 触屏设备的 TabBar 菜单：与桌面菜单同源按角色过滤，扁平化（「系统管理」子项展开进「更多」面板），
-  // 子项没有配图标，给个兜底图标避免空徽章
-  const touchItems = useMemo<MobileMenuItem[]>(
-    () =>
-      visible(MENU, user?.role ?? '').flatMap((i) =>
-        (i.children ?? [i]).map((c) => ({ key: c.key, label: c.label, icon: c.icon ?? <SettingOutlined /> })),
-      ),
-    [user?.role],
-  )
+  // 触屏设备的 TabBar 菜单：与桌面菜单同源按角色过滤，扁平化（「系统管理」子项展开进「更多」面板）。
+  // 子项原本没有专属图标，这里按 key 配「系统管理」分区专属图标，配色复用菜单徽章色板，
+  // 「更多」宫格里的图标才能和桌面侧边栏一样一眼区分
+  const touchItems = useMemo<MobileMenuItem[]>(() => {
+    const systemChildIcons: Record<string, React.ReactNode> = {
+      '/system/users': <UserOutlined />,
+      '/system/dict': <BookOutlined />,
+      '/system/config': <ControlOutlined />,
+      '/system/branches': <BankOutlined />,
+      '/system/logs': <FileSearchOutlined />,
+      '/system/versions': <HistoryOutlined />,
+    }
+    return visible(MENU, user?.role ?? '').flatMap((i) =>
+      (i.children ?? [i]).map((c) => {
+        const chip = chipColor(mode, CHIP_COLORS[c.key] ?? CHIP_COLORS['/system'])
+        return {
+          key: c.key,
+          label: c.label,
+          icon: c.icon ?? systemChildIcons[c.key] ?? <SettingOutlined />,
+          chipFg: chip.fg,
+          chipBg: chip.bg,
+        }
+      }),
+    )
+  }, [user?.role, mode])
 
   const selectedKey = location.pathname
   // 系统管理子路由统一高亮；分馆长没有操作日志，直接访问该地址会被路由守卫带回工作台
@@ -190,7 +214,7 @@ export default function AdminLayout() {
         >
           {/* 品牌标：蓝紫渐变圆角块 + 系统名（v2.0.0 视觉，PRD 5.1） */}
           <div style={{ padding: '18px 16px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span className="logo-chip"><AimOutlined /></span>
+            <span className="logo-chip"><BrandLogo size={32} /></span>
             <span style={{ fontSize: 16, fontWeight: 700, color: dark ? '#E8EAF2' : '#26262E', whiteSpace: 'nowrap' }}>
               {SYSTEM_TITLE}
             </span>
@@ -220,7 +244,7 @@ export default function AdminLayout() {
           {isTouch && (
             // 触屏设备顶栏左侧放品牌标，替代桌面侧边栏顶部的系统名
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span className="logo-chip"><AimOutlined /></span>
+              <span className="logo-chip"><BrandLogo size={32} /></span>
               <span style={{ fontSize: 15, fontWeight: 700, color: dark ? '#E8EAF2' : '#26262E', whiteSpace: 'nowrap' }}>
                 {SYSTEM_TITLE}
               </span>
