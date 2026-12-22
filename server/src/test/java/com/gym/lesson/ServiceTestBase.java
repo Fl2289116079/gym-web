@@ -2,6 +2,8 @@ package com.gym.lesson;
 
 import com.gym.lesson.entity.ConsumptionRecord;
 import com.gym.lesson.entity.Coach;
+import com.gym.lesson.entity.ScheduleClass;
+import com.gym.lesson.entity.ScheduleClassStudent;
 import com.gym.lesson.entity.LessonAdjustLog;
 import com.gym.lesson.entity.OperationLog;
 import com.gym.lesson.entity.RenewalRecord;
@@ -9,8 +11,13 @@ import com.gym.lesson.entity.Student;
 import com.gym.lesson.entity.SysUser;
 import com.gym.lesson.mapper.CoachMapper;
 import com.gym.lesson.mapper.ConsumptionRecordMapper;
-import com.gym.lesson.mapper.CourseScheduleMapper;
-import com.gym.lesson.mapper.CourseScheduleStudentMapper;
+import com.gym.lesson.mapper.NotificationMapper;
+import com.gym.lesson.mapper.ScheduleBookingMapper;
+import com.gym.lesson.mapper.ScheduleClassMapper;
+import com.gym.lesson.mapper.ScheduleClassStudentMapper;
+import com.gym.lesson.mapper.ScheduleLeaveMapper;
+import com.gym.lesson.mapper.ScheduleLessonMapper;
+import com.gym.lesson.mapper.ScheduleLessonStudentMapper;
 import com.gym.lesson.mapper.DataSnapshotMapper;
 import com.gym.lesson.mapper.LessonAdjustLogMapper;
 import com.gym.lesson.mapper.OperationLogMapper;
@@ -18,11 +25,14 @@ import com.gym.lesson.mapper.PointLogMapper;
 import com.gym.lesson.mapper.PointPresetMapper;
 import com.gym.lesson.mapper.RenewalRecordMapper;
 import com.gym.lesson.mapper.StudentBackupLogMapper;
+import com.gym.lesson.mapper.StudentCoachMapper;
 import com.gym.lesson.mapper.StudentMapper;
 import com.gym.lesson.mapper.SysUserMapper;
 import com.gym.lesson.security.LoginUser;
 import com.gym.lesson.security.RoleConst;
 import org.junit.jupiter.api.BeforeEach;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -38,6 +48,32 @@ import java.util.concurrent.atomic.AtomicInteger;
 @SpringBootTest
 @ActiveProfiles("test")
 abstract class ServiceTestBase {
+
+    /** 课时断言：DECIMAL(6,1) 与算术结果的 scale 可能不同，统一按数值比较（v1.9.0 支持 0.5 步进） */
+    protected static void assertLessons(int expected, BigDecimal actual) {
+        assertEquals(0, com.gym.lesson.common.LessonHours.nvl(actual).compareTo(BigDecimal.valueOf(expected)),
+                "课时应为 " + expected + "，实际 " + actual);
+    }
+
+    /** 带消息的课时断言 */
+    protected static void assertLessons(int expected, BigDecimal actual, String message) {
+        assertEquals(0, com.gym.lesson.common.LessonHours.nvl(actual).compareTo(BigDecimal.valueOf(expected)), message);
+    }
+
+    /** 小数课时断言（v1.9.0 支持 0.5 步进，如 "8.5"） */
+    protected static void assertLessons(String expected, BigDecimal actual) {
+        assertEquals(0, com.gym.lesson.common.LessonHours.nvl(actual).compareTo(new BigDecimal(expected)),
+                "课时应为 " + expected + "，实际 " + actual);
+    }
+
+    /** 小数课时断言（带消息） */
+    protected static void assertLessons(String expected, BigDecimal actual, String message) {
+        assertEquals(0, com.gym.lesson.common.LessonHours.nvl(actual).compareTo(new BigDecimal(expected)), message);
+    }
+
+    protected static BigDecimal bd(int v) {
+        return BigDecimal.valueOf(v);
+    }
 
     @Autowired
     protected StudentMapper studentMapper;
@@ -56,23 +92,40 @@ abstract class ServiceTestBase {
     @Autowired
     protected CoachMapper coachMapper;
     @Autowired
-    protected CourseScheduleMapper scheduleMapper;
+    protected ScheduleClassMapper classMapper;
     @Autowired
-    protected CourseScheduleStudentMapper scheduleStudentMapper;
+    protected ScheduleClassStudentMapper classStudentMapper;
+    @Autowired
+    protected ScheduleLessonMapper lessonMapper;
+    @Autowired
+    protected ScheduleLessonStudentMapper lessonStudentMapper;
+    @Autowired
+    protected ScheduleLeaveMapper leaveMapper;
+    @Autowired
+    protected ScheduleBookingMapper bookingMapper;
+    @Autowired
+    protected NotificationMapper notificationMapper;
     @Autowired
     protected PointPresetMapper pointPresetMapper;
     @Autowired
     protected StudentBackupLogMapper studentBackupLogMapper;
     @Autowired
     protected DataSnapshotMapper dataSnapshotMapper;
+    @Autowired
+    protected StudentCoachMapper studentCoachMapper;
 
     /** 教练联系电话序号：coach.phone 没有唯一约束，编号只为排查方便 */
     private final AtomicInteger coachSeq = new AtomicInteger();
 
     @BeforeEach
     void cleanBusinessTables() {
-        scheduleStudentMapper.delete(null);
-        scheduleMapper.delete(null);
+        notificationMapper.delete(null);
+        lessonStudentMapper.delete(null);
+        lessonMapper.delete(null);
+        bookingMapper.delete(null);
+        leaveMapper.delete(null);
+        classStudentMapper.delete(null);
+        classMapper.delete(null);
         pointLogMapper.delete(null);
         pointPresetMapper.delete(null);
         studentBackupLogMapper.delete(null);
@@ -81,6 +134,7 @@ abstract class ServiceTestBase {
         renewalMapper.delete(null);
         adjustMapper.delete(null);
         logMapper.delete(null);
+        studentCoachMapper.delete(null);
         studentMapper.delete(null);
         userMapper.delete(null);
         coachMapper.delete(null);
@@ -152,7 +206,7 @@ abstract class ServiceTestBase {
         s.setBirthDate(LocalDate.of(2015, 1, 1));
         s.setParentPhone("13800000000");
         s.setProject("跆拳道");
-        s.setLessonCount(lessonCount);
+        s.setLessonCount(BigDecimal.valueOf(lessonCount));
         s.setUnlimited(0);
         s.setExpireDate(LocalDate.now().plusMonths(6));
         s.setLessonType("1小时/次");
@@ -173,13 +227,36 @@ abstract class ServiceTestBase {
         return s;
     }
 
+    /** 直插入一个每周上课的班级（v1.5.0）：周几取 date 那天；学员在上这节课的前 1 小时已在班里 */
+    protected ScheduleClass insertClass(Coach coach, LocalDate date, String start, String end, Long... studentIds) {
+        ScheduleClass c = new ScheduleClass();
+        c.setBranchId(coach.getBranchId() == null ? 1L : coach.getBranchId());
+        c.setCoachId(coach.getId());
+        c.setProject("跆拳道");
+        c.setWeekday(date.getDayOfWeek().getValue());
+        c.setStartTime(java.time.LocalTime.parse(start));
+        c.setEndTime(java.time.LocalTime.parse(end));
+        c.setStatus(1);
+        c.setValidFrom(LocalDate.now().minusMonths(1));
+        classMapper.insert(c);
+        for (Long sid : studentIds) {
+            ScheduleClassStudent m = new ScheduleClassStudent();
+            m.setBranchId(c.getBranchId());
+            m.setClassId(c.getId());
+            m.setStudentId(sid);
+            m.setCreatedAt(date.atTime(c.getStartTime()).minusHours(1));
+            classStudentMapper.insert(m);
+        }
+        return c;
+    }
+
     /** 直插入一条消课记录（默认本次消课 1 节；列默认值即 1，这里显式写出便于阅读） */
     protected ConsumptionRecord insertRecord(Long studentId, int before, int after) {
         ConsumptionRecord r = new ConsumptionRecord();
         r.setStudentId(studentId);
-        r.setBeforeCount(before);
-        r.setAfterCount(after);
-        r.setLessonCount(Math.max(before - after, 1));
+        r.setBeforeCount(BigDecimal.valueOf(before));
+        r.setAfterCount(BigDecimal.valueOf(after));
+        r.setLessonCount(BigDecimal.valueOf(Math.max(before - after, 1)));
         r.setLessonType("1小时/次");
         r.setProject("跆拳道");
         r.setSource("BATCH");

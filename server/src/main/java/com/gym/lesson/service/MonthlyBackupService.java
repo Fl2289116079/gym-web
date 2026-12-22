@@ -85,6 +85,7 @@ public class MonthlyBackupService {
 
         StudentBackupLog record = new StudentBackupLog();
         record.setBackupMonth(currentMonth);
+        record.setBranchId(com.gym.lesson.security.BranchScope.of(op));
         record.setFileName(fileName);
         record.setFolderName(folderName);
         record.setStudentCount((int) activeStudents);

@@ -1,19 +1,26 @@
-/** 管理端布局：侧边菜单按角色生成（PRD 附录 C 菜单规则）；
- *  手机窄屏侧边栏收进抽屉，由顶栏菜单按钮唤出（PRD NFR-09 手机浏览器可用） */
-import { useEffect, useMemo, useState } from 'react'
-import { Button, Drawer, Dropdown, Layout, Menu, Space } from 'antd'
+/** 管理端布局：侧边菜单按角色生成（PRD 附录 C 菜单规则）。
+ *  v2.1.0（PRD V2.9）：按登录设备动态分流 UI——触屏设备（手机/平板）为移动端形态：
+ *  底部 TabBar（四高频入口 + 「更多」面板）；电脑为桌面形态：侧边栏（不再按窗口宽窄切换抽屉）。
+ *  同一账号功能与数据完全一致，只有交互形态不同 */
+import { useEffect, useMemo } from 'react'
+import { Button, Dropdown, Layout, Menu, Space } from 'antd'
 import {
   DashboardOutlined, TeamOutlined, UserOutlined, CheckSquareOutlined,
   FileSearchOutlined, ExportOutlined, SettingOutlined, LineChartOutlined,
-  LogoutOutlined, KeyOutlined, MenuOutlined, CalendarOutlined, GiftOutlined,
+  LogoutOutlined, KeyOutlined, CalendarOutlined, GiftOutlined,
+  AimOutlined, SunOutlined, MoonOutlined,
 } from '@ant-design/icons'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
+import { useThemeStore, type ThemeMode } from '@/stores/theme'
+import { chipColor } from '@/utils/theme'
 import { authApi } from '@/api/auth'
 import { ROLE_LABEL } from '@/types'
-import { useIsMobile } from '@/utils/responsive'
+import { useIsTouchDevice } from '@/utils/device'
+import MobileTabBar, { TABBAR_OFFSET, type MobileMenuItem } from '@/components/MobileTabBar'
 import MonthlyBackupReminder from '@/components/MonthlyBackupReminder'
+import NotificationBell from '@/components/NotificationBell'
 
 const { Sider, Header, Content } = Layout
 
@@ -27,7 +34,42 @@ type MenuDef = { key: string; icon?: React.ReactNode; label: string; roles: stri
 /** 交给 Menu 的项：已按角色过滤，不带 roles */
 type MenuItem = { key: string; icon?: React.ReactNode; label: string; children?: MenuItem[] }
 
-/** 按角色的菜单项（PRD 附录 C：教练=工作台/我的学员/消课签到/记录/排课/积分；分馆长与超管另有管理项） */
+/** v2.0.0 视觉（PRD 5.1）：每个菜单项配一枚柔和彩色图标徽章（浅底深字，Emaily 风）。
+ *  浅色底是模块级常量；实际底色按深浅模式经 chipColor 转换（深色=主色半透明底），
+ *  所以徽章在组件内按 mode 组装（ITEMS_WITH_CHIPS），不能在模块级把样式钉死 */
+const CHIP_COLORS: Record<string, { fg: string; bg: string }> = {
+  '/': { fg: '#4F6BED', bg: '#EAEFFE' },          // 工作台：蓝
+  '/students': { fg: '#22A05E', bg: '#E4F6EC' },  // 学员：绿
+  '/consume': { fg: '#8A5CF6', bg: '#F0EBFF' },   // 消课签到：紫
+  '/records': { fg: '#1FA8CC', bg: '#E4F6FA' },   // 消课记录：青
+  '/schedule': { fg: '#F08A1D', bg: '#FEF1E0' },  // 排课：橙
+  '/points': { fg: '#E8559C', bg: '#FDEAF4' },    // 积分：粉
+  '/coaches': { fg: '#0FA98D', bg: '#E2F6F1' },   // 教练：青绿
+  '/reports': { fg: '#6172F3', bg: '#EBEEFE' },   // 报表：靛蓝
+  '/export': { fg: '#2E90FA', bg: '#E6F1FE' },    // 导出：亮蓝
+  '/system': { fg: '#64748B', bg: '#EEF1F6' },    // 系统：石板灰
+}
+
+function chipIcon(key: string, icon: React.ReactNode, mode: ThemeMode) {
+  const c = chipColor(mode, CHIP_COLORS[key] ?? { fg: '#4F6BED', bg: '#EAEFFE' })
+  return (
+    <span className="menu-chip" style={{ background: c.bg, color: c.fg }}>
+      {icon}
+    </span>
+  )
+}
+
+/** 给按角色过滤后的菜单递归套上彩色徽章（切深浅色时整个 items 会重算） */
+function withChips(items: MenuItem[], mode: ThemeMode): MenuItem[] {
+  return items.map(({ key, icon, label, children }) => ({
+    key,
+    label,
+    icon: icon ? chipIcon(key, icon, mode) : undefined,
+    children: children ? withChips(children, mode) : undefined,
+  }))
+}
+
+/** 菜单项原始定义（不带徽章样式）：教练=工作台/我的学员/消课签到/记录/排课/积分；分馆长与超管另有管理项（PRD 附录 C） */
 const MENU: MenuDef[] = [
   { key: '/', icon: <DashboardOutlined />, label: '工作台', roles: ALL_STAFF },
   {
@@ -46,7 +88,8 @@ const MENU: MenuDef[] = [
       { key: '/system/users', label: '账号管理', roles: MANAGERS },
       { key: '/system/dict', label: '字典管理', roles: MANAGERS },
       { key: '/system/config', label: '阈值配置', roles: MANAGERS },
-      // 操作日志与更新日志/回档仅超管可见（服务端同步限定）
+      // 分馆管理、操作日志与更新日志/回档仅超管可见（服务端同步限定）
+      { key: '/system/branches', label: '分馆管理', roles: ['SUPER_ADMIN'] },
       { key: '/system/logs', label: '操作日志', roles: ['SUPER_ADMIN'] },
       { key: '/system/versions', label: '更新日志与回档', roles: ['SUPER_ADMIN'] },
     ],
@@ -68,8 +111,12 @@ export default function AdminLayout() {
   const { user, clear } = useAuthStore()
   const navigate = useNavigate()
   const location = useLocation()
-  const isMobile = useIsMobile()
-  const [menuOpen, setMenuOpen] = useState(false)
+  // 设备分流总开关（PRD V2.9）：触屏设备 = 移动端形态（底部 TabBar），电脑 = 桌面形态（侧边栏）
+  const isTouch = useIsTouchDevice()
+  // 深浅色（v2.0.0，PRD 5.1）：mode 同时驱动徽章配色与顶栏/侧栏的内联色
+  const mode = useThemeStore((s) => s.mode)
+  const toggleTheme = useThemeStore((s) => s.toggle)
+  const dark = mode === 'dark'
   const loadConfig = useConfigStore((s) => s.load)
 
   // 预警阈值每次切换页面都重新拉取：超管改了阈值，其它账号翻到下一页就按新阈值计算
@@ -90,19 +137,22 @@ export default function AdminLayout() {
     }
   }, [loadConfig])
 
-  const items = useMemo(() => visible(MENU, user?.role ?? ''), [user?.role])
+  // 徽章底色按深浅模式转换，所以 items 依赖里带 mode（切色时整棵菜单重算）
+  const items = useMemo(() => withChips(visible(MENU, user?.role ?? ''), mode), [user?.role, mode])
+
+  // 触屏设备的 TabBar 菜单：与桌面菜单同源按角色过滤，扁平化（「系统管理」子项展开进「更多」面板），
+  // 子项没有配图标，给个兜底图标避免空徽章
+  const touchItems = useMemo<MobileMenuItem[]>(
+    () =>
+      visible(MENU, user?.role ?? '').flatMap((i) =>
+        (i.children ?? [i]).map((c) => ({ key: c.key, label: c.label, icon: c.icon ?? <SettingOutlined /> })),
+      ),
+    [user?.role],
+  )
 
   const selectedKey = location.pathname
   // 系统管理子路由统一高亮；分馆长没有操作日志，直接访问该地址会被路由守卫带回工作台
   const openKeys = location.pathname.startsWith('/system') ? ['/system'] : []
-
-  /** 手机抽屉菜单的展开项：抽屉常驻不卸载（见 forceRender），所以改为受控，每次打开按当前路由重置 */
-  const [drawerOpenKeys, setDrawerOpenKeys] = useState<string[]>(openKeys)
-
-  const openMenu = () => {
-    setDrawerOpenKeys(openKeys)
-    setMenuOpen(true)
-  }
 
   const handleLogout = async () => {
     try {
@@ -113,10 +163,8 @@ export default function AdminLayout() {
     }
   }
 
-  /** 选中菜单后跳转；手机抽屉菜单跳转后自动收起 */
   const goTo = (key: string) => {
     navigate(key)
-    setMenuOpen(false)
   }
 
   const menuProps = {
@@ -127,50 +175,68 @@ export default function AdminLayout() {
   }
 
   return (
-    <Layout className="fill-viewport">
-      {isMobile ? (
-        // 抽屉常驻挂载、不随关闭卸载（原先 destroyOnHidden）：整棵抽屉加菜单现场挂载会卡住滑入动画的第一帧，手机上就是那一下卡顿
-        <Drawer
-          placement="left"
-          open={menuOpen}
-          width={256}
-          title={SYSTEM_TITLE}
-          onClose={() => setMenuOpen(false)}
-          forceRender
-          styles={{ body: { padding: 0 } }}
-        >
-          <Menu {...menuProps} openKeys={drawerOpenKeys} onOpenChange={(keys) => setDrawerOpenKeys(keys)} />
-        </Drawer>
-      ) : (
-        <Sider theme="light" width={200} style={{ borderRight: '1px solid #f0f0f0' }}>
-          <div style={{ padding: '20px 16px', fontSize: 16, fontWeight: 700, color: '#1D1D1F', whiteSpace: 'nowrap' }}>
-            {SYSTEM_TITLE}
-          </div>
-          <Menu {...menuProps} defaultOpenKeys={openKeys} />
-        </Sider>
-      )}
-      <Layout>
-        <Header
+    // content-bg：柔和色斑挂在根元素上（内层 Layout/Content 透明），滚动时背景不跟着跑（v2.0.0 视觉）
+    <Layout className="fill-viewport content-bg">
+      {/* 桌面形态（电脑，含窄窗口）：侧边栏常驻，不再按窗口宽窄切换抽屉（PRD V2.9）。
+          触屏设备不渲染侧边栏，导航全在底部 TabBar */}
+      {!isTouch && (
+        <Sider
+          theme="light"
+          width={208}
           style={{
-            background: '#fff',
-            borderBottom: '1px solid #f0f0f0',
-            display: 'flex',
-            justifyContent: isMobile ? 'space-between' : 'flex-end',
-            alignItems: 'center',
-            padding: isMobile ? '0 8px 0 4px' : '0 24px',
-            height: isMobile ? 56 : undefined,
-            lineHeight: isMobile ? '56px' : undefined,
+            borderRight: dark ? '1px solid #262A38' : '1px solid #EEF0F6',
+            background: dark ? '#161821' : '#FBFCFF',
           }}
         >
-          {isMobile && (
-            <Button
-              type="text"
-              aria-label="打开菜单"
-              icon={<MenuOutlined style={{ fontSize: 18 }} />}
-              onClick={openMenu}
-            />
+          {/* 品牌标：蓝紫渐变圆角块 + 系统名（v2.0.0 视觉，PRD 5.1） */}
+          <div style={{ padding: '18px 16px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span className="logo-chip"><AimOutlined /></span>
+            <span style={{ fontSize: 16, fontWeight: 700, color: dark ? '#E8EAF2' : '#26262E', whiteSpace: 'nowrap' }}>
+              {SYSTEM_TITLE}
+            </span>
+          </div>
+          <Menu {...menuProps} style={{ background: 'transparent' }} defaultOpenKeys={openKeys} />
+        </Sider>
+      )}
+      <Layout style={{ background: 'transparent' }}>
+        <Header
+          style={{
+            // 半透明 + 毛玻璃：页面从顶栏下滑过时有通透感（v2.0.0 视觉）
+            background: dark ? 'rgba(22, 24, 33, 0.78)' : 'rgba(255, 255, 255, 0.82)',
+            backdropFilter: 'blur(8px)',
+            borderBottom: dark ? '1px solid #262A38' : '1px solid #EEF0F6',
+            display: 'flex',
+            justifyContent: isTouch ? 'space-between' : 'flex-end',
+            alignItems: 'center',
+            padding: isTouch ? '0 8px 0 12px' : '0 24px',
+            height: isTouch ? 56 : undefined,
+            lineHeight: isTouch ? '56px' : undefined,
+            // v1.7.1：页面整体滚动（.fill-viewport 是 min-height），顶栏粘性置顶，长列表滑到页底仍可操作
+            position: 'sticky',
+            top: 0,
+            zIndex: 100,
+          }}
+        >
+          {isTouch && (
+            // 触屏设备顶栏左侧放品牌标，替代桌面侧边栏顶部的系统名
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span className="logo-chip"><AimOutlined /></span>
+              <span style={{ fontSize: 15, fontWeight: 700, color: dark ? '#E8EAF2' : '#26262E', whiteSpace: 'nowrap' }}>
+                {SYSTEM_TITLE}
+              </span>
+            </div>
           )}
           <Space>
+            {/* 深浅色切换（v2.0.0，PRD 5.1）：偏好存本机 localStorage，不跟账号走 */}
+            <Button
+              type="text"
+              aria-label="切换深浅色"
+              title={dark ? '切换为浅色' : '切换为深色'}
+              icon={dark ? <SunOutlined /> : <MoonOutlined />}
+              onClick={toggleTheme}
+            />
+            {/* 站内通知（v1.5.0）：学员请假、新约课、候补补进、有人没能自动签到 */}
+            <NotificationBell />
             <Button
               type="text"
               aria-label="修改密码"
@@ -187,20 +253,31 @@ export default function AdminLayout() {
                 ],
               }}
             >
-              <Button type="text">
-                <Space>
+              {/* 触屏设备顶栏只留图标（姓名与角色在菜单里看全名），375px 宽下四个控件才放得下 */}
+              <Button type="text" aria-label={user?.realName} title={`${ROLE_LABEL[user?.role ?? 'STUDENT']} · ${user?.realName ?? ''}`}>
+                <Space size={isTouch ? 0 : 8}>
                   <UserOutlined />
-                  {user?.realName}
+                  {!isTouch && user?.realName}
                 </Space>
               </Button>
             </Dropdown>
           </Space>
         </Header>
-        <Content style={{ padding: isMobile ? 12 : 24, background: '#F5F5F7', overflow: 'auto' }}>
+        {/* 背景透明：露出根元素 content-bg 的柔和色斑（v2.0.0 视觉）。
+            触屏设备底部预留 TabBar 高度 + 安全区，长列表不被导航条盖住 */}
+        <Content
+          style={{
+            padding: isTouch ? 12 : 20,
+            paddingBottom: isTouch ? TABBAR_OFFSET : undefined,
+            background: 'transparent',
+            overflow: 'auto',
+          }}
+        >
           <MonthlyBackupReminder />
           <Outlet />
         </Content>
       </Layout>
+      {isTouch && <MobileTabBar items={touchItems} />}
     </Layout>
   )
 }

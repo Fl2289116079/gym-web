@@ -1,5 +1,7 @@
 package com.gym.lesson.vo;
 
+import java.math.BigDecimal;
+
 import com.gym.lesson.entity.Student;
 import lombok.Data;
 
@@ -10,7 +12,7 @@ public class MeProfileVO {
     private Long studentId;
     private String name;
     private String project;
-    private Integer lessonCount;
+    private BigDecimal lessonCount;
     /** 不限次卡（半年卡）：学员端课时处显示「半年卡不限次」，不显示数字 */
     private Boolean unlimited;
     private String expireDate;

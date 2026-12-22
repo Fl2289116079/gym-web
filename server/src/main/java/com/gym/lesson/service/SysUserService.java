@@ -1,22 +1,29 @@
 package com.gym.lesson.service;
 
 import cn.dev33.satoken.secure.BCrypt;
+import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.gym.lesson.common.BusinessException;
 import com.gym.lesson.common.PageResult;
+import com.gym.lesson.entity.Coach;
 import com.gym.lesson.entity.Student;
 import com.gym.lesson.entity.SysUser;
+import com.gym.lesson.mapper.CoachMapper;
 import com.gym.lesson.mapper.StudentMapper;
 import com.gym.lesson.mapper.SysUserMapper;
+import com.gym.lesson.security.BranchScope;
 import com.gym.lesson.security.LoginUser;
 import com.gym.lesson.security.RoleConst;
+import com.gym.lesson.vo.AccountDeleteResultVO;
 import com.gym.lesson.vo.AccountVO;
 import com.gym.lesson.vo.CreatedAccountVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
@@ -51,10 +58,14 @@ public class SysUserService {
     private final SysUserMapper userMapper;
     private final StudentMapper studentMapper;
     private final OperationLogService logService;
+    private final CoachMapper coachMapper;
+    private final com.gym.lesson.mapper.GymBranchMapper branchMapper;
+    private final ScheduleService scheduleService;
+    private final StudentCoachService studentCoachService;
 
     public PageResult<AccountVO> listAccounts(LoginUser op, String role, String keyword,
                                               long pageNum, long pageSize) {
-        // 分馆长只能看到本馆教练/学员账号；超管可看全部（分支维度本期单馆）
+        // 分馆长只看本馆的教练/学员账号（数据层已按本馆过滤）；超管看全部分馆
         LambdaQueryWrapper<SysUser> w = new LambdaQueryWrapper<>();
         if (role != null && !role.isBlank()) {
             w.eq(SysUser::getRole, role);
@@ -66,6 +77,8 @@ public class SysUserService {
         if (!RoleConst.SUPER_ADMIN.equals(op.getRole())) {
             w.in(SysUser::getRole, RoleConst.COACH, RoleConst.STUDENT);
         }
+        // 已删除的账号不再出现在列表里（行保留，历史记录仍能取到姓名）
+        w.eq(SysUser::getIsDeleted, 0);
         w.orderByDesc(SysUser::getId);
         IPage<SysUser> page = userMapper.selectPage(Page.of(pageNum, pageSize), w);
         List<AccountVO> list = page.getRecords().stream().map(u -> {
@@ -91,14 +104,15 @@ public class SysUserService {
 
     // ==================== 学员账号（姓名即账号） ====================
 
-    /** 学员档案 ID → 学员账号（只含 role=STUDENT；没开通的学员没有条目） */
+    /** 学员档案 ID → 学员账号（只含 role=STUDENT，且未删除；没开通或账号已被删除的学员没有条目） */
     public Map<Long, SysUser> accountsByStudentIds(List<Long> studentIds) {
         if (studentIds == null || studentIds.isEmpty()) {
             return Map.of();
         }
         return userMapper.selectList(new LambdaQueryWrapper<SysUser>()
                         .in(SysUser::getStudentId, studentIds)
-                        .eq(SysUser::getRole, RoleConst.STUDENT))
+                        .eq(SysUser::getRole, RoleConst.STUDENT)
+                        .eq(SysUser::getIsDeleted, 0))
                 .stream().collect(Collectors.toMap(SysUser::getStudentId, u -> u, (a, b) -> a));
     }
 
@@ -106,6 +120,7 @@ public class SysUserService {
     public List<Long> studentIdsWithAccount() {
         return userMapper.selectList(new LambdaQueryWrapper<SysUser>()
                         .eq(SysUser::getRole, RoleConst.STUDENT)
+                        .eq(SysUser::getIsDeleted, 0)
                         .isNotNull(SysUser::getStudentId))
                 .stream().map(SysUser::getStudentId).toList();
     }
@@ -124,7 +139,9 @@ public class SysUserService {
             throw BusinessException.bad("该学员已开通账号：" + existing.getUsername());
         }
         String username = freeUsername(s.getName(), null);
-        SysUser u = createUser(op, username, s.getName(), RoleConst.STUDENT, null, studentId,
+        // 学员账号跟着学员档案的分馆走：超管跨馆建学员时，账号不能落到超管自己的分馆
+        SysUser u = createUser(op, username, s.getName(), RoleConst.STUDENT,
+                s.getBranchId() == null ? BranchScope.of(op) : s.getBranchId(), null, studentId,
                 STUDENT_DEFAULT_PASSWORD);
         CreatedAccountVO vo = new CreatedAccountVO();
         vo.setUserId(u.getId());
@@ -147,6 +164,10 @@ public class SysUserService {
         }
         SysUser account = accountOfStudent(studentId);
         if (account == null) {
+            // 账号被超管删除过的，不在编辑档案时自动补开（删除即收回登录；确需恢复的在学员列表里手动「开通」）
+            if (hasDeletedAccount(studentId)) {
+                return;
+            }
             openStudentAccount(op, studentId);
             return;
         }
@@ -166,8 +187,17 @@ public class SysUserService {
     public SysUser accountOfStudent(Long studentId) {
         return userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
                 .eq(SysUser::getRole, RoleConst.STUDENT)
+                .eq(SysUser::getIsDeleted, 0)
                 .eq(SysUser::getStudentId, studentId)
                 .last("LIMIT 1"));
+    }
+
+    /** 该学员的账号是否被超管删除过（v1.4.0）：删除过的不再随档案编辑自动补开 */
+    public boolean hasDeletedAccount(Long studentId) {
+        return userMapper.selectCount(new LambdaQueryWrapper<SysUser>()
+                .eq(SysUser::getRole, RoleConst.STUDENT)
+                .eq(SysUser::getStudentId, studentId)
+                .eq(SysUser::getIsDeleted, 1)) > 0;
     }
 
     /**
@@ -251,10 +281,8 @@ public class SysUserService {
         }
         for (int i = 1; i <= MAX_NAME_SUFFIX; i++) {
             String candidate = i == 1 ? base : base + i;
-            Long cnt = userMapper.selectCount(new LambdaQueryWrapper<SysUser>()
-                    .eq(SysUser::getUsername, candidate)
-                    .ne(excludeUserId != null, SysUser::getId, excludeUserId));
-            if (cnt == null || cnt == 0) {
+            // 占用判断是全库口径（见 SysUserMapper#countUsername）；已删除账号的登录名已在删除时改写，这里再排除一次只是双保险
+            if (userMapper.countUsername(candidate, excludeUserId) == 0) {
                 return candidate;
             }
         }
@@ -263,15 +291,61 @@ public class SysUserService {
 
     // ==================== 管理侧账号 ====================
 
-    /** 创建分馆长账号（超管），返回实际生效的初始密码 */
-    public String createBranchAdmin(LoginUser op, String username, String realName, String password) {
-        createUser(op, username, realName, RoleConst.BRANCH_ADMIN, null, null, password);
+    /**
+     * 创建分馆长账号（超管），返回实际生效的初始密码。
+     * branchId 是这个分馆长管理的分馆：不传时取超管自己的分馆（第一个分馆）。
+     */
+    public String createBranchAdmin(LoginUser op, String username, String realName, String password, Long branchId) {
+        if (branchId != null && branchMapper.selectById(branchId) == null) {
+            throw BusinessException.bad("所属分馆不存在");
+        }
+        SysUser u = createUser(op, username, realName, RoleConst.BRANCH_ADMIN, branchId, null, null, password);
+        // v1.7.1 分馆长默认兼任教练（PRD 3.3 规则 8）：创建账号即自动建档绑定，可被选为教练
+        bindBranchAdminCoachProfile(u);
         return effectivePassword(password);
     }
 
+    /**
+     * 分馆长兼任教练（v1.7.1，PRD 3.3 规则 8）：给分馆长账号绑定教练档案；还没有档案时按账号的
+     * 姓名/手机号/分馆自动建一条。幂等：已绑定或非分馆长账号直接跳过；同手机号的档案复用不重建。
+     * 存量账号由 InitDataRunner 在启动时逐个补齐，超管新建分馆长走 createBranchAdmin。
+     */
+    public void bindBranchAdminCoachProfile(SysUser u) {
+        if (u == null || u.getId() == null
+                || !RoleConst.BRANCH_ADMIN.equals(u.getRole())
+                || u.getCoachId() != null) {
+            return;
+        }
+        Coach existing = coachMapper.selectOne(new LambdaQueryWrapper<Coach>()
+                .eq(Coach::getPhone, u.getUsername())
+                .eq(Coach::getBranchId, u.getBranchId())
+                .eq(Coach::getIsDeleted, 0)
+                .last("LIMIT 1"));
+        Long coachId;
+        if (existing != null) {
+            coachId = existing.getId();
+        } else {
+            Coach c = new Coach();
+            c.setBranchId(u.getBranchId());
+            c.setName(u.getRealName());
+            c.setPhone(u.getUsername());
+            c.setStatus(1);
+            c.setIsDeleted(0);
+            c.setRemark("分馆长兼任教练（系统自动创建）");
+            coachMapper.insert(c);
+            coachId = c.getId();
+        }
+        SysUser patch = new SysUser();
+        patch.setId(u.getId());
+        patch.setCoachId(coachId);
+        userMapper.updateById(patch);
+        log.info("分馆长 {} 已绑定教练档案 coachId={}", u.getUsername(), coachId);
+    }
+
     /** 创建教练账号（教练管理模块复用）：password 留空取统一默认值，返回实际生效的初始密码 */
-    public String createCoachAccount(LoginUser op, String username, String realName, Long coachId, String password) {
-        createUser(op, username, realName, RoleConst.COACH, coachId, null, password);
+    public String createCoachAccount(LoginUser op, String username, String realName, Long coachId, Long branchId,
+                                     String password) {
+        createUser(op, username, realName, RoleConst.COACH, branchId, coachId, null, password);
         return effectivePassword(password);
     }
 
@@ -280,8 +354,12 @@ public class SysUserService {
         return (password == null || password.isBlank()) ? DEFAULT_INITIAL_PASSWORD : password;
     }
 
+    /**
+     * @param branchId 账号所属分馆。学员、教练账号跟档案走（由调用方传档案的分馆）；
+     *                 分馆长账号由超管指定。不传时取操作人的分馆（请求里已带分馆范围时就用那个分馆）
+     */
     private SysUser createUser(LoginUser op, String username, String realName, String role,
-                               Long coachId, Long studentId, String password) {
+                               Long branchId, Long coachId, Long studentId, String password) {
         assertUsernameFree(username);
         String pwd = effectivePassword(password);
         if (!isPasswordAcceptable(role, pwd)) {
@@ -293,7 +371,7 @@ public class SysUserService {
         u.setRole(role);
         u.setCoachId(coachId);
         u.setStudentId(studentId);
-        u.setBranchId(op.getBranchId() == null ? 1L : op.getBranchId());
+        u.setBranchId(branchId == null ? BranchScope.of(op) : branchId);
         u.setStatus(1);
         u.setLoginFailCnt(0);
         u.setPassword(BCrypt.hashpw(pwd, BCrypt.gensalt()));
@@ -320,8 +398,8 @@ public class SysUserService {
     /** 更新账号：启用/停用、姓名 */
     public void updateAccount(LoginUser op, Long id, Integer status, String realName, String username) {
         SysUser u = userMapper.selectById(id);
-        if (u == null) {
-            throw BusinessException.bad("账号不存在");
+        if (u == null || isDeleted(u)) {
+            throw BusinessException.bad("账号不存在或已被删除");
         }
         assertUpdatePermission(op, u);
         SysUser patch = new SysUser();
@@ -336,6 +414,20 @@ public class SysUserService {
             patch.setUsername(username);
         }
         userMapper.updateById(patch);
+        // v1.7.1：兼任教练的分馆长改名/改手机号后，绑定的教练档案同步更新（教练下拉、学员端展示用的都是档案信息）
+        if (RoleConst.BRANCH_ADMIN.equals(u.getRole()) && u.getCoachId() != null) {
+            Coach coachPatch = new Coach();
+            coachPatch.setId(u.getCoachId());
+            if (patch.getRealName() != null) {
+                coachPatch.setName(patch.getRealName());
+            }
+            if (patch.getUsername() != null) {
+                coachPatch.setPhone(patch.getUsername());
+            }
+            if (coachPatch.getName() != null || coachPatch.getPhone() != null) {
+                coachMapper.updateById(coachPatch);
+            }
+        }
         logService.record(op, "USER_UPDATE", u.getRealName(),
                 (status != null ? ("状态→" + (status == 1 ? "启用" : "停用") + "，") : "")
                         + "账号：" + u.getUsername());
@@ -351,15 +443,146 @@ public class SysUserService {
 
     public SysUser getByUsername(String username) {
         return userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
-                .eq(SysUser::getUsername, username));
+                .eq(SysUser::getUsername, username)
+                .eq(SysUser::getIsDeleted, 0));
     }
 
     public void assertUsernameFree(String username) {
-        Long cnt = userMapper.selectCount(new LambdaQueryWrapper<SysUser>()
-                .eq(SysUser::getUsername, username));
-        if (cnt != null && cnt > 0) {
+        if (userMapper.countUsername(username, null) > 0) {
             throw BusinessException.bad("该账号已被使用：" + username);
         }
+    }
+
+    // ==================== 删除账号（v1.4.0，仅超管） ====================
+
+    /**
+     * 二次校验当前超管的登录密码（删除账号这类不可恢复的操作用）。
+     * 与数据回档一致：密码错误直接提示，不累计登录失败次数（操作人已登录，不是在猜密码）。
+     */
+    public void assertSuperPassword(LoginUser op, String password) {
+        if (password == null || password.isBlank()) {
+            throw BusinessException.bad("请输入登录密码以确认删除");
+        }
+        SysUser me = op == null ? null : userMapper.selectById(op.getId());
+        // checkpw 遇到非 BCrypt 格式的串会抛异常，先判格式
+        boolean ok = me != null
+                && RoleConst.SUPER_ADMIN.equals(me.getRole())
+                && me.getPassword() != null
+                && me.getPassword().startsWith("$2")
+                && BCrypt.checkpw(password, me.getPassword());
+        if (!ok) {
+            throw BusinessException.bad("登录密码不正确，已取消删除");
+        }
+    }
+
+    /**
+     * 删除账号（PRD 4.12，v1.4.0）：仅超管，须校验超管登录密码；「停用」功能保留不变。
+     *
+     * 不做物理删除：账号打 is_deleted 标记并停用、登录名改写以腾出给后续新建、在线会话立即失效；
+     * 历史消课/续费/积分记录靠 operator_id 关联取姓名，物理删除会让这些记录的经办人变成空白。
+     * - 教练账号：教练档案一并标记删除，名下学员全部释放（没有其他教练的学员即「未设置所属教练」，
+     *   各端列表标蓝色），名下的排课班级一并删除，已上的课次与消课记录保留；
+     * - 学员账号：只收回登录，学员档案保留（档案本身的删除仍是学员管理里的「归档」）；
+     * - 分馆长账号：只删账号。
+     * 超级管理员账号不可删除（防止把系统锁死）。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public AccountDeleteResultVO deleteAccount(LoginUser op, Long userId, String password) {
+        if (op == null || !RoleConst.SUPER_ADMIN.equals(op.getRole())) {
+            throw BusinessException.forbidden("仅超级管理员可删除账号");
+        }
+        assertSuperPassword(op, password);
+        SysUser target = userMapper.selectById(userId);
+        if (target == null || isDeleted(target)) {
+            throw BusinessException.bad("账号不存在或已被删除");
+        }
+        if (RoleConst.SUPER_ADMIN.equals(target.getRole())) {
+            throw BusinessException.bad("超级管理员账号不能删除");
+        }
+
+        AccountDeleteResultVO vo = new AccountDeleteResultVO();
+        vo.setUserId(userId);
+        vo.setUsername(target.getUsername());
+        vo.setRealName(target.getRealName());
+        vo.setRole(target.getRole());
+        // 教练账号，或兼任教练的分馆长账号（v1.7.1）：随账号删除教练档案（释放学员、取消排课）
+        boolean hasCoachProfile = target.getCoachId() != null
+                && (RoleConst.COACH.equals(target.getRole()) || RoleConst.BRANCH_ADMIN.equals(target.getRole()));
+        if (hasCoachProfile) {
+            removeCoachProfile(target.getCoachId(), vo);
+        }
+
+        SysUser patch = new SysUser();
+        patch.setId(userId);
+        patch.setIsDeleted(1);
+        patch.setStatus(0);
+        patch.setUsername(tombstoneUsername(target));
+        userMapper.updateById(patch);
+        // 在线会话立即失效（Auth.current 的回源分支也会拦截已删除账号，这里是双保险）
+        try {
+            StpUtil.logout(userId);
+        } catch (Exception e) {
+            log.warn("删除账号 {} 时清理在线会话失败：{}", userId, e.getMessage());
+        }
+
+        String detail = "删除" + roleName(target.getRole()) + "账号：" + target.getUsername();
+        if (hasCoachProfile) {
+            detail += "，释放学员 " + vo.getReleasedStudents() + " 名（其中 " + vo.getNoCoachStudents()
+                    + " 名未设置所属教练），取消排课 " + vo.getCancelledSchedules() + " 节";
+        }
+        logService.record(op, "USER_DELETE", target.getRealName(), detail);
+        return vo;
+    }
+
+    /**
+     * 教练档案随账号删除：释放名下全部学员、删除名下的排课班级、档案标记删除。
+     * 单独暴露给「只有教练档案、没有账号」的历史数据（CoachService#delete），正常删除走 deleteAccount。
+     */
+    public AccountDeleteResultVO removeCoachProfile(Long coachId, AccountDeleteResultVO vo) {
+        Coach coach = coachMapper.selectById(coachId);
+        if (coach == null || (coach.getIsDeleted() != null && coach.getIsDeleted() == 1)) {
+            return vo;
+        }
+        List<Long> released = studentCoachService.releaseAllStudents(coachId);
+        vo.setReleasedStudents(released.size());
+        if (!released.isEmpty()) {
+            vo.setNoCoachStudents(studentMapper.selectCount(new LambdaQueryWrapper<Student>()
+                    .in(Student::getId, released)
+                    .isNull(Student::getCoachId)).intValue());
+        }
+        // 这个教练的班级没人上了，连同班里的学员、约课一并删除；已上的课次与消课记录保留
+        vo.setCancelledSchedules(scheduleService.deleteByCoach(coachId));
+        // v1.7.1：档案可能是分馆长兼任的——把引用它的账号全部解绑，避免留下悬空的教练身份
+        userMapper.update(null, new LambdaUpdateWrapper<SysUser>()
+                .eq(SysUser::getCoachId, coachId)
+                .set(SysUser::getCoachId, null));
+        Coach patch = new Coach();
+        patch.setId(coachId);
+        patch.setIsDeleted(1);
+        patch.setStatus(0);
+        coachMapper.updateById(patch);
+        return vo;
+    }
+
+    public AccountDeleteResultVO removeCoachProfile(Long coachId) {
+        return removeCoachProfile(coachId, new AccountDeleteResultVO());
+    }
+
+    /**
+     * 已删除账号的登录名改写：把原登录名（手机号 / 姓名）腾出来给后续新建的账号，
+     * 又不撞 sys_user.username 的唯一索引。改写后的行不会出现在任何列表里，只在数据库里留痕。
+     */
+    private static String tombstoneUsername(SysUser u) {
+        String suffix = "#deleted#" + u.getId();
+        String base = u.getUsername() == null || u.getUsername().isBlank() ? "user" : u.getUsername();
+        if (base.length() + suffix.length() > 50) {
+            base = base.substring(0, 50 - suffix.length());
+        }
+        return base + suffix;
+    }
+
+    private static boolean isDeleted(SysUser u) {
+        return u.getIsDeleted() != null && u.getIsDeleted() == 1;
     }
 
     /** 权限矩阵：分馆长不可改分馆长/超管账号 */

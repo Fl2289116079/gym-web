@@ -43,6 +43,18 @@ public class ExportController {
         writeFile(resp, file);
     }
 
+    /**
+     * 消课记录明细导出（v1.4.0，xlsx）：消课记录页「导出」与学员详情「导出全部消课记录」共用。
+     * 跟随筛选条件：批量检索结果，或单个学员（studentId）的全部记录。
+     */
+    @GetMapping("/consumptions")
+    public void consumptions(com.gym.lesson.dto.RecordQueryDTO query,
+                             HttpServletResponse resp) throws IOException {
+        LoginUser op = auth.requireManager();
+        ExportService.FileVO file = exportService.exportConsumptions(query, op);
+        writeFile(resp, file);
+    }
+
     /** 综合报表 Excel（双 Sheet：学员名单 + 最近 1 年消课记录，沿用单机版） */
     @GetMapping("/report")
     public void report(HttpServletResponse resp) throws IOException {

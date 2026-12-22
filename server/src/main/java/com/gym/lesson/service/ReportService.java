@@ -2,10 +2,10 @@ package com.gym.lesson.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.gym.lesson.common.BusinessException;
+import com.gym.lesson.common.LessonHours;
 import com.gym.lesson.dto.RecordQueryDTO;
 import com.gym.lesson.entity.RenewalRecord;
 import com.gym.lesson.entity.Student;
-import com.gym.lesson.mapper.CoachMapper;
 import com.gym.lesson.mapper.RenewalRecordMapper;
 import com.gym.lesson.mapper.StudentMapper;
 import com.gym.lesson.security.LoginUser;
@@ -49,32 +49,32 @@ public class ReportService {
     private final ConsumptionService consumptionService;
     private final RenewalRecordMapper renewalMapper;
     private final StudentMapper studentMapper;
-    private final CoachMapper coachMapper;
+    private final StudentCoachService studentCoachService;
 
     /** 消课汇总：groupBy = project（按项目）或 coach（按教练） */
     public List<ConsumptionReportVO> consumption(LocalDate start, LocalDate end, String groupBy, LoginUser op) {
         assertManager(op);
         assertRange(start, end);
         boolean byCoach = "coach".equals(groupBy);
-        Map<String, int[]> buckets = new LinkedHashMap<>(); // [人次, 课时]
+        Map<String, Object[]> buckets = new LinkedHashMap<>(); // [人次, 课时]
         for (ConsumptionVO r : recordsBetween(start, end, op)) {
             String key = byCoach
                     ? (r.getCoachName() == null || r.getCoachName().isBlank() ? NO_COACH : r.getCoachName())
                     : (r.getProject() == null || r.getProject().isBlank() ? NO_PROJECT : r.getProject());
-            int[] acc = buckets.computeIfAbsent(key, k -> new int[2]);
-            acc[0] += 1;
-            acc[1] += r.getLessonCount() == null ? 1 : r.getLessonCount();
+            Object[] acc = buckets.computeIfAbsent(key, k -> new Object[]{0, BigDecimal.ZERO});
+            acc[0] = (int) acc[0] + 1;
+            acc[1] = ((BigDecimal) acc[1]).add(LessonHours.nvl(r.getLessonCount()));
         }
         return buckets.entrySet().stream()
                 .map(e -> {
                     ConsumptionReportVO v = new ConsumptionReportVO();
                     v.setDimension(e.getKey());
-                    v.setCount(e.getValue()[0]);
-                    v.setLessonTotal(e.getValue()[1]);
+                    v.setCount((int) e.getValue()[0]);
+                    v.setLessonTotal((BigDecimal) e.getValue()[1]);
                     return v;
                 })
                 // 课时多的在前；同课时按维度名排序，保证每次查询顺序稳定
-                .sorted(Comparator.comparingInt(ConsumptionReportVO::getLessonTotal).reversed()
+                .sorted(Comparator.comparing(ConsumptionReportVO::getLessonTotal).reversed()
                         .thenComparing(ConsumptionReportVO::getDimension))
                 .toList();
     }
@@ -99,7 +99,9 @@ public class ReportService {
             v.setAmount(list.stream()
                     .map(r -> r.getPrice() == null ? BigDecimal.ZERO : r.getPrice())
                     .reduce(BigDecimal.ZERO, BigDecimal::add));
-            v.setLessonTotal(list.stream().mapToInt(r -> r.getLessonCount() == null ? 0 : r.getLessonCount()).sum());
+            v.setLessonTotal(list.stream()
+                    .map(r -> r.getLessonCount() == null ? BigDecimal.ZERO : r.getLessonCount())
+                    .reduce(BigDecimal.ZERO, BigDecimal::add));
             rows.add(v);
         });
         return rows;
@@ -123,14 +125,15 @@ public class ReportService {
         }
         List<Student> students = studentMapper.selectList(new LambdaQueryWrapper<Student>()
                 .eq(Student::getIsArchived, 0));
-        Map<Long, String> coachNames = coachNames(students);
+        // v1.4.0：学员可归属多名教练，姓名顿号拼接
+        Map<Long, String> coachNames = studentCoachService.coachNames(students);
         return students.stream()
                 .map(s -> {
                     ActiveStudentVO v = new ActiveStudentVO();
                     v.setStudentId(s.getId());
                     v.setName(s.getName());
                     v.setProject(s.getProject());
-                    v.setCoachName(s.getCoachId() == null ? null : coachNames.get(s.getCoachId()));
+                    v.setCoachName(coachNames.get(s.getId()));
                     v.setConsumeCount(counts.getOrDefault(s.getId(), 0));
                     v.setLastConsumeTime(last.get(s.getId()));
                     return v;
@@ -164,14 +167,5 @@ public class ReportService {
         }
     }
 
-    /** 教练档案 ID → 姓名；没有分配教练的学员用 null 键查，不能返回不可变的 Map.of()（查 null 会抛 NPE） */
-    private Map<Long, String> coachNames(List<Student> students) {
-        List<Long> ids = students.stream()
-                .map(Student::getCoachId).filter(Objects::nonNull).distinct().toList();
-        if (ids.isEmpty()) {
-            return new HashMap<>();
-        }
-        return coachMapper.selectBatchIds(ids).stream()
-                .collect(Collectors.toMap(c -> c.getId(), c -> c.getName(), (a, b) -> a));
-    }
+    /** 教练档案 ID → 姓名的私有辅助已由 StudentCoachService#coachNames 取代（v1.4.0 多教练） */
 }

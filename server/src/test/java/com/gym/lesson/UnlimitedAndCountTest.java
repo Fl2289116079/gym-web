@@ -51,7 +51,7 @@ class UnlimitedAndCountTest extends ServiceTestBase {
     private BatchConsumeDTO.ConsumeItem item(Long studentId, int count) {
         BatchConsumeDTO.ConsumeItem it = new BatchConsumeDTO.ConsumeItem();
         it.setStudentId(studentId);
-        it.setCount(count);
+        it.setCount(BigDecimal.valueOf(count));
         return it;
     }
 
@@ -67,18 +67,18 @@ class UnlimitedAndCountTest extends ServiceTestBase {
 
         List<ConsumeResultVO> first = consumptionService.consumeBatch(dtoOf(item(u.getId(), 1)), manager());
         assertTrue(first.get(0).getUnlimited(), "结果应标明是不限次签到");
-        assertEquals(0, first.get(0).getCount(), "不限次签到不扣课时");
-        assertEquals(0, first.get(0).getBefore());
-        assertEquals(0, first.get(0).getAfter());
+        assertLessons(0, first.get(0).getCount(), "不限次签到不扣课时");
+        assertLessons(0, first.get(0).getBefore());
+        assertLessons(0, first.get(0).getAfter());
         assertEquals(PointService.DAILY_REWARD, first.get(0).getPointDelta(), "签到同样发放每日上课积分");
 
         Student after = studentMapper.selectById(u.getId());
         assertTrue(after.hasUnlimitedCard());
-        assertEquals(0, after.getLessonCount(), "不限次学员课时余额保持 0");
+        assertLessons(0, after.getLessonCount(), "不限次学员课时余额保持 0");
         ConsumptionRecord record = consumptionMapper.selectList(null).get(0);
-        assertEquals(0, record.getLessonCount());
-        assertEquals(0, record.getBeforeCount());
-        assertEquals(0, record.getAfterCount());
+        assertLessons(0, record.getLessonCount());
+        assertLessons(0, record.getBeforeCount());
+        assertLessons(0, record.getAfterCount());
 
         // 同一天再次签到：照常签到、不重复发积分
         List<ConsumeResultVO> second = consumptionService.consumeBatch(dtoOf(item(u.getId(), 1)), manager());
@@ -98,17 +98,17 @@ class UnlimitedAndCountTest extends ServiceTestBase {
 
         List<ConsumeResultVO> r = consumptionService.consumeBatch(dtoOf(item(a.getId(), 2)), manager());
 
-        assertEquals(2, r.get(0).getCount());
-        assertEquals(10, r.get(0).getBefore());
-        assertEquals(8, r.get(0).getAfter());
-        assertEquals(8, studentMapper.selectById(a.getId()).getLessonCount());
+        assertLessons(2, r.get(0).getCount());
+        assertLessons(10, r.get(0).getBefore());
+        assertLessons(8, r.get(0).getAfter());
+        assertLessons(8, studentMapper.selectById(a.getId()).getLessonCount());
 
         // 一条记录 = 一次签到；一人一次消 2 节只算 1 人次
         List<ConsumptionRecord> records = consumptionMapper.selectList(null);
         assertEquals(1, records.size(), "一次签到只写一条记录");
-        assertEquals(2, records.get(0).getLessonCount());
-        assertEquals(10, records.get(0).getBeforeCount());
-        assertEquals(8, records.get(0).getAfterCount());
+        assertLessons(2, records.get(0).getLessonCount());
+        assertLessons(10, records.get(0).getBeforeCount());
+        assertLessons(8, records.get(0).getAfterCount());
         assertEquals(1L, consumptionService.todayCount(manager()));
         DashboardVO dash = dashboardService.summary(manager());
         assertEquals(1L, dash.getTodayConsumption(), "工作台「今日消课人次」应为 1，不是 2");
@@ -125,13 +125,13 @@ class UnlimitedAndCountTest extends ServiceTestBase {
 
         assertTrue(ex.getMessage().contains("课时不够学员"), "提示应点名课时不足的学员");
         assertTrue(ex.getMessage().contains("剩余 2"), "提示应带剩余课时，便于改本次消课数");
-        assertEquals(5, studentMapper.selectById(a.getId()).getLessonCount(), "整批回滚，课时够的学员也不扣");
+        assertLessons(5, studentMapper.selectById(a.getId()).getLessonCount(), "整批回滚，课时够的学员也不扣");
         assertEquals(0, consumptionMapper.selectCount(null));
         assertEquals(0, pointLogMapper.selectCount(null), "回滚时不发放积分");
 
         // 课时恰好等于本次消课数：允许
         consumptionService.consumeBatch(dtoOf(item(b.getId(), 2)), manager());
-        assertEquals(0, studentMapper.selectById(b.getId()).getLessonCount());
+        assertLessons(0, studentMapper.selectById(b.getId()).getLessonCount());
     }
 
     @Test
@@ -139,7 +139,7 @@ class UnlimitedAndCountTest extends ServiceTestBase {
         Student a = insertStudent("数量校验学员", 10, null);
         assertThrows(BusinessException.class, () -> consumptionService.consumeBatch(dtoOf(item(a.getId(), 0)), manager()));
         assertThrows(BusinessException.class, () -> consumptionService.consumeBatch(dtoOf(item(a.getId(), 100)), manager()));
-        assertEquals(10, studentMapper.selectById(a.getId()).getLessonCount());
+        assertLessons(10, studentMapper.selectById(a.getId()).getLessonCount());
     }
 
     @Test
@@ -153,13 +153,13 @@ class UnlimitedAndCountTest extends ServiceTestBase {
         RenewResultVO r = studentService.renew(manager(), u.getId(), dto);
 
         assertTrue(r.getUnlimited());
-        assertEquals(0, r.getBefore());
-        assertEquals(0, r.getLessonCount(), "不限次学员续费不涉及课时");
+        assertLessons(0, r.getBefore());
+        assertLessons(0, r.getLessonCount(), "不限次学员续费不涉及课时");
         assertEquals(newExpire.toString(), r.getExpireDate());
         Student after = studentMapper.selectById(u.getId());
         assertEquals(newExpire, after.getExpireDate());
-        assertEquals(0, after.getLessonCount());
-        assertEquals(0, renewalMapper.selectList(null).get(0).getLessonCount());
+        assertLessons(0, after.getLessonCount());
+        assertLessons(0, renewalMapper.selectList(null).get(0).getLessonCount());
 
         // 不限次学员续费不填新到期时间 → 拦截（续费没有任何效果）
         RenewDTO noExpire = new RenewDTO();
@@ -175,7 +175,7 @@ class UnlimitedAndCountTest extends ServiceTestBase {
     void unlimitedStudentCannotAdjustLessons() {
         Student u = insertUnlimitedStudent("调整不限次学员", null);
         AdjustDTO dto = new AdjustDTO();
-        dto.setDelta(1);
+        dto.setDelta(bd(1));
         dto.setReason("尝试调整");
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> studentService.adjust(manager(), u.getId(), dto));
@@ -223,7 +223,7 @@ class UnlimitedAndCountTest extends ServiceTestBase {
         Long id = studentService.create(manager(), dto);
         Student saved = studentMapper.selectById(id);
         assertTrue(saved.hasUnlimitedCard());
-        assertEquals(0, saved.getLessonCount());
+        assertLessons(0, saved.getLessonCount());
         assertEquals(c.getId(), saved.getCoachId());
 
         // 普通课时卡必须填课时数量
@@ -244,7 +244,7 @@ class UnlimitedAndCountTest extends ServiceTestBase {
         noCoach.setName("无教练学员");
         noCoach.setParentPhone("13811110000");
         noCoach.setProject("跆拳道");
-        noCoach.setLessonCount(5);
+        noCoach.setLessonCount(bd(5));
         noCoach.setRegistrationPrice(BigDecimal.ZERO);
         noCoach.setExpireDate(LocalDate.now().plusMonths(3));
         noCoach.setLessonType("1小时/次");
@@ -258,7 +258,7 @@ class UnlimitedAndCountTest extends ServiceTestBase {
         disabledCoachDto.setName("停教教练学员");
         disabledCoachDto.setParentPhone("13811110000");
         disabledCoachDto.setProject("跆拳道");
-        disabledCoachDto.setLessonCount(5);
+        disabledCoachDto.setLessonCount(bd(5));
         disabledCoachDto.setRegistrationPrice(BigDecimal.ZERO);
         disabledCoachDto.setExpireDate(LocalDate.now().plusMonths(3));
         disabledCoachDto.setLessonType("1小时/次");
@@ -276,9 +276,9 @@ class UnlimitedAndCountTest extends ServiceTestBase {
 
         assertEquals(2, r.size());
         assertTrue(r.get(0).getUnlimited());
-        assertEquals(0, r.get(0).getAfter());
+        assertLessons(0, r.get(0).getAfter());
         assertFalse(r.get(1).getUnlimited());
-        assertEquals(3, r.get(1).getAfter());
+        assertLessons(3, r.get(1).getAfter());
         // 折线图口径：两类学员的签到都计入
         assertEquals(2L, dashboardService.summary(manager()).getTodayConsumption());
     }

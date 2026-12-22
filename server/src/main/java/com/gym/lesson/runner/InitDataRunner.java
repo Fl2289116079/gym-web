@@ -11,6 +11,7 @@ import com.gym.lesson.mapper.GymBranchMapper;
 import com.gym.lesson.mapper.SysConfigMapper;
 import com.gym.lesson.mapper.SysUserMapper;
 import com.gym.lesson.security.RoleConst;
+import com.gym.lesson.service.ConfigService;
 import com.gym.lesson.service.SysUserService;
 import com.gym.lesson.service.SystemVersionService;
 import lombok.RequiredArgsConstructor;
@@ -68,8 +69,29 @@ public class InitDataRunner implements ApplicationRunner {
         initSuperAdmin();
         initBranchAdmin();
         alignStudentAccounts();
+        ensureBranchAdminCoachProfiles();
         systemVersionService.ensureVersionSnapshot();
         log.info("初始数据校验完成（幂等）");
+    }
+
+    /**
+     * v1.7.1 分馆长兼任教练（PRD 3.3 规则 8）：存量分馆长账号启动时幂等补建并绑定教练档案，
+     * 升级部署无需单独跑数据脚本；新建账号已在 createBranchAdmin 里同步建档。
+     */
+    private void ensureBranchAdminCoachProfiles() {
+        List<SysUser> admins = userMapper.selectList(new LambdaQueryWrapper<SysUser>()
+                .eq(SysUser::getRole, RoleConst.BRANCH_ADMIN)
+                .eq(SysUser::getIsDeleted, 0));
+        int bound = 0;
+        for (SysUser u : admins) {
+            if (u.getCoachId() == null) {
+                userService.bindBranchAdminCoachProfile(u);
+                bound++;
+            }
+        }
+        if (bound > 0) {
+            log.info("已为 {} 个分馆长账号自动绑定教练档案（兼任教练）", bound);
+        }
     }
 
     /**
@@ -107,8 +129,9 @@ public class InitDataRunner implements ApplicationRunner {
             }
             items.add(dictItem(DictItem.TYPE_LESSON_TYPE, "1小时/次", 1));
             items.add(dictItem(DictItem.TYPE_LESSON_TYPE, "1.5小时/次", 2));
+            items.add(dictItem(DictItem.TYPE_LESSON_TYPE, "2小时/次", 3));
             items.forEach(dictMapper::insert);
-            log.info("已写入初始字典（{} 项目 + 2 课时类型）", projects.length);
+            log.info("已写入初始字典（{} 项目 + 3 课时类型）", projects.length);
         }
     }
 
@@ -127,6 +150,11 @@ public class InitDataRunner implements ApplicationRunner {
         }
         if (configMapper.selectById(SysConfig.KEY_NEAR_EXPIRE_DAYS) == null) {
             insertConfig(SysConfig.KEY_NEAR_EXPIRE_DAYS, "7", "临到期预警天数");
+        }
+        // 每日上课积分（v1.4.0 起可配置）：已建库由 V7 脚本写入，这里兜底新装与测试库
+        if (configMapper.selectById(SysConfig.KEY_DAILY_POINT_REWARD) == null) {
+            insertConfig(SysConfig.KEY_DAILY_POINT_REWARD, String.valueOf(ConfigService.DEFAULT_DAILY_POINT_REWARD),
+                    "每日上课积分（每名学员每自然日首次签到消课获得的积分）");
         }
     }
 

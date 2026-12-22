@@ -19,6 +19,8 @@ import org.springframework.test.context.ActiveProfiles;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+
+import java.math.BigDecimal;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -96,8 +98,8 @@ class ExportFormatTest extends ServiceTestBase {
         Long studentId = insertStudent("格式学员", 8, null).getId();
         ConsumptionRecord r = new ConsumptionRecord();
         r.setStudentId(studentId);
-        r.setBeforeCount(8);
-        r.setAfterCount(7);
+        r.setBeforeCount(BigDecimal.valueOf(8));
+        r.setAfterCount(BigDecimal.valueOf(7));
         r.setLessonType("1小时/次");
         r.setProject("跆拳道");
         r.setSource("BATCH");

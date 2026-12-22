@@ -15,6 +15,8 @@ public class OperationLog {
     @TableId(type = IdType.AUTO)
     private Long id;
     private Long operatorId;
+    /** 操作人所属分馆（v1.5.0）；系统自动动作取其业务所属分馆 */
+    private Long branchId;
     private String realName;
     /** 动作标识（LOGIN/STUDENT_CREATE/RENEW/CONSUME/...） */
     private String action;

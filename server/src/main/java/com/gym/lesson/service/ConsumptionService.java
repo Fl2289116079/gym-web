@@ -1,15 +1,21 @@
 package com.gym.lesson.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.gym.lesson.common.AlertUtil;
 import com.gym.lesson.common.BusinessException;
+import com.gym.lesson.common.LessonHours;
 import com.gym.lesson.common.PageResult;
 import com.gym.lesson.dto.BatchConsumeDTO;
 import com.gym.lesson.dto.RecordQueryDTO;
 import com.gym.lesson.entity.ConsumptionRecord;
+import com.gym.lesson.entity.ScheduleLessonStudent;
 import com.gym.lesson.entity.Student;
 import com.gym.lesson.mapper.ConsumptionRecordMapper;
+import com.gym.lesson.mapper.ScheduleLessonStudentMapper;
 import com.gym.lesson.mapper.StudentMapper;
+import com.gym.lesson.security.BranchScope;
 import com.gym.lesson.security.LoginUser;
 import com.gym.lesson.security.RoleConst;
 import com.gym.lesson.vo.ConsumeResultVO;
@@ -20,6 +26,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +45,8 @@ import java.util.TreeMap;
  * 记录口径（v1.2.0）：一次签到写一条消课记录，lesson_count 记这次扣了几节课。
  * 「消课人次」= 记录条数（一人一次消 2 节仍只计 1 人次），「消课总课时」= lesson_count 求和。
  * 不限次卡学员照常签到（只记出勤、不扣课时，同样发放每日上课积分）。
+ *
+ * v1.5.0 起选了班的学员在下课后由系统自动签到（来源 AUTO，见 ScheduleAutoSignService），批量消课留给没排课的学员。
  */
 @Slf4j
 @Service
@@ -45,10 +55,12 @@ public class ConsumptionService {
 
     private final StudentMapper studentMapper;
     private final ConsumptionRecordMapper consumptionMapper;
+    private final ScheduleLessonStudentMapper lessonStudentMapper;
     private final ConfigService configService;
     private final OperationLogService logService;
     private final PointService pointService;
     private final StudentService studentService;
+    private final ScheduleService scheduleService;
 
     // ==================== 预检（确认弹窗数据） ====================
 
@@ -74,7 +86,9 @@ public class ConsumptionService {
             v.setTodayCount(consumptionMapper.countBetweenForStudent(
                     s.getId(), AlertUtil.todayStart(), AlertUtil.tomorrowStart()));
             v.setPointReward(pointService.dailyRewardPreview(s));
-            v.setSufficient(s.hasUnlimitedCard() || (s.getLessonCount() != null && s.getLessonCount() > 0));
+            v.setSufficient(s.hasUnlimitedCard() || LessonHours.nvl(s.getLessonCount()).compareTo(BigDecimal.ZERO) > 0);
+            // v1.5.0：选了班的学员下课后会自动签到，提示一下免得再手工消一遍
+            v.setScheduleToday(scheduleService.todayHint(s));
             AlertUtil.Alerts a = AlertUtil.of(s.getLessonCount(), s.getExpireDate(), low, near, s.hasUnlimitedCard());
             v.setLowLesson(a.lowLesson);
             v.setNearExpire(a.nearExpire);
@@ -93,7 +107,7 @@ public class ConsumptionService {
     @Transactional(rollbackFor = Exception.class)
     public List<ConsumeResultVO> consumeBatch(BatchConsumeDTO dto, LoginUser op) {
         // id → 本次消课数；TreeMap 按 id 升序，全批以固定顺序加锁，避免两批交错持锁造成死锁
-        Map<Long, Integer> plan = resolvePlan(dto);
+        Map<Long, BigDecimal> plan = resolvePlan(dto);
 
         // 第一遍：锁行校验，收集课时不足名单（整批预检后统一报错，提示更清晰）
         List<Student> locked = new ArrayList<>(plan.size());
@@ -105,8 +119,9 @@ public class ConsumptionService {
             }
             // 行锁读到的可能是预检之后才改成不限次的档案：一律以加锁后的行判断卡类型
             locked.add(s);
-            if (!s.hasUnlimitedCard() && s.getLessonCount() < plan.get(id)) {
-                insufficient.add(s.getName() + "（剩余 " + s.getLessonCount() + "，本次消 " + plan.get(id) + "）");
+            if (!s.hasUnlimitedCard() && LessonHours.nvl(s.getLessonCount()).compareTo(plan.get(id)) < 0) {
+                insufficient.add(s.getName() + "（剩余 " + LessonHours.fmt(s.getLessonCount())
+                        + "，本次消 " + LessonHours.fmt(plan.get(id)) + "）");
             }
         }
         if (!insufficient.isEmpty()) {
@@ -116,11 +131,11 @@ public class ConsumptionService {
 
         // 第二遍：逐人扣减 + 写消课记录（同一事务）
         List<ConsumeResultVO> results = new ArrayList<>(locked.size());
-        int totalLessons = 0;
+        BigDecimal totalLessons = BigDecimal.ZERO;
         for (Student s : locked) {
             boolean unlimited = s.hasUnlimitedCard();
-            int count = unlimited ? 0 : plan.get(s.getId());
-            int before = unlimited ? 0 : s.getLessonCount();
+            BigDecimal count = unlimited ? BigDecimal.ZERO : plan.get(s.getId());
+            BigDecimal before = unlimited ? BigDecimal.ZERO : LessonHours.nvl(s.getLessonCount());
             if (!unlimited) {
                 int rows = studentMapper.decrementLesson(s.getId(), count);
                 if (rows != 1) {
@@ -130,19 +145,25 @@ public class ConsumptionService {
             }
             ConsumptionRecord r = new ConsumptionRecord();
             r.setStudentId(s.getId());
-            // 任课教练：教练发起时为其本人；管理侧发起时留空
-            r.setCoachId(RoleConst.COACH.equals(op.getRole()) ? op.getCoachId() : null);
+            // 任课教练：教练身份发起（教练角色，或兼任教练的分馆长）时为其本人；纯管理侧发起时留空
+            r.setCoachId(op.isCoach() ? op.getCoachId() : null);
             r.setBeforeCount(before);
-            r.setAfterCount(unlimited ? 0 : before - count);
+            r.setAfterCount(unlimited ? BigDecimal.ZERO : before.subtract(count));
             r.setLessonCount(count);
             r.setLessonType(s.getLessonType());
             r.setProject(s.getProject());
             r.setOperatorId(op.getId());
-            r.setSource("BATCH");
+            r.setSource(ConsumptionRecord.SOURCE_BATCH);
+            // 记录跟着学员的分馆走：超管跨馆消课时不落到超管自己的分馆
+            r.setBranchId(s.getBranchId() == null ? BranchScope.of(op) : s.getBranchId());
             consumptionMapper.insert(r);
             // 每日上课积分与消课同一事务：每自然日首次消课 +300，当天再次消课不重复（PRD 4.13 规则 2）。
             // 此时已持有学员行锁，满足发放入口的前置条件（PRD 6.5.7）；整批回滚时积分一并回滚。
             int points = pointService.awardDaily(s, r.getId(), op);
+            // v1.10.0（V1.10.0 需求文档）：请假与手动消课冲突时以消课为准——
+            // 学员今天已被记档为「请假」的课次行改回「已签到」并挂到这条记录上，学员端随之显示正常上课；
+            // 还没下课处理的「待处理请假」留给下课后的自动签到按这条记录覆盖（不再重复扣课时）
+            markLeaveRowsConsumed(s.getId(), r.getId());
 
             ConsumeResultVO vo = new ConsumeResultVO();
             vo.setStudentId(s.getId());
@@ -150,14 +171,14 @@ public class ConsumptionService {
             vo.setUnlimited(unlimited);
             vo.setCount(count);
             vo.setBefore(before);
-            vo.setAfter(unlimited ? 0 : before - count);
+            vo.setAfter(unlimited ? BigDecimal.ZERO : before.subtract(count));
             vo.setPointDelta(points);
             results.add(vo);
-            totalLessons += count;
+            totalLessons = totalLessons.add(count);
         }
 
         logService.record(op, "CONSUME_BATCH", locked.size() + " 名学员",
-                "批量消课 " + locked.size() + " 人（" + totalLessons + " 节）："
+                "批量消课 " + locked.size() + " 人（" + LessonHours.fmt(totalLessons) + " 节）："
                         + String.join("、", locked.stream().map(ConsumptionService::label).toList()));
         return results;
     }
@@ -168,11 +189,31 @@ public class ConsumptionService {
     }
 
     /**
-     * 把请求归一成「学员 ID → 本次消课数」。items 优先；只传 studentIds 时每人 1 节。
-     * 同一学员重复出现时取第一条，后续的忽略。
+     * v1.10.0「以教练消课为准」：把该学员今天已被自动签到按请假记档的课次行（下课处理时学员请了假）
+     * 改回「已签到」，挂到本次手动消课记录上；学员端课程列表以名单行为准，随之从「已请假」变回正常上课。
+     * 与扣减、积分发放同一事务，整体回滚时一并还原。
      */
-    private Map<Long, Integer> resolvePlan(BatchConsumeDTO dto) {
-        Map<Long, Integer> plan = new TreeMap<>();
+    private void markLeaveRowsConsumed(Long studentId, Long recordId) {
+        LocalDate today = LocalDate.now();
+        List<ScheduleLessonStudent> rows = lessonStudentMapper.selectList(new LambdaQueryWrapper<ScheduleLessonStudent>()
+                .eq(ScheduleLessonStudent::getStudentId, studentId)
+                .eq(ScheduleLessonStudent::getLessonDate, today)
+                .eq(ScheduleLessonStudent::getStatus, ScheduleLessonStudent.STATUS_LEAVE));
+        for (ScheduleLessonStudent row : rows) {
+            lessonStudentMapper.update(null, new LambdaUpdateWrapper<ScheduleLessonStudent>()
+                    .eq(ScheduleLessonStudent::getId, row.getId())
+                    .set(ScheduleLessonStudent::getStatus, ScheduleLessonStudent.STATUS_SIGNED)
+                    .set(ScheduleLessonStudent::getConsumptionId, recordId)
+                    .set(ScheduleLessonStudent::getMessage, "教练已手动消课，按消课计"));
+        }
+    }
+
+    /**
+     * 把请求归一成「学员 ID → 本次消课数」。items 优先；只传 studentIds 时每人 1 节。
+     * 同一学员重复出现时取第一条，后续的忽略。消课数支持 0.5 步进（v1.9.0，按小时计课）。
+     */
+    private Map<Long, BigDecimal> resolvePlan(BatchConsumeDTO dto) {
+        Map<Long, BigDecimal> plan = new TreeMap<>();
         if (dto == null) {
             throw BusinessException.bad("未选择任何学员");
         }
@@ -181,16 +222,17 @@ public class ConsumptionService {
                 if (item.getStudentId() == null) {
                     throw BusinessException.bad("缺少学员 ID");
                 }
-                int count = item.getCount() == null ? 1 : item.getCount();
-                if (count < 1 || count > 99) {
-                    throw BusinessException.bad("本次消课数须为 1–99 的整数");
+                BigDecimal count = item.getCount() == null ? BigDecimal.ONE : item.getCount();
+                if (count.compareTo(LessonHours.HALF) < 0 || count.compareTo(new BigDecimal("99")) > 0
+                        || !LessonHours.isHalfStep(count)) {
+                    throw BusinessException.bad("本次消课数须为 0.5–99 的数，且按 0.5 递增（如 1、1.5、2）");
                 }
                 plan.putIfAbsent(item.getStudentId(), count);
             }
         } else if (dto.getStudentIds() != null) {
             for (Long id : dto.getStudentIds()) {
                 if (id != null) {
-                    plan.putIfAbsent(id, 1);
+                    plan.putIfAbsent(id, BigDecimal.ONE);
                 }
             }
         }
@@ -206,6 +248,7 @@ public class ConsumptionService {
     public PageResult<ConsumptionVO> page(RecordQueryDTO q, LoginUser op) {
         applyScope(q, op);
         normalizeTimeRange(q);
+        applyAlertThresholds(q);
         com.baomidou.mybatisplus.core.metadata.IPage<ConsumptionVO> page = consumptionMapper.pageQuery(
                 Page.of(q.safePageNum(), q.safePageSize()), q);
         return PageResult.of(page.getTotal(), page.getRecords());
@@ -215,6 +258,7 @@ public class ConsumptionService {
     public List<ConsumptionVO> listForExport(RecordQueryDTO q, LoginUser op) {
         applyScope(q, op);
         normalizeTimeRange(q);
+        applyAlertThresholds(q);
         return consumptionMapper.listQuery(q);
     }
 
@@ -251,6 +295,15 @@ public class ConsumptionService {
         if (q.getEnd() != null) {
             q.setEndTime(q.getEnd().plusDays(1).atStartOfDay());
         }
+    }
+
+    /**
+     * 「仅预警学员」的口径参数（v1.4.0）：与学员列表 alertOnly 过滤、DashboardService 预警统计同一套阈值。
+     * 前端即使伪造这两个字段也会被这里覆盖，预警口径只认服务端配置。
+     */
+    private void applyAlertThresholds(RecordQueryDTO q) {
+        q.setLowLessonThreshold(configService.lowLessonThreshold());
+        q.setNearExpireDeadline(java.time.LocalDate.now().plusDays(configService.nearExpireDays()));
     }
 
     /** 数据范围校验：教练仅所带学员，学员仅本人，管理侧放行 */

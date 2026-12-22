@@ -36,7 +36,7 @@ public class PointPresetService {
         assertManager(op);
         validate(dto);
         PointPreset p = new PointPreset();
-        p.setBranchId(op.getBranchId() == null ? 1L : op.getBranchId());
+        p.setBranchId(com.gym.lesson.security.BranchScope.of(op));
         p.setName(dto.getName().trim());
         p.setDelta(dto.getDelta());
         p.setSort(dto.getSort() == null ? 0 : dto.getSort());

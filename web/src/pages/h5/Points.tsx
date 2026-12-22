@@ -1,13 +1,16 @@
 /** H5 我的积分（PRD FR-15 / 4.11）：余额 + 积分记录（时间、增减、操作类型、操作人） */
 import { useEffect, useState } from 'react'
 import { Button, Card, Flex, List, Skeleton, Tag, Typography } from 'antd'
+import { InfiniteScroll } from 'antd-mobile'
 import { meApi } from '@/api/system'
 import { fmtDateTime, fmtDelta } from '@/utils/format'
+import { useIsTouchDevice } from '@/utils/device'
+import { POINT_COLOR } from '@/utils/constants'
 import { POINT_TYPE_LABEL } from '@/types'
 import type { MeProfile, PointLog } from '@/types'
 
 const { Text } = Typography
-const POINT_COLOR = '#D48806'
+const PAGE_SIZE = 20
 
 export default function H5Points() {
   const [profile, setProfile] = useState<MeProfile | null>(null)
@@ -16,14 +19,16 @@ export default function H5Points() {
   const [pageNum, setPageNum] = useState(1)
   const [loading, setLoading] = useState(false)
   const [hasMore, setHasMore] = useState(true)
+  // 触屏设备滚动加载（PRD V2.9）；电脑打开保留按钮加载的现有形态
+  const isTouch = useIsTouchDevice()
 
   const loadMore = async () => {
     setLoading(true)
     try {
-      const data = await meApi.pointLogs(pageNum, 20)
+      const data = await meApi.pointLogs(pageNum, PAGE_SIZE)
       setRows((prev) => (pageNum === 1 ? data.list : [...prev, ...data.list]))
       setTotal(data.total)
-      setHasMore(pageNum * 20 < data.total)
+      setHasMore(pageNum * PAGE_SIZE < data.total)
       setPageNum((p) => p + 1)
     } catch {
       setHasMore(false)
@@ -80,10 +85,14 @@ export default function H5Points() {
             )}
           />
         </Skeleton>
-        {hasMore && (
-          <Button block style={{ marginTop: 8 }} loading={loading} onClick={loadMore}>
-            加载更多
-          </Button>
+        {isTouch ? (
+          <InfiniteScroll loadMore={loadMore} hasMore={hasMore} />
+        ) : (
+          hasMore && (
+            <Button block style={{ marginTop: 8 }} loading={loading} onClick={loadMore}>
+              加载更多
+            </Button>
+          )
         )}
       </Card>
     </div>

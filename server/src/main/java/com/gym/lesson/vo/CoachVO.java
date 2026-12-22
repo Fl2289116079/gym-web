@@ -7,6 +7,8 @@ import lombok.Data;
 public class CoachVO {
 
     private Long id;
+    /** 所属分馆（v1.5.0：数据按分馆隔离后，超管按分馆筛选） */
+    private Long branchId;
     private String name;
     private String phone;
     private String remark;

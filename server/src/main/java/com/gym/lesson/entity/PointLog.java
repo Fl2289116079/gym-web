@@ -23,6 +23,8 @@ public class PointLog {
     @TableId(type = IdType.AUTO)
     private Long id;
     private Long studentId;
+    /** 所属分馆（v1.5.0，随学员）：数据层按分馆隔离 */
+    private Long branchId;
     /** 积分变动（正=增加，负=消耗） */
     private Integer delta;
     private Integer beforeCount;

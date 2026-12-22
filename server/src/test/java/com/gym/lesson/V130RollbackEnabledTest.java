@@ -141,7 +141,7 @@ class V130RollbackEnabledTest extends ServiceTestBase {
         Student restored = studentMapper.selectById(s1.getId());
         assertNotNull(restored);
         assertEquals("老学员", restored.getName());
-        assertEquals(15, restored.getLessonCount());
+        assertLessons(15, restored.getLessonCount());
         assertEquals(1, consumptionMapper.selectCount(null));
         assertEquals(1, pointPresetMapper.selectCount(null));
 

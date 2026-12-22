@@ -7,12 +7,11 @@ import com.gym.lesson.common.BusinessException;
 import com.gym.lesson.common.PageParam;
 import com.gym.lesson.common.PageResult;
 import com.gym.lesson.dto.PointAddDTO;
-import com.gym.lesson.entity.Coach;
 import com.gym.lesson.entity.PointLog;
 import com.gym.lesson.entity.Student;
-import com.gym.lesson.mapper.CoachMapper;
 import com.gym.lesson.mapper.PointLogMapper;
 import com.gym.lesson.mapper.StudentMapper;
+import com.gym.lesson.security.BranchScope;
 import com.gym.lesson.security.LoginUser;
 import com.gym.lesson.security.RoleConst;
 import com.gym.lesson.vo.PointLogVO;
@@ -39,8 +38,11 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class PointService {
 
-    /** 每日上课积分额度：每名学员每自然日首次消课 +300（PRD 4.13 规则 2，固定值） */
-    public static final int DAILY_REWARD = 300;
+    /**
+     * 每日上课积分的默认额度（PRD 4.13 规则 2）。v1.4.0 起实际额度可在「阈值配置」里自定义，
+     * 发放与预检一律读 configService.dailyPointReward()，这个常量只在配置缺失时兜底。
+     */
+    public static final int DAILY_REWARD = ConfigService.DEFAULT_DAILY_POINT_REWARD;
     /** 单次手工调整上限（防手滑） */
     public static final int MANUAL_MAX = 100000;
 
@@ -49,9 +51,10 @@ public class PointService {
 
     private final StudentMapper studentMapper;
     private final PointLogMapper pointLogMapper;
-    private final CoachMapper coachMapper;
     private final StudentService studentService;
     private final OperationLogService logService;
+    private final ConfigService configService;
+    private final StudentCoachService studentCoachService;
 
     /**
      * 每日上课积分。必须在调用方事务内、已对 locked 行加锁（SELECT ... FOR UPDATE）之后调用：
@@ -62,27 +65,71 @@ public class PointService {
      * @return 本次发放的积分；0 表示今日已发放过
      */
     public int awardDaily(Student locked, Long consumeRecordId, LoginUser op) {
-        LocalDate today = LocalDate.now();
-        if (alreadyRewardedToday(locked, today)) {
+        return awardDaily(locked, consumeRecordId, LocalDate.now(), op);
+    }
+
+    /**
+     * 按指定的上课日期发放（v1.5.0：下课后自动签到用，服务停机后补跑时上课日期可能早于今天）。
+     * 发放日只往前走：更晚的一天已经发过时就不再发——否则补跑历史课次会把发放日记回早的一天，今天就能再领一次。
+     *
+     * @param op 操作人；系统自动发放传 null
+     */
+    public int awardDaily(Student locked, Long consumeRecordId, LocalDate rewardDate, LoginUser op) {
+        LocalDate last = locked.getLastPointRewardDate();
+        if (last != null && !last.isBefore(rewardDate)) {
+            return 0;
+        }
+        // 额度取当前配置（v1.4.0 可自定义）；配置为 0 时不发，也不登记发放日
+        int reward = configService.dailyPointReward();
+        if (reward <= 0) {
             return 0;
         }
         int before = balance(locked);
-        if (studentMapper.awardDailyPoints(locked.getId(), DAILY_REWARD, today) != 1) {
+        if (studentMapper.awardDailyPoints(locked.getId(), reward, rewardDate) != 1) {
             throw new IllegalStateException("每日上课积分发放失败，学员ID=" + locked.getId());
         }
-        PointLog l = newLog(locked, DAILY_REWARD, before, PointLog.TYPE_DAILY_REWARD, "", op.getId());
+        PointLog l = newLog(locked, reward, before, PointLog.TYPE_DAILY_REWARD, "", op == null ? null : op.getId());
         l.setRecordId(consumeRecordId);
-        l.setRewardDate(today);
+        l.setRewardDate(rewardDate);
         pointLogMapper.insert(l);
         // 回写内存快照：同一批次内的后续逻辑读到的是最新余额
-        locked.setPointCount(before + DAILY_REWARD);
-        locked.setLastPointRewardDate(today);
-        return DAILY_REWARD;
+        locked.setPointCount(before + reward);
+        locked.setLastPointRewardDate(rewardDate);
+        return reward;
     }
 
-    /** 预检提示用：本次消课可获得的每日上课积分（0 = 今日已发放）。非锁定读，不用于发放判定 */
+    /** 预检提示用：本次消课可获得的每日上课积分（0 = 今日已发放或额度配置为 0）。非锁定读，不用于发放判定 */
     public int dailyRewardPreview(Student s) {
-        return alreadyRewardedToday(s, LocalDate.now()) ? 0 : DAILY_REWARD;
+        return alreadyRewardedToday(s, LocalDate.now()) ? 0 : Math.max(configService.dailyPointReward(), 0);
+    }
+
+    /**
+     * 补记请假时扣回某次消课发放的每日上课积分（v1.7.0：教练课后补请假，发的积分要收回去）。
+     * 按消课记录找到当日那笔发放流水；余额不足时只扣回剩余部分（学员可能已经把积分用掉），流水如实记录。
+     * 须在调用方事务内、已对 locked 行加锁之后调用（与发放同一并发模型）。
+     *
+     * @return 实际扣回的积分数（0 = 这次消课没有发过积分）
+     */
+    public int reverseDailyAward(Student locked, Long consumptionRecordId, LoginUser op) {
+        PointLog origin = pointLogMapper.selectOne(new LambdaQueryWrapper<PointLog>()
+                .eq(PointLog::getRecordId, consumptionRecordId)
+                .eq(PointLog::getType, PointLog.TYPE_DAILY_REWARD)
+                .last("LIMIT 1"));
+        if (origin == null || origin.getDelta() <= 0) {
+            return 0;
+        }
+        int before = balance(locked);
+        int cut = Math.min(before, origin.getDelta());
+        if (cut > 0) {
+            if (studentMapper.deductPointCount(locked.getId(), cut) != 1) {
+                throw new IllegalStateException("补记请假扣回积分失败，学员ID=" + locked.getId());
+            }
+            PointLog l = newLog(locked, -cut, before, PointLog.TYPE_MANUAL_DEDUCT, "补记请假，退回上课积分", op.getId());
+            l.setRecordId(consumptionRecordId);
+            pointLogMapper.insert(l);
+            locked.setPointCount(before - cut);
+        }
+        return cut;
     }
 
     /**
@@ -134,12 +181,16 @@ public class PointService {
         return result(studentId, s, before, -dto.getPoints());
     }
 
-    /** 积分栏目（v1.2.0）：在册学员按姓名排序 + 关键字检索，带积分余额。教练只看所带学员，学员 403 */
-    public PageResult<PointStudentVO> pageStudents(String keyword, PageParam q, LoginUser op) {
+    /** 积分栏目（v1.2.0）：在册学员按姓名排序 + 关键字检索，带积分余额。教练只看所带学员，学员 403。
+     *  branchId 仅超管有效（v1.5.0：分馆长的查询已在数据层限定为本馆）；不传=超管看全部分馆 */
+    public PageResult<PointStudentVO> pageStudents(String keyword, Long branchId, PageParam q, LoginUser op) {
         assertNotStudent(op);
         LambdaQueryWrapper<Student> w = new LambdaQueryWrapper<Student>().eq(Student::getIsArchived, 0);
+        if (RoleConst.SUPER_ADMIN.equals(op.getRole()) && branchId != null) {
+            w.eq(Student::getBranchId, branchId);
+        }
         if (RoleConst.COACH.equals(op.getRole())) {
-            w.eq(Student::getCoachId, studentService.requireCoachProfile(op));
+            studentCoachService.restrictToCoach(w, studentService.requireCoachProfile(op));
         }
         String kw = keyword == null ? "" : keyword.trim();
         // 学员规模是数百人：全量取出后在 Java 侧按拼音排序再分页，避免把中文排序交给数据库
@@ -151,16 +202,16 @@ public class PointService {
         int to = Math.min(from + q.safePageSize(), sorted.size());
         List<Student> page = sorted.subList(from, to);
 
-        List<Long> coachIds = page.stream().map(Student::getCoachId).filter(Objects::nonNull).distinct().toList();
-        Map<Long, String> coachNames = coachIds.isEmpty() ? Map.of()
-                : coachMapper.selectBatchIds(coachIds).stream()
-                        .collect(Collectors.toMap(Coach::getId, Coach::getName, (a, b) -> a));
+        Map<Long, String> coachNames = studentCoachService.coachNames(page);
+        Map<Long, List<Long>> coachIds = studentCoachService.effectiveCoachIds(page);
         List<PointStudentVO> list = page.stream().map(s -> {
             PointStudentVO v = new PointStudentVO();
             v.setStudentId(s.getId());
+            v.setBranchId(s.getBranchId());
             v.setName(s.getName());
             v.setProject(s.getProject());
-            v.setCoachName(s.getCoachId() == null ? null : coachNames.get(s.getCoachId()));
+            v.setCoachName(coachNames.get(s.getId()));
+            v.setNoCoach(coachIds.getOrDefault(s.getId(), List.of()).isEmpty());
             v.setPointCount(balance(s));
             return v;
         }).toList();
@@ -222,6 +273,8 @@ public class PointService {
         l.setType(type);
         l.setRemark(remark);
         l.setOperatorId(operatorId);
+        // 流水跟着学员的分馆走：超管跨馆操作时不能落到超管自己的分馆
+        l.setBranchId(s.getBranchId() == null ? BranchScope.of(null) : s.getBranchId());
         return l;
     }
 }

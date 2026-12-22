@@ -39,9 +39,10 @@ public class PointController {
 
     @GetMapping("/students")
     public Result<PageResult<PointStudentVO>> students(@RequestParam(required = false) String keyword,
+                                                       @RequestParam(required = false) Long branchId,
                                                        PageParam query) {
         LoginUser op = auth.current();
-        return Result.ok(pointService.pageStudents(keyword, query, op));
+        return Result.ok(pointService.pageStudents(keyword, branchId, query, op));
     }
 
     /** 积分快捷设置列表（教练 / 分馆长 / 超管可用） */

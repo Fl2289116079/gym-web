@@ -1,5 +1,6 @@
 /** 积分自定义快捷设置管理弹窗（v1.3.0）：分馆长/超管可新增、编辑、删除快捷项（名称 + 增/减分值），
  *  配置完成后自动显示在积分页，方便日后一键增减。 */
+import { modalWidth } from '@/utils/responsive'
 import { useState } from 'react'
 import { Button, Divider, Form, Input, InputNumber, Modal, Popconfirm, Radio, Space, Table, Tag, Typography, message } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
@@ -102,7 +103,7 @@ export default function PointPresetModal(props: {
       title="积分自定义快捷设置"
       onCancel={onClose}
       footer={<Button onClick={onClose}>关闭</Button>}
-      width={560}
+      width={modalWidth(560)}
       destroyOnClose
     >
       <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>

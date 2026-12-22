@@ -95,13 +95,13 @@ class V130FeaturesTest extends ServiceTestBase {
         toUnlimited.setRemark("换半年卡");
         RenewResultVO r1 = studentService.renew(manager(), limited.getId(), toUnlimited);
         assertEquals(Boolean.TRUE, r1.getUnlimited());
-        assertEquals(6, r1.getBefore());
-        assertEquals(0, r1.getAfter());
-        assertEquals(0, r1.getLessonCount());
+        assertLessons(6, r1.getBefore());
+        assertLessons(0, r1.getAfter());
+        assertLessons(0, r1.getLessonCount());
 
         Student after1 = studentMapper.selectById(limited.getId());
         assertTrue(after1.hasUnlimitedCard());
-        assertEquals(0, after1.getLessonCount());
+        assertLessons(0, after1.getLessonCount());
         assertEquals(halfYear, after1.getExpireDate());
 
         // 2) 不限次 -> 限次：课时必填，从 0 起算累加
@@ -115,17 +115,17 @@ class V130FeaturesTest extends ServiceTestBase {
         RenewDTO toLimited = new RenewDTO();
         toLimited.setPrice(new BigDecimal("1200"));
         toLimited.setUnlimited(false);
-        toLimited.setLessonCount(20);
+        toLimited.setLessonCount(bd(20));
         toLimited.setExpireDate(nextYear);
         RenewResultVO r2 = studentService.renew(manager(), limited.getId(), toLimited);
         assertEquals(Boolean.FALSE, r2.getUnlimited());
-        assertEquals(0, r2.getBefore());
-        assertEquals(20, r2.getAfter());
-        assertEquals(20, r2.getLessonCount());
+        assertLessons(0, r2.getBefore());
+        assertLessons(20, r2.getAfter());
+        assertLessons(20, r2.getLessonCount());
 
         Student after2 = studentMapper.selectById(limited.getId());
         assertFalse(after2.hasUnlimitedCard());
-        assertEquals(20, after2.getLessonCount());
+        assertLessons(20, after2.getLessonCount());
         assertEquals(nextYear, after2.getExpireDate());
 
         List<RenewalRecord> records = renewalMapper.selectList(null);
@@ -142,7 +142,7 @@ class V130FeaturesTest extends ServiceTestBase {
 
         RenewDTO d1 = new RenewDTO();
         d1.setPrice(new BigDecimal("1000.00"));
-        d1.setLessonCount(10);
+        d1.setLessonCount(bd(10));
         d1.setUnlimited(false);
         d1.setExpireDate(LocalDate.now().plusMonths(3));
         studentService.renew(manager(), s1.getId(), d1);
@@ -155,10 +155,10 @@ class V130FeaturesTest extends ServiceTestBase {
 
         // 教练无权查看本月续费明细
         BusinessException ex = assertThrows(BusinessException.class,
-                () -> dashboardService.monthRenewals(coach(coach.getId())));
+                () -> dashboardService.monthRenewals(coach(coach.getId()), null, null));
         assertEquals(403, ex.getCode());
 
-        MonthRenewalOverviewVO overview = dashboardService.monthRenewals(manager());
+        MonthRenewalOverviewVO overview = dashboardService.monthRenewals(manager(), null, null);
         assertEquals(0, new BigDecimal("3500.50").compareTo(overview.getTotalAmount()));
         assertEquals(2, overview.getRenewalCount());
         assertEquals(2, overview.getStudentCount());
@@ -254,7 +254,8 @@ class V130FeaturesTest extends ServiceTestBase {
 
         List<VersionLogVO> logs = versionService.changelog(superAdmin());
         assertTrue(logs.size() >= 4);
-        assertEquals("v1.3.0", logs.get(0).getVersion());
+        // 更新日志的最新一条始终是代码里的当前版本（每次升版本只改常量与 releases.json，不必再改这里）
+        assertEquals(SystemVersionService.CURRENT_VERSION, logs.get(0).getVersion());
         assertTrue(logs.get(0).isCurrent());
 
         // 连续创建 4 次存档，仅保留最近 3 个版本

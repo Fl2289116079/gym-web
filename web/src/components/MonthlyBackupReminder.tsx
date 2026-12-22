@@ -4,8 +4,9 @@
  * - 仅备份全部在册学员数据（Excel）；
  * - 桌面 HTTPS/localhost 环境支持绑定本地建档文件夹直接写入，其余环境自动走浏览器下载，随后回写本月确认记录。
  */
+import { modalWidth } from '@/utils/responsive'
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Button, Modal, Space, Tag, Typography, message } from 'antd'
+import { Alert, Button, Modal, Space, Tag, Typography, message, theme as antdTheme } from 'antd'
 import { FolderOpenOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
 import { backupApi } from '@/api/system'
 import { useAuthStore } from '@/stores/auth'
@@ -22,6 +23,7 @@ import type { MonthlyBackupStatus } from '@/types'
 const { Text } = Typography
 
 export default function MonthlyBackupReminder() {
+  const { token } = antdTheme.useToken()
   const role = useAuthStore((s) => s.user?.role)
   const manager = role === 'SUPER_ADMIN' || role === 'BRANCH_ADMIN'
 
@@ -150,14 +152,14 @@ export default function MonthlyBackupReminder() {
             确认并立即备份
           </Button>,
         ]}
-        width={500}
+        width={modalWidth(500)}
       >
         <Space direction="vertical" size={12} style={{ width: '100%' }}>
           <Text>
             系统每月自动提醒一次备份。本次仅备份全部在册学员数据（当前共 <Text strong>{status.studentCount}</Text> 名，含课时、卡类型、到期时间、积分与所属教练），生成 Excel 文件保存到本机。
           </Text>
           {pickerSupported ? (
-            <div style={{ background: '#FAFAFA', border: '1px solid #F0F0F0', borderRadius: 8, padding: '10px 12px' }}>
+            <div style={{ background: token.colorFillQuaternary, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, padding: '10px 12px' }}>
               <Space wrap align="center" style={{ justifyContent: 'space-between', width: '100%' }}>
                 <div>
                   <Text type="secondary">本地建档文件夹：</Text>

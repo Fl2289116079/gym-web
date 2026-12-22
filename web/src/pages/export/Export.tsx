@@ -31,7 +31,8 @@ export default function Export() {
   const [dirName, setDirName] = useState('')
   const pickerSupported = isDirectoryPickerSupported()
   // 手机窄屏收窄日期选择器（120px：360 宽的手机上起止日期加「至」也能排进一行，不会折成「至」孤悬行尾）
-  const datePickerStyle = useIsMobile() ? { width: 120 } : undefined
+  const isMobile = useIsMobile()
+  const datePickerStyle = isMobile ? { width: 120 } : undefined
 
   const loadBackupStatus = useCallback(() => {
     backupApi.monthlyStatus().then(setBackupStatus).catch(() => undefined)
@@ -113,7 +114,7 @@ export default function Export() {
           size="small"
           title={
             <Space>
-              <SafetyCertificateOutlined style={{ color: '#0066D6' }} />
+              <SafetyCertificateOutlined style={{ color: '#4F6BED' }} />
               <span>月度学员数据本地备份（每月一次）</span>
               {backupStatus && (
                 backupStatus.backedUpThisMonth
@@ -158,7 +159,7 @@ export default function Export() {
               columns={backupColumns}
               dataSource={backupStatus.recentLogs}
               pagination={false}
-              scroll={{ x: 640 }}
+              scroll={isMobile ? { x: 640 } : undefined}
             />
           )}
         </Card>

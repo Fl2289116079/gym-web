@@ -110,7 +110,7 @@ class PointDeductAndListTest extends ServiceTestBase {
         pointService.addManual(manager(), wang.getId(), dto(7, null));
 
         PageParam all = new PageParam();
-        var page = pointService.pageStudents(null, all, manager());
+        var page = pointService.pageStudents(null, null, all, manager());
         assertEquals(3, page.getTotal());
         assertEquals(List.of("陈一", "李三", "王二"),
                 page.getList().stream().map(PointStudentVO::getName).toList(), "按姓名（拼音）排序");
@@ -118,18 +118,18 @@ class PointDeductAndListTest extends ServiceTestBase {
         PageParam small = new PageParam();
         small.setPageSize(2);
         small.setPageNum(2);
-        assertEquals(1, pointService.pageStudents(null, small, manager()).getList().size());
+        assertEquals(1, pointService.pageStudents(null, null, small, manager()).getList().size());
 
         // 检索 + 余额
-        var search = pointService.pageStudents("王", all, manager());
+        var search = pointService.pageStudents("王", null, all, manager());
         assertEquals(1, search.getTotal());
         assertEquals(7, search.getList().get(0).getPointCount());
 
         // 教练只看所带学员；学员角色不可用
-        var coachPage = pointService.pageStudents(null, all, coach(a.getId()));
+        var coachPage = pointService.pageStudents(null, null, all, coach(a.getId()));
         assertEquals(2, coachPage.getTotal());
         assertTrue(coachPage.getList().stream().map(PointStudentVO::getName).toList().contains("陈一"));
         assertEquals(403, assertThrows(BusinessException.class,
-                () -> pointService.pageStudents(null, all, studentUser(chen.getId()))).getCode());
+                () -> pointService.pageStudents(null, null, all, studentUser(chen.getId()))).getCode());
     }
 }

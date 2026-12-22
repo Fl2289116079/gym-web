@@ -13,9 +13,261 @@ body,
   min-height: 100dvh;
 }
 
+/* H5 学员端顶部导航：v1.5.0 加了「约课」后共五项，窄屏下去掉图标、收窄间距，
+   五项在一屏内放得下，不用点「…」才看到约课 */
+@media (max-width: 480px) {
+  .h5-tabs .ant-tabs-tab {
+    margin-inline: 8px !important;
+  }
+  .h5-tabs .ant-tabs-tab-btn .anticon {
+    display: none;
+  }
+}
+
 /* H5 学员端：手机竖屏优先（PRD 4.11） */
 @media (max-width: 480px) {
   body {
     font-size: 14px;
   }
+}
+
+/* ===== v2.0.0 柔和浅色 SaaS 视觉（PRD 5.1）：以下均为装饰层，业务样式不在此 ===== */
+
+/* 管理端内容区底色上的柔和色斑（与登录页同一档浓度，盖在卡片底下形成层次）。
+   挂在 Layout 根元素上、内层 Content 透明——色斑相对屏幕固定，滚动时背景不跟着跑 */
+.content-bg {
+  background:
+    radial-gradient(900px 520px at 88% -12%, rgba(79, 107, 237, 0.14), transparent 62%),
+    radial-gradient(820px 540px at -8% 34%, rgba(138, 92, 246, 0.12), transparent 60%),
+    radial-gradient(760px 500px at 58% 112%, rgba(232, 85, 156, 0.08), transparent 60%),
+    linear-gradient(180deg, #f5f6fb 0%, #f6f7fb 60%);
+}
+
+/* 卡片：大圆角 + 分层软阴影（Emaily 风），代替 antd 默认的无阴影描边卡 */
+.ant-card {
+  box-shadow: 0 1px 2px rgba(38, 46, 82, 0.03), 0 4px 16px rgba(38, 46, 82, 0.05);
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+/* 可点击卡片（工作台指标等）悬浮微升起 */
+.ant-card.card-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(38, 46, 82, 0.06), 0 12px 32px rgba(38, 46, 82, 0.10);
+}
+
+/* 入场动效：每次进入页面，卡片自下而上浮入，同一行的卡片从左到右错峰。
+   fill-mode 用 backwards——动画结束回落到自然样式，悬浮升起（card-lift）不被最后一帧钉住；
+   系统开了「减弱动态效果」时全部停用 */
+@media (prefers-reduced-motion: no-preference) {
+  .ant-card {
+    animation: card-in 0.4s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+  }
+  .ant-row > .ant-col:nth-child(2) > .ant-card { animation-delay: 0.06s; }
+  .ant-row > .ant-col:nth-child(3) > .ant-card { animation-delay: 0.12s; }
+  .ant-row > .ant-col:nth-child(4) > .ant-card { animation-delay: 0.18s; }
+  .ant-row > .ant-col:nth-child(5) > .ant-card { animation-delay: 0.24s; }
+}
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 菜单徽章微动效：悬浮时图标徽章轻微放大，给导航一点「活」的感觉。
+   antd 会把菜单图标的过渡规则一并打到 icon 节点上、优先级更高，这里的过渡声明需要加 !important 才能接管 */
+.ant-menu-item .menu-chip,
+.ant-menu-submenu-title .menu-chip {
+  transition: transform 0.2s ease !important;
+}
+.ant-menu-item:hover .menu-chip,
+.ant-menu-submenu-title:hover .menu-chip {
+  transform: scale(1.12);
+}
+
+/* 菜单/指标的彩色图标徽章：浅底圆角块，内放 antd 图标 */
+.menu-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  font-size: 14px;
+  flex: none;
+}
+
+.stat-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 17px;
+  margin-inline-end: 4px;
+  flex: none;
+}
+
+/* 侧边栏顶部品牌标：蓝紫渐变圆角块 */
+.logo-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  font-size: 17px;
+  color: #fff;
+  background: linear-gradient(135deg, #4f6bed 0%, #8a5cf6 100%);
+  box-shadow: 0 4px 12px rgba(79, 107, 237, 0.35);
+  flex: none;
+}
+
+/* 登录页背景：基色渐变 + 三处缓慢漂移缩放的光斑（光斑元素由 Login.tsx 注入，动画循环 22–34 秒）。
+   z-index: 0 建立堆叠上下文，光斑 z-index: -1 垫在基色之上、卡片之下 */
+.login-bg {
+  position: relative;
+  z-index: 0;
+  overflow: hidden;
+  background: linear-gradient(160deg, #f7f8ff 0%, #eef1fb 48%, #f2f0fb 100%);
+}
+.login-blob {
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  pointer-events: none;
+  /* 用径向渐变自身做柔和衰减，不开 filter: blur（大元素上模糊很吃性能） */
+}
+.login-blob-a {
+  width: 640px;
+  height: 640px;
+  top: -200px;
+  right: -140px;
+  background: radial-gradient(closest-side, rgba(79, 107, 237, 0.25), transparent 72%);
+  animation: blob-a 26s ease-in-out infinite alternate;
+}
+.login-blob-b {
+  width: 680px;
+  height: 680px;
+  top: 22%;
+  left: -260px;
+  background: radial-gradient(closest-side, rgba(138, 92, 246, 0.2), transparent 72%);
+  animation: blob-b 22s ease-in-out infinite alternate;
+}
+.login-blob-c {
+  width: 620px;
+  height: 620px;
+  bottom: -240px;
+  right: 4%;
+  background: radial-gradient(closest-side, rgba(232, 85, 156, 0.16), transparent 72%);
+  animation: blob-c 34s ease-in-out infinite alternate;
+}
+@keyframes blob-a {
+  from { transform: translate(0, 0) scale(1); }
+  to { transform: translate(-130px, 110px) scale(1.16); }
+}
+@keyframes blob-b {
+  from { transform: translate(0, 0) scale(1); }
+  to { transform: translate(170px, -70px) scale(1.14); }
+}
+@keyframes blob-c {
+  from { transform: translate(0, 0) scale(1); }
+  to { transform: translate(-110px, -100px) scale(1.24); }
+}
+/* 系统开了「减弱动态效果」：光斑静止，回退为静态色斑 */
+@media (prefers-reduced-motion: reduce) {
+  .login-blob {
+    animation: none;
+  }
+}
+
+/* ===== 深色模式（v2.0.0，PRD 5.1）：只覆盖 CSS 层的背景类装饰，
+   组件配色由 main.tsx 里的 antd 暗色算法接管；html data-theme 由 Root 按 store 同步 ===== */
+
+/* 深色下的底色与色斑：暗底 + 稍高的光斑浓度（暗色吸收强，浓度不够会看不见） */
+[data-theme='dark'] .content-bg {
+  background:
+    radial-gradient(900px 520px at 88% -12%, rgba(79, 107, 237, 0.20), transparent 62%),
+    radial-gradient(820px 540px at -8% 34%, rgba(138, 92, 246, 0.16), transparent 60%),
+    radial-gradient(760px 500px at 58% 112%, rgba(232, 85, 156, 0.10), transparent 60%),
+    #14161f;
+}
+
+/* 深色下卡片阴影换成黑基（白基阴影在暗底上发灰） */
+[data-theme='dark'] .ant-card {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 16px rgba(0, 0, 0, 0.28);
+}
+[data-theme='dark'] .ant-card.card-lift:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+/* 深色登录页：暗色渐变底，光斑浓度提高 */
+[data-theme='dark'] .login-bg {
+  background: linear-gradient(160deg, #14161f 0%, #171926 48%, #191727 100%);
+}
+[data-theme='dark'] .login-blob-a {
+  background: radial-gradient(closest-side, rgba(79, 107, 237, 0.42), transparent 72%);
+}
+[data-theme='dark'] .login-blob-b {
+  background: radial-gradient(closest-side, rgba(138, 92, 246, 0.34), transparent 72%);
+}
+[data-theme='dark'] .login-blob-c {
+  background: radial-gradient(closest-side, rgba(232, 85, 156, 0.26), transparent 72%);
+}
+
+/* antd 暗色算法只管组件，body 底色要自己跟（H5 等没有背景包装层的页面靠它兜底） */
+[data-theme='dark'] body {
+  background: #141414;
+}
+
+/* ===== v2.1.0 移动端优化（PRD V2.9）：antd-mobile 组件跟随全站主题 ===== */
+
+/* 主色对齐全站蓝紫（PRD 5.1）。antd-mobile 自带深色组挂在 data-prefers-color-scheme，
+   与本项目 data-theme 开关不同源，这里按其深色组复刻一份（主色保持全站蓝紫不跟它的蓝） */
+:root {
+  --adm-color-primary: #4f6bed;
+}
+[data-theme='dark'] {
+  --adm-color-wathet: #0d2543;
+  --adm-color-text: #e6e6e6;
+  --adm-color-text-secondary: #b3b3b3;
+  --adm-color-weak: #808080;
+  --adm-color-light: #4d4d4d;
+  --adm-color-border: #2b2b2b;
+  --adm-color-box: #0a0a0a;
+  --adm-color-background: #1a1a1a;
+  --adm-color-background-body: var(--adm-color-background);
+  --adm-border-color: var(--adm-color-border);
+}
+
+/* 触屏底部 TabBar（管理端 + H5 共用）：底色/描边与管理端顶栏同一套深浅色，
+   固定高度 52px——页面底部预留与消课页操作条让位都按这个值算（MobileTabBar TABBAR_HEIGHT） */
+.gym-tabbar-wrap {
+  background: #ffffff;
+  border-top: 1px solid #eef0f6;
+}
+[data-theme='dark'] .gym-tabbar-wrap {
+  background: #161821;
+  border-top-color: #262a38;
+}
+.gym-tabbar .adm-tab-bar-item {
+  height: 52px;
+  padding: 5px 8px;
+}
+.gym-tabbar .adm-tab-bar-item-icon {
+  font-size: 22px;
+  height: 22px;
+}
+
+/* 「更多」面板与管理端卡片同一套底色（antd-mobile 默认底色偏灰黑，深色下不匹配） */
+.gym-more-popup {
+  background: #ffffff;
+}
+[data-theme='dark'] .gym-more-popup {
+  background: #161821;
 }

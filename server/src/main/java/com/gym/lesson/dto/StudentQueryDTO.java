@@ -20,4 +20,7 @@ public class StudentQueryDTO extends PageParam {
 
     /** 账号状态筛选：null 全部；1 已开通；0 未开通（以 sys_user 的学员账号为准） */
     private Integer accountStatus;
+
+    /** 分馆筛选（v1.5.0，仅超管有效）：分馆长的查询已在数据层限定为本馆 */
+    private Long branchId;
 }

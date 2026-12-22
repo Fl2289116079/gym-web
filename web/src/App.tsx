@@ -14,6 +14,7 @@ import Consume from '@/pages/consume/Consume'
 import Records from '@/pages/records/Records'
 import Points from '@/pages/points/Points'
 import Schedule from '@/pages/schedule/Schedule'
+import ClassDetail from '@/pages/schedule/ClassDetail'
 import Reports from '@/pages/reports/Reports'
 import Export from '@/pages/export/Export'
 import SystemUsers from '@/pages/system/Users'
@@ -21,10 +22,12 @@ import SystemDict from '@/pages/system/Dict'
 import SystemConfig from '@/pages/system/Config'
 import SystemLogs from '@/pages/system/Logs'
 import SystemVersions from '@/pages/system/Versions'
+import SystemBranches from '@/pages/system/Branches'
 import H5Home from '@/pages/h5/Home'
 import H5Records from '@/pages/h5/Records'
 import H5Renewals from '@/pages/h5/Renewals'
 import H5Points from '@/pages/h5/Points'
+import H5Booking from '@/pages/h5/Booking'
 
 const router = createBrowserRouter([
   { path: '/login', element: <Login /> },
@@ -46,6 +49,8 @@ const router = createBrowserRouter([
       { path: '/records', element: <Records /> },
       { path: '/points', element: <Points /> },
       { path: '/schedule', element: <Schedule /> },
+      // 课程详情（v1.5.0）：教练工作台今日课程、课表格子点进来
+      { path: '/schedule/class/:classId', element: <ClassDetail /> },
       { path: '/reports', element: <Reports /> },
       { path: '/export', element: <Export /> },
       { path: '/system/users', element: <SystemUsers /> },
@@ -67,6 +72,14 @@ const router = createBrowserRouter([
           </RequireSuper>
         ),
       },
+      {
+        path: '/system/branches',
+        element: (
+          <RequireSuper>
+            <SystemBranches />
+          </RequireSuper>
+        ),
+      },
     ],
   },
 
@@ -83,6 +96,7 @@ const router = createBrowserRouter([
       { path: '/h5/records', element: <H5Records /> },
       { path: '/h5/renewals', element: <H5Renewals /> },
       { path: '/h5/points', element: <H5Points /> },
+      { path: '/h5/booking', element: <H5Booking /> },
     ],
   },
 

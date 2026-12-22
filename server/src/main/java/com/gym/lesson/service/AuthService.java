@@ -36,8 +36,10 @@ public class AuthService {
     private final OperationLogService logService;
 
     public LoginVO login(LoginDTO dto) {
+        // 已删除的账号行还在（历史记录要显示姓名），登录名已被改写；这里再排除一次是双保险
         SysUser u = userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
-                .eq(SysUser::getUsername, dto.getUsername()));
+                .eq(SysUser::getUsername, dto.getUsername())
+                .eq(SysUser::getIsDeleted, 0));
         // 用户不存在与密码错误统一提示，不泄露账号是否存在
         if (u == null || !BCrypt.checkpw(dto.getPassword(), u.getPassword())) {
             if (u != null) {
@@ -68,6 +70,7 @@ public class AuthService {
         vo.setRole(u.getRole());
         vo.setRealName(u.getRealName());
         vo.setUserId(u.getId());
+        vo.setCoachId(u.getCoachId());
         return vo;
     }
 
@@ -127,7 +130,7 @@ public class AuthService {
      */
     public void resetPassword(Long targetUserId, String newPassword, LoginUser operator) {
         SysUser target = userMapper.selectById(targetUserId);
-        if (target == null) {
+        if (target == null || (target.getIsDeleted() != null && target.getIsDeleted() == 1)) {
             throw BusinessException.bad("目标账号不存在");
         }
         boolean opSuper = RoleConst.SUPER_ADMIN.equals(operator.getRole());

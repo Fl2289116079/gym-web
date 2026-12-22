@@ -1,5 +1,7 @@
 package com.gym.lesson.vo;
 
+import java.math.BigDecimal;
+
 import lombok.Data;
 
 /**
@@ -15,11 +17,11 @@ public class ConsumptionVO {
     private Long coachId;
     private String coachName;
     /** 消课前课时快照（不限次学员为 0，前端不展示） */
-    private Integer beforeCount;
+    private BigDecimal beforeCount;
     /** 消课后课时快照（不限次学员为 0，前端不展示） */
-    private Integer afterCount;
+    private BigDecimal afterCount;
     /** 本次消课数：一次签到扣了几节课；不限次学员为 0 */
-    private Integer lessonCount;
+    private BigDecimal lessonCount;
     /** 该学员是否不限次卡（取学员当前档案）：记录里只显示签到时间，姓名后缀「（不限次）」 */
     private Boolean unlimited;
     private String lessonType;

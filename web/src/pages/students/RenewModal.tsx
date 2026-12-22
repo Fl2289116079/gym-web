@@ -1,5 +1,6 @@
 /** 续费对话框（PRD FR-05 / 4.5）：事务性续费 + 成功反馈。
  *  v1.3.0：续费时无论原先是限次卡还是不限次卡，均可重新选择限次（课时卡）或不限次（半年卡） */
+import { modalWidth } from '@/utils/responsive'
 import { useEffect, useState } from 'react'
 import { Alert, DatePicker, Form, Input, InputNumber, Modal, Radio, message } from 'antd'
 import dayjs from 'dayjs'
@@ -81,7 +82,7 @@ export default function RenewModal(props: { student: Student; onCancel: () => vo
       open
       title={`学员续费 - ${student.name}`}
       onCancel={onCancel}
-      width={440}
+      width={modalWidth(440)}
       destroyOnClose
       onOk={() => form.submit()}
       confirmLoading={loading}
@@ -124,9 +125,10 @@ export default function RenewModal(props: { student: Student; onCancel: () => vo
         {!selectedUnlimited && (
           <Form.Item
             name="lessonCount" label="续费课时 *"
-            rules={[{ required: true, message: '请输入续费课时' }, { type: 'integer', min: 1, message: '续费课时至少 1' }]}
+            rules={[{ required: true, message: '请输入续费课时' }, { type: 'number', min: 0.5, message: '续费课时至少 0.5' }]}
+            extra="按 0.5 递增（如 10、10.5）"
           >
-            <InputNumber min={1} max={9999} style={{ width: '100%' }} />
+            <InputNumber min={0.5} max={9999} step={0.5} style={{ width: '100%' }} />
           </Form.Item>
         )}
         <Form.Item

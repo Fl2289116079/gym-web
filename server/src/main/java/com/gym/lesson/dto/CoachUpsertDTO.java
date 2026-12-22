@@ -22,4 +22,7 @@ public class CoachUpsertDTO {
     private String initialPassword;
 
     private String remark;
+
+    /** 所属分馆（v1.5.0，仅超管新建时可指定）；不传取操作人的分馆 */
+    private Long branchId;
 }

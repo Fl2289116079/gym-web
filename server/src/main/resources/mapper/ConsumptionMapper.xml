@@ -2,18 +2,34 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.gym.lesson.mapper.ConsumptionRecordMapper">
 
-    <!-- 查询条件复用片段：q 为 RecordQueryDTO，scopeCoachId 为数据范围注入字段 -->
+    <!-- 查询条件复用片段：q 为 RecordQueryDTO，scopeCoachId / 阈值为数据范围与预警口径的服务层注入字段 -->
     <sql id="recordWhere">
         WHERE 1=1
         <if test="q.studentId != null">AND cr.student_id = #{q.studentId}</if>
         <!-- 学员姓名模糊匹配（v1.2.0）：仍受下方 scopeCoachId / studentId 约束，教练检索不到非所带学员 -->
         <if test="q.studentName != null and q.studentName != ''">AND s.name LIKE CONCAT('%', #{q.studentName}, '%')</if>
         <if test="q.coachId != null">AND cr.coach_id = #{q.coachId}</if>
+        <!-- 所属教练（v1.4.0）：学员当前归属该教练即命中，不区分这次消课由谁发起。
+             名下学员以 student_coach 关系表为准；student.coach_id 是主教练，兼容没有回填关系的数据 -->
+        <if test="q.ownerCoachId != null">
+            AND (EXISTS (SELECT 1 FROM student_coach sc WHERE sc.student_id = s.id AND sc.coach_id = #{q.ownerCoachId})
+                 OR s.coach_id = #{q.ownerCoachId})
+        </if>
         <if test="q.project != null and q.project != ''">AND cr.project = #{q.project}</if>
         <if test="q.source != null and q.source != ''">AND cr.source = #{q.source}</if>
         <if test="q.startTime != null">AND cr.consume_time &gt;= #{q.startTime}</if>
         <if test="q.endTime != null">AND cr.consume_time &lt; #{q.endTime}</if>
-        <if test="q.scopeCoachId != null">AND s.coach_id = #{q.scopeCoachId}</if>
+        <!-- 仅预警学员（v1.4.0 检索目录）：按学员当前状态判定，与学员列表「仅显示预警学员」同口径。
+             阈值与截止日期由服务层按当前配置算好传入，SQL 里不写死数字，也不依赖数据库日期函数 -->
+        <if test="q.alertOnly != null and q.alertOnly">
+            AND ((s.unlimited = 0 AND s.lesson_count &lt;= #{q.lowLessonThreshold})
+                 OR s.expire_date &lt;= #{q.nearExpireDeadline})
+        </if>
+        <!-- 数据范围：教练只见所带学员（v1.4.0 起学员可归属多名教练，在归属集合里即可） -->
+        <if test="q.scopeCoachId != null">
+            AND (EXISTS (SELECT 1 FROM student_coach sc WHERE sc.student_id = s.id AND sc.coach_id = #{q.scopeCoachId})
+                 OR s.coach_id = #{q.scopeCoachId})
+        </if>
     </sql>
 
     <sql id="recordSelect">

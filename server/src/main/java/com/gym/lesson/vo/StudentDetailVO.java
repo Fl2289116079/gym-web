@@ -1,5 +1,7 @@
 package com.gym.lesson.vo;
 
+import java.math.BigDecimal;
+
 import lombok.Data;
 
 import java.util.List;
@@ -15,7 +17,7 @@ public class StudentDetailVO {
     /** 续费累计小结（沿用单机版） */
     private Integer renewalCount;
     private String renewalTotalPrice;
-    private Integer renewalTotalLessons;
+    private BigDecimal renewalTotalLessons;
 
     /** 最近消课记录（第一页，pageSize 由服务层控制） */
     private PageRecords recentRecords;

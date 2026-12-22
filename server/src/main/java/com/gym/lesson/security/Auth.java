@@ -30,7 +30,7 @@ public class Auth {
         }
         // 会话缓存丢失：回源重建（账号被停用/删除时抛出登录失效）
         SysUser u = userMapper.selectById(StpUtil.getLoginIdAsLong());
-        if (u == null || u.getStatus() == 0) {
+        if (u == null || u.getStatus() == 0 || (u.getIsDeleted() != null && u.getIsDeleted() == 1)) {
             StpUtil.logout();
             throw unauthorized();
         }

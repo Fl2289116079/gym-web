@@ -1,15 +1,18 @@
 /** 积分栏目（PRD FR-15，v1.2.0 新增独立菜单）：学员按姓名排序、可按姓名检索，点击学员查看积分余额与增减记录。
- *  v1.3.0：新增自定义快捷设置，配置后显示在积分页面，选中学员后点击即可一键增减积分。 */
+ *  v1.3.0：新增自定义快捷设置，配置后显示在积分页面，选中学员后点击即可一键增减积分。
+ *  v1.5.0：数据按分馆隔离——分馆长只看本馆学员；超管看全部，分馆多于一个时可按分馆切换，列表带分馆来源。 */
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Card, Col, Empty, Input, Row, Space, Table, Tag, Typography, message } from 'antd'
+import { Button, Card, Col, Empty, Input, Row, Select, Space, Table, Tag, Typography, message, theme as antdTheme } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { SettingOutlined, SwapOutlined, ThunderboltOutlined } from '@ant-design/icons'
-import { pointsApi } from '@/api/system'
+import { branchApi, pointsApi } from '@/api/system'
 import { studentApi } from '@/api/students'
 import { useAuthStore } from '@/stores/auth'
 import { fmtDateTime, fmtDelta } from '@/utils/format'
+import { useIsTouchDevice } from '@/utils/device'
+import { NO_COACH_COLOR, NO_COACH_LABEL, POINT_COLOR, hasNoCoach } from '@/utils/constants'
 import { POINT_TYPE_LABEL } from '@/types'
-import type { PointLog, PointPreset, PointStudent, PointType } from '@/types'
+import type { Branch, PointLog, PointPreset, PointStudent, PointType } from '@/types'
 import PointChangeModal from './PointChangeModal'
 import PointPresetModal from './PointPresetModal'
 
@@ -17,8 +20,12 @@ const { Text } = Typography
 const PAGE_SIZE = 20
 
 export default function Points() {
+  const { token } = antdTheme.useToken()
   const role = useAuthStore((s) => s.user?.role)
   const manager = role === 'SUPER_ADMIN' || role === 'BRANCH_ADMIN'
+  const isSuper = role === 'SUPER_ADMIN'
+  // 触屏设备学员表加最小横向宽度，避免五列在手机上挤成竖排文字（PRD V2.9）
+  const isTouch = useIsTouchDevice()
 
   const [rows, setRows] = useState<PointStudent[]>([])
   const [total, setTotal] = useState(0)
@@ -33,11 +40,20 @@ export default function Points() {
   const [presets, setPresets] = useState<PointPreset[]>([])
   const [applyingPresetId, setApplyingPresetId] = useState<number | null>(null)
   const [logVersion, setLogVersion] = useState(0)
+  // 超管按分馆切换（v1.5.0）；只有一个分馆时不显示
+  const [branchId, setBranchId] = useState<number | undefined>()
+  const [branches, setBranches] = useState<Branch[]>([])
+
+  useEffect(() => {
+    if (isSuper) branchApi.list().then(setBranches).catch(() => undefined)
+  }, [isSuper])
+
+  const branchName = (id?: number | null) => branches.find((b) => String(b.id) === String(id ?? ''))?.name
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const data = await pointsApi.students(keyword || undefined, pageNum, PAGE_SIZE)
+      const data = await pointsApi.students(keyword || undefined, pageNum, PAGE_SIZE, isSuper ? branchId : undefined)
       setRows(data.list)
       setTotal(data.total)
     } catch {
@@ -45,7 +61,7 @@ export default function Points() {
     } finally {
       setLoading(false)
     }
-  }, [keyword, pageNum])
+  }, [keyword, pageNum, branchId, isSuper])
 
   const loadPresets = useCallback(async () => {
     try {
@@ -100,37 +116,62 @@ export default function Points() {
     {
       title: '姓名', dataIndex: 'name', width: 110,
       render: (v: string, r) => (
-        <Text strong={current?.studentId === r.studentId} style={current?.studentId === r.studentId ? { color: '#0066D6' } : undefined}>{v}</Text>
+        <Text strong={current?.studentId === r.studentId} style={current?.studentId === r.studentId ? { color: '#4F6BED' } : undefined}>{v}</Text>
       ),
     },
     { title: '项目', dataIndex: 'project', width: 90 },
-    { title: '所属教练', dataIndex: 'coachName', width: 90, render: (v: string | null) => v ?? '未分配' },
+    {
+      // 学员可归属多名教练（v1.4.0）；没有教练的学员（教练账号被删除后释放）蓝色显示「未设置」
+      title: '所属教练', dataIndex: 'coachName', width: 110, ellipsis: true,
+      render: (v: string | null, r) => (
+        hasNoCoach(r) ? <Text style={{ color: NO_COACH_COLOR }}>{NO_COACH_LABEL}</Text> : v ?? '-'
+      ),
+    },
+    ...(isSuper
+      ? [{
+          title: '分馆', dataIndex: 'branchId', width: 90, ellipsis: true,
+          render: (v: number | null | undefined) => branchName(v) ?? '-',
+        } as ColumnsType<PointStudent>[number]]
+      : []),
     {
       title: '积分', dataIndex: 'pointCount', width: 80,
-      render: (v: number) => <Text strong style={{ color: '#D48806' }}>{v}</Text>,
+      render: (v: number) => <Text strong style={{ color: POINT_COLOR }}>{v}</Text>,
     },
   ]
 
   return (
-    <Row gutter={16}>
+    <Row gutter={12}>
       <Col xs={24} lg={9}>
         <Card
           title="学员积分"
           styles={{ body: { paddingTop: 12 } }}
           extra={<Text type="secondary">共 {total} 名学员</Text>}
         >
-          <Input.Search
-            placeholder="按学员姓名检索"
-            allowClear
-            style={{ marginBottom: 12 }}
-            onSearch={(v) => { setKeyword(v.trim()); setPageNum(1) }}
-          />
+          <Space size={8} style={{ marginBottom: 12, display: 'flex' }} wrap>
+            {isSuper && branches.length > 1 && (
+              <Select
+                style={{ width: 120 }}
+                placeholder="全部分馆"
+                allowClear
+                value={branchId}
+                onChange={(v) => { setBranchId(v); setPageNum(1) }}
+                options={branches.map((b) => ({ label: b.name, value: b.id }))}
+              />
+            )}
+            <Input.Search
+              placeholder="按学员姓名检索"
+              allowClear
+              style={{ flex: 1, minWidth: 160 }}
+              onSearch={(v) => { setKeyword(v.trim()); setPageNum(1) }}
+            />
+          </Space>
           <Table
             rowKey="studentId"
             size="small"
             loading={loading}
             columns={columns}
             dataSource={rows}
+            scroll={isTouch ? { x: 460 } : undefined}
             pagination={{
               current: pageNum,
               pageSize: PAGE_SIZE,
@@ -169,7 +210,7 @@ export default function Points() {
           ) : (
             <>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 12 }}>
-                <span style={{ fontSize: 32, fontWeight: 700, color: '#D48806', lineHeight: 1 }}>{balance}</span>
+                <span style={{ fontSize: 32, fontWeight: 700, color: POINT_COLOR, lineHeight: 1 }}>{balance}</span>
                 <Text type="secondary">积分</Text>
                 <Tag style={{ marginLeft: 8 }}>{current.project}</Tag>
               </div>
@@ -178,15 +219,15 @@ export default function Points() {
               {(presets.length > 0 || manager) && (
                 <div
                   style={{
-                    background: '#FAFAFA',
-                    border: '1px solid #F0F0F0',
+                    background: token.colorFillQuaternary,
+                    border: `1px solid ${token.colorBorderSecondary}`,
                     borderRadius: 8,
                     padding: '10px 12px',
                     marginBottom: 14,
                   }}
                 >
                   <Space size={6} style={{ marginBottom: presets.length ? 8 : 0 }} wrap>
-                    <ThunderboltOutlined style={{ color: '#D48806' }} />
+                    <ThunderboltOutlined style={{ color: POINT_COLOR }} />
                     <Text type="secondary" style={{ fontSize: 12 }}>快捷增减（点击即生效）：</Text>
                     {presets.length === 0 && (
                       <Text type="secondary" style={{ fontSize: 12 }}>

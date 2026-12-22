@@ -1,4 +1,5 @@
 /** 课时调整对话框（PRD FR-06 / 4.6）：原因必填 + 留痕 + 禁负数 */
+import { modalWidth } from '@/utils/responsive'
 import { useEffect, useState } from 'react'
 import { Alert, Form, Input, InputNumber, Modal, message } from 'antd'
 import { studentApi } from '@/api/students'
@@ -50,7 +51,7 @@ export default function AdjustModal(props: { student: Student; onCancel: () => v
       onCancel={onCancel}
       onOk={() => form.submit()}
       confirmLoading={loading}
-      width={420}
+      width={modalWidth(420)}
       destroyOnClose
     >
       <Alert
@@ -61,10 +62,10 @@ export default function AdjustModal(props: { student: Student; onCancel: () => v
       <Form form={form} layout="vertical" onFinish={onFinish}>
         <Form.Item
           name="delta" label="调整课时数（±）*"
-          extra="正数增加，负数扣减；调整后不得为负数"
-          rules={[{ required: true, message: '请输入调整课时数' }, { type: 'integer' }]}
+          extra="正数增加，负数扣减；按 0.5 递增（如 +1.5、-1）；调整后不得为负数"
+          rules={[{ required: true, message: '请输入调整课时数' }, { type: 'number' }]}
         >
-          <InputNumber style={{ width: '100%' }} placeholder="如 3 或 -2" />
+          <InputNumber step={0.5} style={{ width: '100%' }} placeholder="如 1.5 或 -1" />
         </Form.Item>
         <Form.Item
           name="reason" label="调整原因 *"

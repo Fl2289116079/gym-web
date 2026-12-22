@@ -4,7 +4,7 @@
 
 ## 技术栈
 
-- 前端：React 18 + TypeScript + Ant Design 5 + Vite
+- 前端：React 18 + TypeScript + Ant Design 5（管理端桌面）+ antd-mobile 5（移动端形态）+ Vite
 - 后端：Java 17 + Spring Boot 3.2 + MyBatis-Plus + Sa-Token
 - 数据库：MySQL 8
 
@@ -40,6 +40,9 @@ DB_PASSWORD=你的密码 mvn spring-boot:run   # 首启自动写入字典/阈值
 
 # 单元测试（H2 内存库，无需 MySQL）
 cd server && mvn test
+
+# 提示：本机（macOS）未装全局 JDK/Maven 时，用便携工具链跑（完整命令见 AGENTS.md §8.1）：
+# JAVA_HOME=<便携 JDK17 目录> <便携 mvn 路径> test -Dmaven.repo.local=<本地仓库>
 ```
 
 初始账号（生产环境用环境变量覆盖；系统不强制首登改密，可登录后点右上角钥匙图标自行修改）：超级管理员 `13800000000 / admin123`，演示分馆长 `13900000000 / admin123`。完整命令见 `AGENTS.md` §8。
@@ -47,6 +50,7 @@ cd server && mvn test
 ## 页面一览
 
 - 管理端（按角色菜单）：登录 / 工作台看板 / 学员管理 / 教练管理 / 消课签到（批量消课）/ 消课记录 / 排课 / 积分 / 汇总报表 / 数据导出 / 系统管理（账号、字典、阈值、日志——日志仅超管）
-- 学员端 H5（手机竖屏，账号为学员姓名）：首页（剩余课时或半年卡不限次、积分）/ 消课记录 / 续费记录 / 积分记录
+- 学员端 H5（手机竖屏，账号为学员姓名）：首页（剩余课时或半年卡不限次、积分、课程内容）/ 消课记录 / 续费记录 / 积分记录 / 约课
+- 移动端（v2.1.0 起）：系统按登录设备自动分流——手机/平板上管理端为底部 TabBar + 卡片列表、学员端为底部 TabBar + 下拉刷新，电脑上保持桌面布局不变；同一账号两端功能一致。排障或在电脑上预览可在浏览器控制台执行 `localStorage.setItem('gym-device-override','mobile'|'pc')` 后刷新
 
 > AI生成

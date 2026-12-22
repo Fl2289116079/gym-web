@@ -15,5 +15,5 @@ public class RenewalReportVO {
     /** 续费金额合计 */
     private BigDecimal amount;
     /** 新增课时合计 */
-    private int lessonTotal;
+    private BigDecimal lessonTotal;
 }

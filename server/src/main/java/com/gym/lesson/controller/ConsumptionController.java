@@ -3,16 +3,19 @@ package com.gym.lesson.controller;
 import com.gym.lesson.common.PageResult;
 import com.gym.lesson.common.Result;
 import com.gym.lesson.dto.BatchConsumeDTO;
+import com.gym.lesson.dto.RecordLeaveDTO;
 import com.gym.lesson.dto.RecordQueryDTO;
 import com.gym.lesson.security.Auth;
 import com.gym.lesson.security.LoginUser;
 import com.gym.lesson.service.ConsumptionService;
+import com.gym.lesson.service.ScheduleBookingService;
 import com.gym.lesson.vo.ConsumeResultVO;
 import com.gym.lesson.vo.ConsumptionVO;
 import com.gym.lesson.vo.PrecheckItemVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,6 +30,7 @@ import java.util.List;
 public class ConsumptionController {
 
     private final ConsumptionService consumptionService;
+    private final ScheduleBookingService scheduleBookingService;
     private final Auth auth;
 
     /** 消课前预检（确认弹窗数据：当日已消课次数、预警标记、是否可消、是否不限次） */
@@ -55,5 +59,15 @@ public class ConsumptionController {
     public Result<Long> today() {
         LoginUser op = auth.current();
         return Result.ok(consumptionService.todayCount(op));
+    }
+
+    /**
+     * 消课记录页补记请假（v1.10.0，V1.10.0 需求文档）：对自动签到产生的记录直接点请假，
+     * 退回当时扣的课时与积分、删除该条记录、课次名单改记请假。教练限所带学员，管理侧按分馆。
+     */
+    @PostMapping("/{id}/leave")
+    public Result<String> leaveRecord(@PathVariable Long id, @Valid @RequestBody(required = false) RecordLeaveDTO dto) {
+        LoginUser op = auth.current();
+        return Result.ok(scheduleBookingService.leaveByRecord(op, id, dto == null ? null : dto.getReason()));
     }
 }

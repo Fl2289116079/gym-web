@@ -1,7 +1,7 @@
 package com.gym.lesson.dto;
 
 import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
@@ -19,8 +19,9 @@ public class RenewDTO {
     @DecimalMin(value = "0", message = "续费价格不能为负数")
     private BigDecimal price;
 
-    @Min(value = 1, message = "续费课时数至少为 1")
-    private Integer lessonCount;
+    @DecimalMin(value = "0.5", message = "续费课时数至少为 0.5")
+    @Digits(integer = 4, fraction = 1, message = "续费课时数最多一位小数")
+    private BigDecimal lessonCount;
 
     /** 目标卡类型（v1.3.0）：true=不限次 false=限次；不传时保持学员原卡类型 */
     private Boolean unlimited;

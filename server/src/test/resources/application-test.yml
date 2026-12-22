@@ -17,3 +17,8 @@ sa-token:
 logging:
   level:
     root: warn
+
+gym:
+  # 单测不触发定时自动签到：需要时在用例里直接调 ScheduleAutoSignService#signDueLessons
+  auto-sign:
+    enabled: false

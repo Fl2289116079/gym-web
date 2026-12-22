@@ -28,17 +28,24 @@ public class OperationLogService {
 
     /** 记录操作（登录后调用） */
     public void record(LoginUser operator, String action, String target, String detail) {
-        insert(operator.getId(), operator.getRealName(), action, target, detail);
+        insert(operator.getId(), operator.getRealName(), action, target, detail,
+                operator.getBranchId() == null ? com.gym.lesson.security.BranchScope.of(operator) : operator.getBranchId());
     }
 
     /** 记录登录环节事件（此时可能尚未形成登录态），operator 为目标账号实体 */
     public void recordLoginUser(com.gym.lesson.entity.SysUser u, String action,
                                 String target, String detail) {
-        insert(u.getId(), u.getRealName(), action, target, detail);
+        // 登录请求不带分馆数据范围，分馆要从账号上取，否则别的分馆的登录日志会记到第一个分馆
+        insert(u.getId(), u.getRealName(), action, target, detail, u.getBranchId());
+    }
+
+    /** 系统自动动作（没有登录人）：@param branchId 该动作所属分馆，可空 */
+    public void recordSystem(Long branchId, String operatorName, String action, String target, String detail) {
+        insert(null, operatorName, action, target, detail, branchId);
     }
 
     private void insert(Long operatorId, String realName, String action,
-                        String target, String detail) {
+                        String target, String detail, Long branchId) {
         try {
             OperationLog l = new OperationLog();
             l.setOperatorId(operatorId);
@@ -47,6 +54,7 @@ public class OperationLogService {
             l.setTarget(target == null ? "" : target);
             l.setDetail(detail == null ? "" : detail);
             l.setIp(currentIp());
+            l.setBranchId(branchId);
             logMapper.insert(l);
         } catch (Exception ignored) {
             // 日志失败不影响主流程
