@@ -264,14 +264,21 @@ body,
   height: 22px;
 }
 
-/* 「更多」面板与管理端卡片同一套底色（antd-mobile 默认底色偏灰黑，深色下不匹配）。
-   顶部两角统一圆角（v2.1.1：原来内联单设 borderRadius 被内容溢出削角，左圆右直），
-   overflow hidden 把内容裁进圆角内 */
+/* 「更多」面板（v2.1.2）：fixed 弹层本体透明，圆角白面板画在内部普通 div（.gym-more-sheet）上——
+   部分移动内核对 fixed 层自身的背景圆角渲染不可靠（真机出现过「左圆右直」），
+   普通流元素的圆角全平台一致；overflow hidden 把格子内容裁进圆角 */
 .gym-more-popup {
+  background: transparent;
+}
+.gym-more-sheet {
   background: #ffffff;
   border-radius: 16px 16px 0 0;
   overflow: hidden;
+  /* 对合成层强制生效的圆角裁剪兜底（部分移动内核 fixed 背景圆角渲染不可靠；
+     不支持 clip-path 的内核忽略这条、退回上面的 border-radius） */
+  -webkit-clip-path: inset(0 round 16px 16px 0 0);
+  clip-path: inset(0 round 16px 16px 0 0);
 }
-[data-theme='dark'] .gym-more-popup {
+[data-theme='dark'] .gym-more-sheet {
   background: #161821;
 }

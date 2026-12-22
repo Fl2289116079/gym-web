@@ -75,49 +75,52 @@ export default function MobileTabBar({ items }: { items: MobileMenuItem[] }) {
         visible={moreOpen}
         onMaskClick={() => setMoreOpen(false)}
         bodyClassName="gym-more-popup"
-        bodyStyle={{ padding: '16px 16px 0' }}
       >
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(4, 1fr)',
-            gap: '14px 8px',
-            paddingBottom: 14,
-          }}
-        >
-          {more.map((i) => (
-            <div
-              key={i.key}
-              onClick={() => go(i.key)}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 6,
-                cursor: 'pointer',
-                fontSize: 12,
-                color: 'var(--adm-color-text)',
-              }}
-            >
-              {/* 「更多」格子用与侧边菜单同源的彩色图标徽章；未配色的用中性灰底兜底 */}
-              <span
-                className="menu-chip"
+        {/* 圆角白面板做在内部普通 div 上（gym-more-sheet）：部分移动内核（微信 X5 / 旧 WKWebView）
+            对 fixed 定位层自身的背景圆角渲染不可靠——真机上出现「左圆右直」；普通流元素的圆角全平台一致 */}
+        <div className="gym-more-sheet">
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(4, 1fr)',
+              gap: '14px 8px',
+              padding: '16px 16px 14px',
+            }}
+          >
+            {more.map((i) => (
+              <div
+                key={i.key}
+                onClick={() => go(i.key)}
                 style={{
-                  width: 40,
-                  height: 40,
-                  fontSize: 18,
-                  borderRadius: 11,
-                  background: i.chipBg ?? (dark ? 'rgba(148, 163, 184, 0.18)' : '#EEF1F6'),
-                  color: i.chipFg,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 6,
+                  cursor: 'pointer',
+                  fontSize: 12,
+                  color: 'var(--adm-color-text)',
                 }}
               >
-                {i.icon}
-              </span>
-              {i.label}
-            </div>
-          ))}
+                {/* 「更多」格子用与侧边菜单同源的彩色图标徽章；未配色的用中性灰底兜底 */}
+                <span
+                  className="menu-chip"
+                  style={{
+                    width: 40,
+                    height: 40,
+                    fontSize: 18,
+                    borderRadius: 11,
+                    background: i.chipBg ?? (dark ? 'rgba(148, 163, 184, 0.18)' : '#EEF1F6'),
+                    color: i.chipFg,
+                  }}
+                >
+                  {i.icon}
+                </span>
+                {i.label}
+              </div>
+            ))}
+          </div>
+          <SafeArea position="bottom" />
         </div>
-        <SafeArea position="bottom" />
       </Popup>
     </>
   )
