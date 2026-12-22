@@ -2,6 +2,7 @@
  *  v1.4.0：点教练姓名看详情（今日课程 / 当月消课 / 续费 / 所属学员）；指派可在原归属上增减（一名学员可多名教练）；
  *  超管可删除教练（需超管登录密码），名下学员全部释放并在学员管理里标蓝色。
  *  v1.5.0：数据按分馆隔离——分馆长只看本馆教练；超管看全部，分馆多于一个时可按分馆筛选、新建教练时指定分馆 */
+import { modalWidth } from '@/utils/responsive'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Button, Checkbox, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography, message,
@@ -337,7 +338,7 @@ export default function Coaches() {
         onOk={doAssign}
         confirmLoading={assigning}
         okText="确认指派"
-        width={680}
+        width={modalWidth(680)}
         destroyOnClose
       >
         <Space direction="vertical" size={12} style={{ width: '100%' }}>

@@ -3,6 +3,7 @@
  *  整份文件原子：任意一行有错则一行都不导入，错误按行列出；
  *  重复学员（姓名+手机号码）按覆盖更新处理：只更新文件里填了的字段。
  *  超管导入时须先选目标分馆；分馆长固定本馆。 */
+import { modalWidth } from '@/utils/responsive'
 import { useState } from 'react'
 import { Alert, Button, Modal, Select, Space, Table, Typography, Upload, message } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
@@ -77,7 +78,7 @@ export default function StudentImportModal(props: {
     <Modal
       open
       title="导入学员"
-      width={720}
+      width={modalWidth(720)}
       onCancel={props.onCancel}
       footer={
         // 出错或已完成时不再重复提交同一份文件：先「重新选择」

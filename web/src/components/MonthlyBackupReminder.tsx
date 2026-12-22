@@ -4,6 +4,7 @@
  * - 仅备份全部在册学员数据（Excel）；
  * - 桌面 HTTPS/localhost 环境支持绑定本地建档文件夹直接写入，其余环境自动走浏览器下载，随后回写本月确认记录。
  */
+import { modalWidth } from '@/utils/responsive'
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, Button, Modal, Space, Tag, Typography, message, theme as antdTheme } from 'antd'
 import { FolderOpenOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
@@ -151,7 +152,7 @@ export default function MonthlyBackupReminder() {
             确认并立即备份
           </Button>,
         ]}
-        width={500}
+        width={modalWidth(500)}
       >
         <Space direction="vertical" size={12} style={{ width: '100%' }}>
           <Text>

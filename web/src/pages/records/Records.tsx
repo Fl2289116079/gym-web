@@ -22,7 +22,9 @@ import { exportApi } from '@/api/system'
 import { useAuthStore } from '@/stores/auth'
 import { useDictStore } from '@/stores/dict'
 import { fmtDateTime, idParam } from '@/utils/format'
+import { useIsTouchDevice } from '@/utils/device'
 import { SOURCE_LABEL, type Coach, type Consumption, type ConsumptionQuery } from '@/types'
+import RecordCardList from './RecordCardList'
 
 const { Text } = Typography
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
@@ -100,6 +102,8 @@ export default function Records() {
   const role = useAuthStore((s) => s.user?.role)
   // 教练相关筛选只给管理侧：/coaches 对教练是 403，教练页（「消课记录」）不能请求它
   const manager = role === 'SUPER_ADMIN' || role === 'BRANCH_ADMIN'
+  // 触屏设备 = 移动端形态：卡片列表替代表格（PRD V2.9 附录 C）
+  const isTouch = useIsTouchDevice()
   const dict = useDictStore()
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -287,8 +291,9 @@ export default function Records() {
     current: pageNum,
     pageSize,
     total,
-    showSizeChanger: true,
-    showTotal: (t) => `共 ${t} 条消课记录`,
+    showSizeChanger: !isTouch,
+    showTotal: isTouch ? undefined : (t) => `共 ${t} 条消课记录`,
+    simple: isTouch || undefined,
     onChange: (p, s) => { setPageNum(p); setPageSize(s) },
   }
 
@@ -409,22 +414,36 @@ export default function Records() {
         {(mode === 'search' || !isToday) && <Button onClick={reset}>返回今天</Button>}
       </Space>
 
-      <Table
-        rowKey="id"
-        size="middle"
-        loading={loading}
-        columns={columns}
-        dataSource={rows}
-        pagination={
-          mode === 'search'
-            ? searchPagination
-            : total > DAY_PAGE_SIZE
-              ? { current: pageNum, pageSize: DAY_PAGE_SIZE, total, onChange: (p) => setPageNum(p) }
-              : false
-        }
-        locale={{ emptyText: mode === 'day' ? `${browseDate.format('YYYY-MM-DD')} 暂无消课记录` : '暂无符合条件的消课记录' }}
-        scroll={{ x: 1290 }}
-      />
+      {isTouch ? (
+        <RecordCardList
+          rows={rows}
+          loading={loading}
+          pagination={
+            mode === 'search'
+              ? searchPagination
+              : { current: pageNum, pageSize: DAY_PAGE_SIZE, total, onChange: (p) => setPageNum(p) }
+          }
+          leavingId={leavingId}
+          onLeave={leaveRecord}
+        />
+      ) : (
+        <Table
+          rowKey="id"
+          size="middle"
+          loading={loading}
+          columns={columns}
+          dataSource={rows}
+          pagination={
+            mode === 'search'
+              ? searchPagination
+              : total > DAY_PAGE_SIZE
+                ? { current: pageNum, pageSize: DAY_PAGE_SIZE, total, onChange: (p) => setPageNum(p) }
+                : false
+          }
+          locale={{ emptyText: mode === 'day' ? `${browseDate.format('YYYY-MM-DD')} 暂无消课记录` : '暂无符合条件的消课记录' }}
+          scroll={{ x: 1290 }}
+        />
+      )}
 
       {/* 按天翻页（v1.3.0）：默认打开只显示当天，下方左右翻页，一页一天；可直接选日期跳转 */}
       {mode === 'day' && (

@@ -61,9 +61,10 @@ export default function SystemLogs() {
       title="操作日志"
       tools={
         <>
-          <DatePicker size="small" value={start} onChange={(v) => v && setStart(v)} format="YYYY-MM-DD" />
+          {/* 窄屏日期选择器收窄（同 Reports/Export 口径），避免「至」孤行 */}
+          <DatePicker size="small" style={isMobile ? { width: 128 } : undefined} value={start} onChange={(v) => v && setStart(v)} format="YYYY-MM-DD" />
           <span>至</span>
-          <DatePicker size="small" value={end} onChange={(v) => v && setEnd(v)} format="YYYY-MM-DD" />
+          <DatePicker size="small" style={isMobile ? { width: 128 } : undefined} value={end} onChange={(v) => v && setEnd(v)} format="YYYY-MM-DD" />
           <Button size="small" icon={<ReloadOutlined />} onClick={() => { setPageNum(1); load() }}>查询</Button>
         </>
       }

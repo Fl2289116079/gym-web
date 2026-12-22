@@ -11,10 +11,13 @@ import { ReloadOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { consumptionApi, studentApi } from '@/api/students'
 import { useDictStore } from '@/stores/dict'
+import { useThemeStore } from '@/stores/theme'
 import { getAlerts, alertTags, alertRowStyle, lessonLabel, useThreshold } from '@/utils/alert'
 import { NO_COACH_COLOR, hasNoCoach } from '@/utils/constants'
 import { fmtDate } from '@/utils/format'
-import { useIsMobile } from '@/utils/responsive'
+import { modalWidth } from '@/utils/responsive'
+import { useIsTouchDevice } from '@/utils/device'
+import { TABBAR_OFFSET } from '@/components/MobileTabBar'
 import PageCard from '@/components/PageCard'
 import type { ConsumeItem, ConsumePrecheckItem, ConsumeResult, Student, StudentLeaveResult } from '@/types'
 
@@ -25,7 +28,10 @@ const isHalfStep = (n: number) => Math.round(n * 2) === n * 2
 
 export default function Consume() {
   const dict = useDictStore()
-  const isMobile = useIsMobile()
+  // 移动端形态（底部常驻操作条、隐藏卡内大按钮）按设备判定：平板横屏也是触屏设备（PRD V2.9）
+  const isTouch = useIsTouchDevice()
+  const dark = useThemeStore((s) => s.mode) === 'dark'
+  const confirmModalWidth = modalWidth(420)
   const threshold = useThreshold()
   const [students, setStudents] = useState<Student[]>([])
   const [selected, setSelected] = useState<Student[]>([])
@@ -181,7 +187,7 @@ export default function Consume() {
   ]
 
   return (
-    <div style={isMobile ? { paddingBottom: 64 } : undefined}>
+    <div style={isTouch ? { paddingBottom: 64 } : undefined}>
       <Row gutter={12}>
         {/* 左侧：学员列表（多选），对齐单机版左区 */}
         <Col xs={24} lg={14}>
@@ -224,7 +230,7 @@ export default function Consume() {
               onRow={(r) => ({
                 style: alertRowStyle(getAlerts(r.lessonCount, r.expireDate, threshold, r.unlimited), r.lessonCount, r.unlimited),
               })}
-              scroll={isMobile ? { x: 660 } : undefined}
+              scroll={isTouch ? { x: 660 } : undefined}
             />
             <Space style={{ padding: 8 }}>
               {/* 全选只勾选可消课的学员：不限次学员与课时 > 0 的学员 */}
@@ -284,8 +290,8 @@ export default function Consume() {
               style={{ marginTop: 12 }}
               message={`今日已消课：${todayCount} 人次`}
             />
-            {/* 手机窄屏的「批量消课」按钮改为底部常驻操作条（见下方），这里不再重复 */}
-            {!isMobile && (
+            {/* 移动端形态的「批量消课」按钮改为底部常驻操作条（见下方），这里不再重复 */}
+            {!isTouch && (
               <Button
                 type="primary"
                 size="large"
@@ -300,18 +306,19 @@ export default function Consume() {
         </Col>
       </Row>
 
-      {/* 手机窄屏：选中清单排在整页学员列表下方，勾选学员后要滑过整页才够得着按钮 → 底部常驻操作条 */}
-      {isMobile && selected.length > 0 && (
+      {/* 移动端形态：选中清单排在整页学员列表下方，勾选学员后要滑过整页才够得着按钮 → 底部常驻操作条。
+          触屏设备上再抬高到 TabBar 之上（PRD V2.9）；底色/描边用 token 跟随深浅色 */}
+      {isTouch && selected.length > 0 && (
         <div
           style={{
             position: 'fixed',
             left: 0,
             right: 0,
-            bottom: 0,
+            bottom: TABBAR_OFFSET,
             zIndex: 10,
-            padding: '8px 12px calc(8px + env(safe-area-inset-bottom))',
-            background: '#fff',
-            borderTop: '1px solid #f0f0f0',
+            padding: '8px 12px 8px',
+            background: dark ? '#161821' : '#fff',
+            borderTop: `1px solid ${dark ? '#262A38' : '#f0f0f0'}`,
             display: 'flex',
             alignItems: 'center',
             gap: 12,
@@ -326,6 +333,7 @@ export default function Consume() {
       <Modal
         open={confirmOpen}
         title="确认批量消课"
+        width={confirmModalWidth}
         okText={`确认消课（共 ${totalLessons} 课时）`}
         cancelText="取消"
         confirmLoading={consuming}
@@ -409,7 +417,7 @@ export default function Consume() {
         confirmLoading={leaveLoading}
         onOk={doLeave}
         onCancel={() => setLeaveTarget(null)}
-        width={420}
+        width={confirmModalWidth}
       >
         <Alert
           type="info"

@@ -15,6 +15,7 @@ import { dashboardApi } from '@/api/system'
 import { fmtDate, fmtDateTime, fmtMoney, idParam } from '@/utils/format'
 import { useThemeStore } from '@/stores/theme'
 import { chartAxisTheme } from '@/utils/theme'
+import { useIsTouchDevice } from '@/utils/device'
 import type { MonthRenewalOverview, MonthRenewalRecord } from '@/types'
 
 const { Text } = Typography
@@ -40,6 +41,8 @@ function chartPoints(data: MonthRenewalOverview | null, range: RangeKey) {
 
 export default function MonthRenewals() {
   const navigate = useNavigate()
+  // 触屏设备：Card 头部的切换控件下沉到卡片体内、分页精简（PRD V2.9）
+  const isTouch = useIsTouchDevice()
   const [searchParams, setSearchParams] = useSearchParams()
   /** 折线点某一天跳转过来时是那一天；直接从工作台卡片进来为空 */
   const [picked, setPicked] = useState<Dayjs | null>(() => parseDateParam(searchParams.get('date')))
@@ -202,7 +205,7 @@ export default function MonthRenewals() {
       <Card
         title="续费金额折线图"
         loading={loading}
-        extra={
+        extra={isTouch ? undefined : (
           <Radio.Group
             size="small"
             value={range}
@@ -211,15 +214,27 @@ export default function MonthRenewals() {
             buttonStyle="solid"
             options={DAY_OPTIONS}
           />
-        }
+        )}
       >
+        {/* 触屏设备切换控件下沉到卡片体内（标题 + Radio.Group 挤一行会截断标题，PRD V2.9） */}
+        {isTouch && (
+          <Radio.Group
+            size="small"
+            value={range}
+            onChange={(e) => setRange(e.target.value as RangeKey)}
+            optionType="button"
+            buttonStyle="solid"
+            options={DAY_OPTIONS}
+            style={{ marginBottom: 8 }}
+          />
+        )}
         <ReactECharts ref={chartRef} option={chartOption} style={{ height: 280 }} notMerge />
         <Text type="secondary" style={{ fontSize: 12 }}>点击折线上的某一天，下方明细切到那一天</Text>
       </Card>
 
       <Card
         title={dayOnly && picked ? `${picked.format('M月D日')}续费学员` : `${period}续费学员`}
-        extra={
+        extra={!isTouch && (
           <Space>
             <Radio.Group
               size="small"
@@ -234,15 +249,31 @@ export default function MonthRenewals() {
             />
             <Text type="secondary">共 {shown.length} 条记录</Text>
           </Space>
-        }
+        )}
       >
+        {isTouch && (
+          <Space style={{ marginBottom: 8 }} wrap>
+            <Radio.Group
+              size="small"
+              value={dayOnly && picked ? 'day' : 'month'}
+              onChange={(e) => setDayOnly(e.target.value === 'day')}
+              optionType="button"
+              buttonStyle="solid"
+              options={[
+                { label: '当日', value: 'day' },
+                { label: '当月', value: 'month' },
+              ]}
+            />
+            <Text type="secondary">共 {shown.length} 条记录</Text>
+          </Space>
+        )}
         <Table
           rowKey="id"
           size="middle"
           loading={loading}
           columns={columns}
           dataSource={shown}
-          pagination={{ pageSize: 20, showSizeChanger: true, showTotal: (t) => `共 ${t} 条` }}
+          pagination={{ pageSize: 20, showSizeChanger: !isTouch, showTotal: isTouch ? undefined : (t) => `共 ${t} 条`, simple: isTouch || undefined }}
           locale={{ emptyText: dayOnly && picked ? `${pickedText} 暂无续费记录` : '该月暂无续费记录' }}
           scroll={{ x: 1100 }}
         />

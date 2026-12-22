@@ -14,6 +14,8 @@ import { getAlerts, alertTags, useThreshold } from '@/utils/alert'
 import { NO_COACH_COLOR, NO_COACH_LABEL, POINT_COLOR, hasNoCoach } from '@/utils/constants'
 import { fmtDate, fmtDateTime, fmtMoney } from '@/utils/format'
 import { SOURCE_LABEL, type AdjustLog, type Consumption, type Renewal, type ScheduleClass, type Student, type StudentClass } from '@/types'
+import { useIsTouchDevice } from '@/utils/device'
+import { modalWidth } from '@/utils/responsive'
 import PointSection from './PointSection'
 
 const { Text } = Typography
@@ -26,6 +28,9 @@ function isManager(role?: string): boolean {
 export default function StudentDetailDrawer(props: { student: Student; onClose: () => void; onSaved: () => void }) {
   const { student } = props
   const manager = isManager(useAuthStore((s) => s.user?.role))
+  // 触屏设备抽屉全屏展示（PRD V2.9 附录 C）：720px 固定宽在手机上会把大半内容顶出屏幕外
+  const isTouch = useIsTouchDevice()
+  const classModalWidth = modalWidth(520)
   const [exporting, setExporting] = useState(false)
   const [renewals, setRenewals] = useState<Renewal[]>([])
   const [consumptions, setConsumptions] = useState<Consumption[]>([])
@@ -111,7 +116,8 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
     },
     { title: '新到期时间', dataIndex: 'expireDate', width: 110, render: (v: string | null) => (v ? fmtDate(v) : '-') },
     { title: '操作人', dataIndex: 'operatorName', width: 90 },
-    { title: '备注', dataIndex: 'remark', ellipsis: true },
+    // 触屏全屏抽屉内容宽仍只有一屏，备注列省略，减少内嵌表格的横向滚动
+    ...(!isTouch ? [{ title: '备注', dataIndex: 'remark', ellipsis: true } as ColumnsType<Renewal>[number]] : []),
   ]
 
   const consumeColumns: ColumnsType<Consumption> = [
@@ -146,7 +152,7 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
   return (
     <Drawer
       open
-      width={720}
+      width={isTouch ? '100%' : 720}
       title={`学员详情 - ${student.name}`}
       onClose={props.onClose}
       destroyOnClose
@@ -255,6 +261,7 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
         <Modal
           open={classEditOpen}
           title={`修改课程时间 - ${student.name}`}
+          width={classModalWidth}
           onCancel={() => setClassEditOpen(false)}
           onOk={saveClasses}
           confirmLoading={savingClasses}

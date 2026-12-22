@@ -3,6 +3,7 @@
  *  显示上课时间（周几 + 起止）、课程类型、教练和每名学员这一节的签到情况，可按课次前后翻看。
  *  教练能改自己的班、分馆长及以上能改本馆的班：周几、时间、课程类型、教练、最高人数、启停，增减固定学员，删除班级。
  *  v1.7.0：名单里能给学员补记请假（时间不限，忘点的第二天也能补；已自动签到的那节退回课时与当日积分） */
+import { modalWidth } from '@/utils/responsive'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Button, DatePicker, Descriptions, Form, Input, InputNumber, Modal, Popconfirm, Result, Select, Space, Switch, Table, Tag,
@@ -402,7 +403,7 @@ export default function ClassDetail() {
         onOk={() => form.submit()}
         confirmLoading={saving}
         okText="保存"
-        width={520}
+        width={modalWidth(520)}
         destroyOnClose
       >
         <Form form={form} layout="vertical" onFinish={onSave}>

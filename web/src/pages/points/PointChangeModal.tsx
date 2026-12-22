@@ -1,6 +1,7 @@
 /** 调整积分对话框（PRD FR-15 / 4.13 规则 3，v1.2.0 起可增可减）：选择增加或扣减 + 数量，备注选填。
  *  v1.3.0：支持点击自定义快捷项快速填入增减方向、分值与备注；管理侧可直接进入快捷设置。
  *  学员详情抽屉与「积分」栏目共用 */
+import { modalWidth } from '@/utils/responsive'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Form, Input, InputNumber, Modal, Radio, Space, Tag, Typography, message } from 'antd'
 import { pointsApi } from '@/api/system'
@@ -85,7 +86,7 @@ export default function PointChangeModal(props: {
         onOk={() => form.submit()}
         okText="确认"
         confirmLoading={loading}
-        width={440}
+        width={modalWidth(440)}
         destroyOnClose
       >
         <Alert type="info" style={{ marginBottom: 12 }} message={`${studentName} ｜ 当前积分 ${current}`} />

@@ -2,6 +2,7 @@
  *  v1.2.0：所属教练必填；可选「不限次卡（半年卡）」；学员账号自动开通（账号=姓名、初始密码 123），不再手工录入登录手机号。
  *  v1.4.0：所属教练可多选（一名学员可同时指派多名教练），编辑时可在原归属基础上增减。
  *  v1.5.0：新增「课程时间」——选每周固定上的班级，选课后课程结束系统自动签到扣课时（V5.0 需求文档） */
+import { modalWidth } from '@/utils/responsive'
 import { useEffect, useState } from 'react'
 import { DatePicker, Form, Input, InputNumber, Modal, Radio, Select, Typography, message } from 'antd'
 import dayjs, { Dayjs } from 'dayjs'
@@ -139,7 +140,7 @@ export default function StudentFormModal(props: {
       title={isEdit ? `编辑学员 - ${student?.name}` : '新增学员'}
       onCancel={onCancel}
       onOk={() => form.submit()}
-      width={520}
+      width={modalWidth(520)}
       destroyOnClose
     >
       <Form form={form} layout="vertical" onFinish={onFinish}>

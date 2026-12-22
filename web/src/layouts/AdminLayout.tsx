@@ -1,11 +1,13 @@
-/** 管理端布局：侧边菜单按角色生成（PRD 附录 C 菜单规则）；
- *  手机窄屏侧边栏收进抽屉，由顶栏菜单按钮唤出（PRD NFR-09 手机浏览器可用） */
-import { useEffect, useMemo, useState } from 'react'
-import { Button, Drawer, Dropdown, Layout, Menu, Space } from 'antd'
+/** 管理端布局：侧边菜单按角色生成（PRD 附录 C 菜单规则）。
+ *  v2.1.0（PRD V2.9）：按登录设备动态分流 UI——触屏设备（手机/平板）为移动端形态：
+ *  底部 TabBar（四高频入口 + 「更多」面板）；电脑为桌面形态：侧边栏（不再按窗口宽窄切换抽屉）。
+ *  同一账号功能与数据完全一致，只有交互形态不同 */
+import { useEffect, useMemo } from 'react'
+import { Button, Dropdown, Layout, Menu, Space } from 'antd'
 import {
   DashboardOutlined, TeamOutlined, UserOutlined, CheckSquareOutlined,
   FileSearchOutlined, ExportOutlined, SettingOutlined, LineChartOutlined,
-  LogoutOutlined, KeyOutlined, MenuOutlined, CalendarOutlined, GiftOutlined,
+  LogoutOutlined, KeyOutlined, CalendarOutlined, GiftOutlined,
   AimOutlined, SunOutlined, MoonOutlined,
 } from '@ant-design/icons'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
@@ -15,7 +17,8 @@ import { useThemeStore, type ThemeMode } from '@/stores/theme'
 import { chipColor } from '@/utils/theme'
 import { authApi } from '@/api/auth'
 import { ROLE_LABEL } from '@/types'
-import { useIsMobile } from '@/utils/responsive'
+import { useIsTouchDevice } from '@/utils/device'
+import MobileTabBar, { TABBAR_OFFSET, type MobileMenuItem } from '@/components/MobileTabBar'
 import MonthlyBackupReminder from '@/components/MonthlyBackupReminder'
 import NotificationBell from '@/components/NotificationBell'
 
@@ -108,12 +111,12 @@ export default function AdminLayout() {
   const { user, clear } = useAuthStore()
   const navigate = useNavigate()
   const location = useLocation()
-  const isMobile = useIsMobile()
+  // 设备分流总开关（PRD V2.9）：触屏设备 = 移动端形态（底部 TabBar），电脑 = 桌面形态（侧边栏）
+  const isTouch = useIsTouchDevice()
   // 深浅色（v2.0.0，PRD 5.1）：mode 同时驱动徽章配色与顶栏/侧栏的内联色
   const mode = useThemeStore((s) => s.mode)
   const toggleTheme = useThemeStore((s) => s.toggle)
   const dark = mode === 'dark'
-  const [menuOpen, setMenuOpen] = useState(false)
   const loadConfig = useConfigStore((s) => s.load)
 
   // 预警阈值每次切换页面都重新拉取：超管改了阈值，其它账号翻到下一页就按新阈值计算
@@ -137,17 +140,19 @@ export default function AdminLayout() {
   // 徽章底色按深浅模式转换，所以 items 依赖里带 mode（切色时整棵菜单重算）
   const items = useMemo(() => withChips(visible(MENU, user?.role ?? ''), mode), [user?.role, mode])
 
+  // 触屏设备的 TabBar 菜单：与桌面菜单同源按角色过滤，扁平化（「系统管理」子项展开进「更多」面板），
+  // 子项没有配图标，给个兜底图标避免空徽章
+  const touchItems = useMemo<MobileMenuItem[]>(
+    () =>
+      visible(MENU, user?.role ?? '').flatMap((i) =>
+        (i.children ?? [i]).map((c) => ({ key: c.key, label: c.label, icon: c.icon ?? <SettingOutlined /> })),
+      ),
+    [user?.role],
+  )
+
   const selectedKey = location.pathname
   // 系统管理子路由统一高亮；分馆长没有操作日志，直接访问该地址会被路由守卫带回工作台
   const openKeys = location.pathname.startsWith('/system') ? ['/system'] : []
-
-  /** 手机抽屉菜单的展开项：抽屉常驻不卸载（见 forceRender），所以改为受控，每次打开按当前路由重置 */
-  const [drawerOpenKeys, setDrawerOpenKeys] = useState<string[]>(openKeys)
-
-  const openMenu = () => {
-    setDrawerOpenKeys(openKeys)
-    setMenuOpen(true)
-  }
 
   const handleLogout = async () => {
     try {
@@ -158,10 +163,8 @@ export default function AdminLayout() {
     }
   }
 
-  /** 选中菜单后跳转；手机抽屉菜单跳转后自动收起 */
   const goTo = (key: string) => {
     navigate(key)
-    setMenuOpen(false)
   }
 
   const menuProps = {
@@ -174,25 +177,9 @@ export default function AdminLayout() {
   return (
     // content-bg：柔和色斑挂在根元素上（内层 Layout/Content 透明），滚动时背景不跟着跑（v2.0.0 视觉）
     <Layout className="fill-viewport content-bg">
-      {isMobile ? (
-        // 抽屉常驻挂载、不随关闭卸载（原先 destroyOnHidden）：整棵抽屉加菜单现场挂载会卡住滑入动画的第一帧，手机上就是那一下卡顿
-        <Drawer
-          placement="left"
-          open={menuOpen}
-          width={256}
-          title={(
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span className="logo-chip"><AimOutlined /></span>
-              <span style={{ fontSize: 15, fontWeight: 700, color: dark ? '#E8EAF2' : '#26262E' }}>{SYSTEM_TITLE}</span>
-            </div>
-          )}
-          onClose={() => setMenuOpen(false)}
-          forceRender
-          styles={{ body: { padding: 0 } }}
-        >
-          <Menu {...menuProps} style={{ background: 'transparent' }} openKeys={drawerOpenKeys} onOpenChange={(keys) => setDrawerOpenKeys(keys)} />
-        </Drawer>
-      ) : (
+      {/* 桌面形态（电脑，含窄窗口）：侧边栏常驻，不再按窗口宽窄切换抽屉（PRD V2.9）。
+          触屏设备不渲染侧边栏，导航全在底部 TabBar */}
+      {!isTouch && (
         <Sider
           theme="light"
           width={208}
@@ -219,24 +206,25 @@ export default function AdminLayout() {
             backdropFilter: 'blur(8px)',
             borderBottom: dark ? '1px solid #262A38' : '1px solid #EEF0F6',
             display: 'flex',
-            justifyContent: isMobile ? 'space-between' : 'flex-end',
+            justifyContent: isTouch ? 'space-between' : 'flex-end',
             alignItems: 'center',
-            padding: isMobile ? '0 8px 0 4px' : '0 24px',
-            height: isMobile ? 56 : undefined,
-            lineHeight: isMobile ? '56px' : undefined,
+            padding: isTouch ? '0 8px 0 12px' : '0 24px',
+            height: isTouch ? 56 : undefined,
+            lineHeight: isTouch ? '56px' : undefined,
             // v1.7.1：页面整体滚动（.fill-viewport 是 min-height），顶栏粘性置顶，长列表滑到页底仍可操作
             position: 'sticky',
             top: 0,
             zIndex: 100,
           }}
         >
-          {isMobile && (
-            <Button
-              type="text"
-              aria-label="打开菜单"
-              icon={<MenuOutlined style={{ fontSize: 18 }} />}
-              onClick={openMenu}
-            />
+          {isTouch && (
+            // 触屏设备顶栏左侧放品牌标，替代桌面侧边栏顶部的系统名
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span className="logo-chip"><AimOutlined /></span>
+              <span style={{ fontSize: 15, fontWeight: 700, color: dark ? '#E8EAF2' : '#26262E', whiteSpace: 'nowrap' }}>
+                {SYSTEM_TITLE}
+              </span>
+            </div>
           )}
           <Space>
             {/* 深浅色切换（v2.0.0，PRD 5.1）：偏好存本机 localStorage，不跟账号走 */}
@@ -274,12 +262,21 @@ export default function AdminLayout() {
             </Dropdown>
           </Space>
         </Header>
-        {/* 背景透明：露出根元素 content-bg 的柔和色斑（v2.0.0 视觉） */}
-        <Content style={{ padding: isMobile ? 12 : 20, background: 'transparent', overflow: 'auto' }}>
+        {/* 背景透明：露出根元素 content-bg 的柔和色斑（v2.0.0 视觉）。
+            触屏设备底部预留 TabBar 高度 + 安全区，长列表不被导航条盖住 */}
+        <Content
+          style={{
+            padding: isTouch ? 12 : 20,
+            paddingBottom: isTouch ? TABBAR_OFFSET : undefined,
+            background: 'transparent',
+            overflow: 'auto',
+          }}
+        >
           <MonthlyBackupReminder />
           <Outlet />
         </Content>
       </Layout>
+      {isTouch && <MobileTabBar items={touchItems} />}
     </Layout>
   )
 }

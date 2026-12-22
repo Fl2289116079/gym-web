@@ -224,3 +224,50 @@ body,
 [data-theme='dark'] body {
   background: #141414;
 }
+
+/* ===== v2.1.0 移动端优化（PRD V2.9）：antd-mobile 组件跟随全站主题 ===== */
+
+/* 主色对齐全站蓝紫（PRD 5.1）。antd-mobile 自带深色组挂在 data-prefers-color-scheme，
+   与本项目 data-theme 开关不同源，这里按其深色组复刻一份（主色保持全站蓝紫不跟它的蓝） */
+:root {
+  --adm-color-primary: #4f6bed;
+}
+[data-theme='dark'] {
+  --adm-color-wathet: #0d2543;
+  --adm-color-text: #e6e6e6;
+  --adm-color-text-secondary: #b3b3b3;
+  --adm-color-weak: #808080;
+  --adm-color-light: #4d4d4d;
+  --adm-color-border: #2b2b2b;
+  --adm-color-box: #0a0a0a;
+  --adm-color-background: #1a1a1a;
+  --adm-color-background-body: var(--adm-color-background);
+  --adm-border-color: var(--adm-color-border);
+}
+
+/* 触屏底部 TabBar（管理端 + H5 共用）：底色/描边与管理端顶栏同一套深浅色，
+   固定高度 52px——页面底部预留与消课页操作条让位都按这个值算（MobileTabBar TABBAR_HEIGHT） */
+.gym-tabbar-wrap {
+  background: #ffffff;
+  border-top: 1px solid #eef0f6;
+}
+[data-theme='dark'] .gym-tabbar-wrap {
+  background: #161821;
+  border-top-color: #262a38;
+}
+.gym-tabbar .adm-tab-bar-item {
+  height: 52px;
+  padding: 5px 8px;
+}
+.gym-tabbar .adm-tab-bar-item-icon {
+  font-size: 22px;
+  height: 22px;
+}
+
+/* 「更多」面板与管理端卡片同一套底色（antd-mobile 默认底色偏灰黑，深色下不匹配） */
+.gym-more-popup {
+  background: #ffffff;
+}
+[data-theme='dark'] .gym-more-popup {
+  background: #161821;
+}

@@ -7,6 +7,7 @@ import { BellOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { notificationApi } from '@/api/system'
 import { fmtDateTime } from '@/utils/format'
+import { useIsTouchDevice } from '@/utils/device'
 import { NOTIFICATION_TYPE_LABEL, type Notification, type NotificationType } from '@/types'
 
 const { Text } = Typography
@@ -43,6 +44,8 @@ function useUnreadCount() {
 export default function NotificationBell({ size }: { size?: 'small' | 'middle' }) {
   const { token } = antdTheme.useToken()
   const navigate = useNavigate()
+  // 触屏设备抽屉全宽（PRD V2.9）：380px 固定宽超过手机屏宽，边缘会被裁掉
+  const isTouch = useIsTouchDevice()
   const { unread, refresh } = useUnreadCount()
   const [open, setOpen] = useState(false)
   const [rows, setRows] = useState<Notification[]>([])
@@ -86,7 +89,7 @@ export default function NotificationBell({ size }: { size?: 'small' | 'middle' }
         open={open}
         title={`通知${unread > 0 ? `（${unread} 条未读）` : ''}`}
         onClose={() => setOpen(false)}
-        width={380}
+        width={isTouch ? '100%' : 380}
         destroyOnClose
       >
         <List

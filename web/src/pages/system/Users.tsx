@@ -168,7 +168,7 @@ export default function SystemUsers() {
     { title: '最后登录', dataIndex: 'lastLoginAt', width: 160, render: (v: string | null) => (v ? fmtDateTime(v) : '-') },
     { title: '创建时间', dataIndex: 'createdAt', width: 160, render: fmtDateTime },
     {
-      title: '操作', key: 'op', width: 240,
+      title: '操作', key: 'op', width: isMobile ? 160 : 240,
       render: (_, acc) => (
         <Space size={4} wrap={isMobile}>
           <Button type="link" size="small" onClick={() => resetPassword(acc)}>重置密码</Button>

@@ -1,0 +1,105 @@
+/** 管理端触屏设备底部导航（PRD V2.9 附录 C）：四个高频入口直达，其余菜单收进「更多」面板。
+ *  菜单与桌面侧边栏同源（AdminLayout 按登录角色过滤后传入），仅交互形态不同 */
+import { useMemo, useState } from 'react'
+import { Popup, SafeArea, TabBar } from 'antd-mobile'
+import { AppstoreOutlined } from '@ant-design/icons'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { SAFE_AREA_BOTTOM } from '@/utils/device'
+
+export type MobileMenuItem = { key: string; label: string; icon: React.ReactNode }
+
+/** 直达的四个高频入口（教练最高频：工作台看今日课、消课签到、我的学员、课表） */
+const CORE_KEYS = ['/', '/consume', '/students', '/schedule']
+
+/** TabBar 固定高度：页面预留底部空间、消课页底部操作条上移都按这个值算（index.css 同步） */
+export const TABBAR_HEIGHT = 52
+
+export default function MobileTabBar({ items }: { items: MobileMenuItem[] }) {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [moreOpen, setMoreOpen] = useState(false)
+
+  const core = useMemo(
+    () => CORE_KEYS.map((k) => items.find((i) => i.key === k)).filter(Boolean) as MobileMenuItem[],
+    [items],
+  )
+  const more = useMemo(() => items.filter((i) => !CORE_KEYS.includes(i.key)), [items])
+  // 当前页不在直达四项里时「更多」保持选中态，用户知道自己在哪个分区
+  const active = core.some((i) => i.key === location.pathname) ? location.pathname : 'more'
+
+  const go = (key: string) => {
+    setMoreOpen(false)
+    navigate(key)
+  }
+
+  return (
+    <>
+      <div
+        className="gym-tabbar-wrap gym-tabbar"
+        style={{
+          position: 'fixed',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          zIndex: 100,
+        }}
+      >
+        <TabBar
+          activeKey={active}
+          onChange={(key) => {
+            if (key === 'more') {
+              setMoreOpen((v) => !v)
+              return
+            }
+            go(key)
+          }}
+        >
+          {core.map((i) => (
+            <TabBar.Item key={i.key} icon={i.icon} title={i.label} />
+          ))}
+          <TabBar.Item key="more" icon={<AppstoreOutlined />} title="更多" />
+        </TabBar>
+        <SafeArea position="bottom" />
+      </div>
+
+      <Popup
+        visible={moreOpen}
+        onMaskClick={() => setMoreOpen(false)}
+        bodyClassName="gym-more-popup"
+        bodyStyle={{ padding: '16px 16px 0', borderTopLeftRadius: 16, borderTopRightRadius: 16 }}
+      >
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(4, 1fr)',
+            gap: '14px 8px',
+            paddingBottom: 14,
+          }}
+        >
+          {more.map((i) => (
+            <div
+              key={i.key}
+              onClick={() => go(i.key)}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 6,
+                cursor: 'pointer',
+                fontSize: 12,
+                color: 'var(--adm-color-text)',
+              }}
+            >
+              <span className="menu-chip" style={{ width: 40, height: 40, fontSize: 18 }}>{i.icon}</span>
+              {i.label}
+            </div>
+          ))}
+        </div>
+        <SafeArea position="bottom" />
+      </Popup>
+    </>
+  )
+}
+
+/** 触屏设备页面内容区要给 TabBar 让出的底部空间（高度 + 安全区） */
+export const TABBAR_OFFSET = `calc(${TABBAR_HEIGHT}px + ${SAFE_AREA_BOTTOM})`

@@ -9,6 +9,7 @@ import { versionApi } from '@/api/system'
 import { useConfigStore } from '@/stores/config'
 import { useDictStore } from '@/stores/dict'
 import { fmtDateTime } from '@/utils/format'
+import { useIsMobile } from '@/utils/responsive'
 import type { SnapshotItem, SnapshotOverview, VersionLog } from '@/types'
 
 const { Text, Title } = Typography
@@ -20,6 +21,7 @@ const TRIGGER_LABEL: Record<SnapshotItem['triggerType'], { label: string; color:
 }
 
 export default function SystemVersions() {
+  const isMobile = useIsMobile()
   const [changelog, setChangelog] = useState<VersionLog[]>([])
   const [overview, setOverview] = useState<SnapshotOverview | null>(null)
   const [loading, setLoading] = useState(true)
@@ -184,7 +186,7 @@ export default function SystemVersions() {
           dataSource={overview?.snapshots ?? []}
           pagination={false}
           locale={{ emptyText: '暂无数据版本存档' }}
-          scroll={{ x: 980 }}
+          scroll={isMobile ? { x: 980 } : undefined}
         />
       </Card>
 

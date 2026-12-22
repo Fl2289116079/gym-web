@@ -1,4 +1,5 @@
 /** 课时调整对话框（PRD FR-06 / 4.6）：原因必填 + 留痕 + 禁负数 */
+import { modalWidth } from '@/utils/responsive'
 import { useEffect, useState } from 'react'
 import { Alert, Form, Input, InputNumber, Modal, message } from 'antd'
 import { studentApi } from '@/api/students'
@@ -50,7 +51,7 @@ export default function AdjustModal(props: { student: Student; onCancel: () => v
       onCancel={onCancel}
       onOk={() => form.submit()}
       confirmLoading={loading}
-      width={420}
+      width={modalWidth(420)}
       destroyOnClose
     >
       <Alert

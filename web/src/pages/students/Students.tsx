@@ -16,10 +16,13 @@ import { getAlerts, alertRowStyle, useThreshold } from '@/utils/alert'
 import { NO_COACH_COLOR, NO_COACH_LABEL, hasNoCoach } from '@/utils/constants'
 import { fmtDate } from '@/utils/format'
 import { mobileColumns, useIsMobile } from '@/utils/responsive'
+import { useIsTouchDevice } from '@/utils/device'
+import { useThemeStore } from '@/stores/theme'
 import type { Branch, Coach, Student } from '@/types'
 import StudentFormModal from './StudentFormModal'
 import StudentDetailDrawer from './StudentDetailDrawer'
 import StudentImportModal from './StudentImportModal'
+import StudentCardList from './StudentCardList'
 import RenewModal from './RenewModal'
 import AdjustModal from './AdjustModal'
 
@@ -40,6 +43,9 @@ export default function Students() {
   const manager = isManager(role)
   const dict = useDictStore()
   const isMobile = useIsMobile()
+  // 触屏设备 = 移动端形态：卡片列表替代表格（PRD V2.9 附录 C），消灭 1300+px 的横向滚动
+  const isTouch = useIsTouchDevice()
+  const dark = useThemeStore((s) => s.mode) === 'dark'
   const threshold = useThreshold()
   const [searchParams, setSearchParams] = useSearchParams()
   const alertParam = searchParams.get('alertOnly') === '1'
@@ -244,12 +250,20 @@ export default function Students() {
     return flags.expired ? <Text type="danger">{fmtDate(v)}</Text> : fmtDate(v)
   }
 
+  /** 归档（卡片列表用）：表格内联 Popconfirm 的同款逻辑提出来共用 */
+  const archiveStudent = async (r: Student) => {
+    await studentApi.archive(r.id)
+    message.success('学员已归档')
+    load()
+  }
+
   const pagination: TablePaginationConfig = {
     current: pageNum,
     pageSize,
     total,
-    showSizeChanger: true,
-    showTotal: (t) => `共 ${t} 条`,
+    showSizeChanger: !isTouch,
+    showTotal: isTouch ? undefined : (t) => `共 ${t} 条`,
+    simple: isTouch || undefined,
     onChange: (p, s) => { setPageNum(p); setPageSize(s) },
   }
 
@@ -259,6 +273,13 @@ export default function Students() {
       extra={<Text type="secondary">共 {total} 名学员 | {alertCount} 名预警</Text>}
     >
       <Space wrap style={{ marginBottom: 16 }}>
+        {/* 触屏设备搜索框独占一行（100% 宽），其余控件在下一行折行 */}
+        <Input.Search
+          style={{ width: isTouch ? '100%' : 220 }}
+          placeholder="姓名 / 电话"
+          allowClear
+          onSearch={(v) => { setQuery((q) => ({ ...q, keyword: v })); setPageNum(1) }}
+        />
         <Select
           style={{ width: 120 }}
           placeholder="项目"
@@ -266,12 +287,6 @@ export default function Students() {
           value={query.project}
           onChange={(v) => { setQuery((q) => ({ ...q, project: v })); setPageNum(1) }}
           options={[{ label: '全部', value: '' }, ...dict.projects.map((p) => ({ label: p.label, value: p.label }))]}
-        />
-        <Input.Search
-          style={{ width: 220 }}
-          placeholder="姓名 / 电话"
-          allowClear
-          onSearch={(v) => { setQuery((q) => ({ ...q, keyword: v })); setPageNum(1) }}
         />
         {isSuper && branches.length > 1 && (
           <Select
@@ -301,23 +316,38 @@ export default function Students() {
         {manager && <Button icon={<UploadOutlined />} onClick={() => setImportOpen(true)}>导入学员</Button>}
       </Space>
 
-      <Table
-        rowKey="id"
-        size="middle"
-        loading={loading}
-        columns={isMobile ? mobileColumns(columns) : columns}
-        dataSource={rows}
-        pagination={pagination}
-        onRow={(r) => ({
-          onClick: () => setDetail(r),
-          onDoubleClick: () => setDetail(r),
-          style: {
-            cursor: 'pointer',
-            ...alertRowStyle(getAlerts(r.lessonCount, r.expireDate, threshold, r.unlimited), r.lessonCount, r.unlimited),
-          },
-        })}
-        scroll={{ x: manager ? 1340 : 1290 }}
-      />
+      {isTouch ? (
+        <StudentCardList
+          rows={rows}
+          loading={loading}
+          manager={manager}
+          pagination={pagination}
+          onDetail={setDetail}
+          onEdit={openForm}
+          onRenew={setRenewTarget}
+          onAdjust={setAdjustTarget}
+          onArchive={archiveStudent}
+          onOpenAccount={openAccount}
+        />
+      ) : (
+        <Table
+          rowKey="id"
+          size="middle"
+          loading={loading}
+          columns={isMobile ? mobileColumns(columns) : columns}
+          dataSource={rows}
+          pagination={pagination}
+          onRow={(r) => ({
+            onClick: () => setDetail(r),
+            onDoubleClick: () => setDetail(r),
+            style: {
+              cursor: 'pointer',
+              ...alertRowStyle(getAlerts(r.lessonCount, r.expireDate, threshold, r.unlimited), r.lessonCount, r.unlimited, dark),
+            },
+          })}
+          scroll={{ x: manager ? 1340 : 1290 }}
+        />
+      )}
 
       {formOpen && (
         <StudentFormModal

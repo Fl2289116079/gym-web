@@ -3,6 +3,7 @@
  *  学员报课即为开始时间，课时消耗完即为结束时间。
  *  教练只看 / 只排自己的班；分馆长及以上看本馆全部教练的课程总表（每个班显示上课教练姓名和学员数量），可按教练筛选。
  *  点课表格子进入课程详情；选了班的学员每天下课后由系统自动签到 */
+import { modalWidth } from '@/utils/responsive'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Button, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Tag, Typography, message,
@@ -325,7 +326,7 @@ export default function Schedule() {
         onOk={() => form.submit()}
         confirmLoading={saving}
         okText="确认排课"
-        width={520}
+        width={modalWidth(520)}
         destroyOnClose
       >
         <Form form={form} layout="vertical" onFinish={onCreate}>

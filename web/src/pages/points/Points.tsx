@@ -9,6 +9,7 @@ import { branchApi, pointsApi } from '@/api/system'
 import { studentApi } from '@/api/students'
 import { useAuthStore } from '@/stores/auth'
 import { fmtDateTime, fmtDelta } from '@/utils/format'
+import { useIsTouchDevice } from '@/utils/device'
 import { NO_COACH_COLOR, NO_COACH_LABEL, POINT_COLOR, hasNoCoach } from '@/utils/constants'
 import { POINT_TYPE_LABEL } from '@/types'
 import type { Branch, PointLog, PointPreset, PointStudent, PointType } from '@/types'
@@ -23,6 +24,8 @@ export default function Points() {
   const role = useAuthStore((s) => s.user?.role)
   const manager = role === 'SUPER_ADMIN' || role === 'BRANCH_ADMIN'
   const isSuper = role === 'SUPER_ADMIN'
+  // 触屏设备学员表加最小横向宽度，避免五列在手机上挤成竖排文字（PRD V2.9）
+  const isTouch = useIsTouchDevice()
 
   const [rows, setRows] = useState<PointStudent[]>([])
   const [total, setTotal] = useState(0)
@@ -168,6 +171,7 @@ export default function Points() {
             loading={loading}
             columns={columns}
             dataSource={rows}
+            scroll={isTouch ? { x: 460 } : undefined}
             pagination={{
               current: pageNum,
               pageSize: PAGE_SIZE,

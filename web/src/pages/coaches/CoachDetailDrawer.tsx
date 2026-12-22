@@ -10,6 +10,7 @@ import { coachApi, consumptionApi } from '@/api/students'
 import { dashboardApi, scheduleApi } from '@/api/system'
 import { lessonTimeText } from '@/components/Timetable'
 import { getAlerts, alertRowStyle, useThreshold } from '@/utils/alert'
+import { useIsTouchDevice } from '@/utils/device'
 import { fmtDate, fmtDateTime, fmtMoney } from '@/utils/format'
 import type { Consumption, MonthRenewalRecord, Student, TimetableCell } from '@/types'
 
@@ -26,6 +27,8 @@ function todayClasses(data: { cells: TimetableCell[] } | null, today: string): T
 export default function CoachDetailDrawer(props: { coach: { id: number; name: string; phone: string; status: number }; onClose: () => void }) {
   const { coach } = props
   const navigate = useNavigate()
+  // 触屏设备抽屉全屏展示（PRD V2.9 附录 C）
+  const isTouch = useIsTouchDevice()
   const threshold = useThreshold()
   const today = dayjs().format('YYYY-MM-DD')
   const monthStart = dayjs().format('YYYY-MM-01')
@@ -180,7 +183,7 @@ export default function CoachDetailDrawer(props: { coach: { id: number; name: st
   return (
     <Drawer
       open
-      width={720}
+      width={isTouch ? '100%' : 720}
       title={`教练详情 - ${coach.name}`}
       onClose={props.onClose}
       destroyOnClose

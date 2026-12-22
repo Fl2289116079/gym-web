@@ -51,11 +51,17 @@ export function alertTags(flags: AlertFlags, lessonCount: number, unlimited = fa
   return tags
 }
 
-/** 行着色规则：对齐单机版视觉（PRD 4.3 规则 5 + config.py 颜色） */
-export function alertRowStyle(flags: AlertFlags, lessonCount: number, unlimited = false): React.CSSProperties {
+/** 行/卡片着色规则：对齐单机版视觉（PRD 4.3 规则 5 + config.py 颜色）。
+ *  深色模式（v2.1.0 补齐）：同色相半透明底 + 提亮字色，硬编码浅色值在暗底上会发灰刺眼 */
+export function alertRowStyle(
+  flags: AlertFlags,
+  lessonCount: number,
+  unlimited = false,
+  dark = false,
+): React.CSSProperties {
   if (!unlimited && lessonCount <= 0) return { color: '#86868B' }
-  if (flags.expired) return { background: '#FFE5E5', color: '#FF3B30' }
-  if (flags.lowLesson) return { background: '#FFF4E5' }
-  if (flags.nearExpire) return { background: '#FFE5E5' }
+  if (flags.expired) return dark ? { background: 'rgba(255, 49, 65, 0.18)', color: '#FF6B6D' } : { background: '#FFE5E5', color: '#FF3B30' }
+  if (flags.lowLesson) return dark ? { background: 'rgba(255, 143, 31, 0.16)' } : { background: '#FFF4E5' }
+  if (flags.nearExpire) return dark ? { background: 'rgba(255, 49, 65, 0.16)' } : { background: '#FFE5E5' }
   return {}
 }

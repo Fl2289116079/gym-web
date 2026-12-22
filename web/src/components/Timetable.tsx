@@ -62,19 +62,19 @@ export default function Timetable({ data, loading, showCoach, emptyText = '这�
 
   const thStyle: CSSProperties = {
     fontWeight: 600,
-    fontSize: compact ? 10 : 13,
+    fontSize: compact ? 12 : 13,
     whiteSpace: 'nowrap',
-    padding: compact ? '4px 0' : '6px 4px',
+    padding: compact ? '5px 0' : '6px 4px',
     textAlign: 'center',
     background: token.colorFillQuaternary,
     color: token.colorTextSecondary,
   }
 
   return (
-    <table style={{ tableLayout: 'fixed', width: '100%', borderCollapse: 'collapse', fontSize: compact ? 10 : 13 }}>
+    <table style={{ tableLayout: 'fixed', width: '100%', borderCollapse: 'collapse', fontSize: compact ? 12 : 13 }}>
       <thead>
         <tr>
-          <th style={{ ...thStyle, width: compact ? 34 : 104 }}>时间</th>
+          <th style={{ ...thStyle, width: compact ? 38 : 104 }}>时间</th>
           {data.days.map((d, i) => {
             const isToday = d === today
             return (
@@ -106,8 +106,8 @@ export default function Timetable({ data, loading, showCoach, emptyText = '这�
                   key={d}
                   style={{
                     border: `1px solid ${token.colorBorderSecondary}`,
-                    padding: compact ? 1 : 2,
-                    height: compact ? 50 : 62,
+                    padding: compact ? 2 : 2,
+                    height: compact ? 56 : 62,
                     verticalAlign: 'top',
                     background: d === today ? (dark ? 'rgba(79, 107, 237, 0.12)' : token.colorPrimaryBg) : undefined,
                   }}
@@ -123,17 +123,20 @@ export default function Timetable({ data, loading, showCoach, emptyText = '这�
                           // 浅色：浅彩底深字；深色：同一色相的半透明底 + 浅字，避免色块在暗底上过亮
                           background: dark ? `${tintOf(c.classId)}55` : tintOf(c.classId),
                           borderRadius: 4,
-                          padding: compact ? '2px 3px' : '4px 6px',
+                          padding: compact ? '4px 4px' : '4px 6px',
                           marginBottom: 2,
                           cursor: onSelect ? 'pointer' : undefined,
                           lineHeight: 1.35,
-                          wordBreak: 'break-all',
+                          // 触屏优化（v2.1.0）：不再 break-all 竖排断字，超宽行省略号——格子高度稳定、文字可读
+                          overflow: 'hidden',
                         }}
                       >
-                        <div style={{ fontWeight: 600, fontSize: compact ? 11 : undefined }}>{c.project}</div>
-                        {showEnd && <div style={{ color: subText }}>{compact ? `至${c.endTime}` : `${c.startTime}–${c.endTime}`}</div>}
-                        {showCoach && c.coachName && <div style={{ color: subText }}>{c.coachName}</div>}
-                        <div style={{ color: subText }}>{countText(c)}</div>
+                        <div style={{ fontWeight: 600, fontSize: compact ? 12 : undefined, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {c.project}
+                        </div>
+                        {showEnd && <div style={{ color: subText, whiteSpace: 'nowrap' }}>{compact ? `至${c.endTime}` : `${c.startTime}–${c.endTime}`}</div>}
+                        {showCoach && c.coachName && <div style={{ color: subText, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.coachName}</div>}
+                        <div style={{ color: subText, whiteSpace: 'nowrap' }}>{countText(c)}</div>
                       </div>
                     )
                   })}
