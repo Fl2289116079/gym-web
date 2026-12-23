@@ -70,4 +70,14 @@ public class ConsumptionController {
         LoginUser op = auth.current();
         return Result.ok(scheduleBookingService.leaveByRecord(op, id, dto == null ? null : dto.getReason()));
     }
+
+    /**
+     * 撤回手动消课记录（v2.2.0，V2.2.0 需求文档）：对批量消课产生的记录直接撤回，
+     * 退回当时扣的课时与积分、删除该条记录。自动签到记录请走 /{id}/leave 补记请假。
+     */
+    @PostMapping("/{id}/revoke")
+    public Result<String> revoke(@PathVariable Long id) {
+        LoginUser op = auth.current();
+        return Result.ok(consumptionService.revokeBatch(op, id));
+    }
 }

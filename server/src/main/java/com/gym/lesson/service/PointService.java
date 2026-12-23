@@ -111,6 +111,14 @@ public class PointService {
      * @return 实际扣回的积分数（0 = 这次消课没有发过积分）
      */
     public int reverseDailyAward(Student locked, Long consumptionRecordId, LoginUser op) {
+        return reverseDailyAward(locked, consumptionRecordId, op, "补记请假，退回上课积分");
+    }
+
+    /**
+     * 同 {@link #reverseDailyAward(Student, Long, LoginUser)}，但流水备注按触发场景区分：
+     * v2.2.0 起撤回手动消课也走积分退回，备注不能都写成「补记请假」。
+     */
+    public int reverseDailyAward(Student locked, Long consumptionRecordId, LoginUser op, String remark) {
         PointLog origin = pointLogMapper.selectOne(new LambdaQueryWrapper<PointLog>()
                 .eq(PointLog::getRecordId, consumptionRecordId)
                 .eq(PointLog::getType, PointLog.TYPE_DAILY_REWARD)
@@ -122,9 +130,9 @@ public class PointService {
         int cut = Math.min(before, origin.getDelta());
         if (cut > 0) {
             if (studentMapper.deductPointCount(locked.getId(), cut) != 1) {
-                throw new IllegalStateException("补记请假扣回积分失败，学员ID=" + locked.getId());
+                throw new IllegalStateException("扣回上课积分失败，学员ID=" + locked.getId());
             }
-            PointLog l = newLog(locked, -cut, before, PointLog.TYPE_MANUAL_DEDUCT, "补记请假，退回上课积分", op.getId());
+            PointLog l = newLog(locked, -cut, before, PointLog.TYPE_MANUAL_DEDUCT, remark, op.getId());
             l.setRecordId(consumptionRecordId);
             pointLogMapper.insert(l);
             locked.setPointCount(before - cut);

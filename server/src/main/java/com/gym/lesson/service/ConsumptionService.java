@@ -10,6 +10,7 @@ import com.gym.lesson.common.PageResult;
 import com.gym.lesson.dto.BatchConsumeDTO;
 import com.gym.lesson.dto.RecordQueryDTO;
 import com.gym.lesson.entity.ConsumptionRecord;
+import com.gym.lesson.entity.Notification;
 import com.gym.lesson.entity.ScheduleLessonStudent;
 import com.gym.lesson.entity.Student;
 import com.gym.lesson.mapper.ConsumptionRecordMapper;
@@ -61,6 +62,7 @@ public class ConsumptionService {
     private final PointService pointService;
     private final StudentService studentService;
     private final ScheduleService scheduleService;
+    private final NotificationService notificationService;
 
     // ==================== 预检（确认弹窗数据） ====================
 
@@ -206,6 +208,93 @@ public class ConsumptionService {
                     .set(ScheduleLessonStudent::getConsumptionId, recordId)
                     .set(ScheduleLessonStudent::getMessage, "教练已手动消课，按消课计"));
         }
+    }
+
+    // ==================== 撤回手动消课记录（v2.2.0，V2.2.0 需求文档） ====================
+
+    /**
+     * 撤回手动消课记录：消课记录页对「批量消课」产生的记录直接撤回——退回当时扣的课时、
+     * 扣回当日发的上课积分、删除该条记录；与补记请假（{@code leaveByRecord}，自动签到记录专用）并列。
+     * 手动消课没有课次关联（scheduleLessonId 为空），无需把课次名单改记请假；但 v1.10.0
+     * 「以教练消课为准」会把当天请假名单行挂到这条记录上（{@link #markLeaveRowsConsumed}），
+     * 撤回时把这些行还原为「请假」，学员端随之恢复请假显示。教练限所带学员，管理侧按分馆。
+     *
+     * @return 提示文案（退回的课时 / 积分），前端直接展示
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public String revokeBatch(LoginUser op, Long recordId) {
+        if (RoleConst.STUDENT.equals(op.getRole())) {
+            throw BusinessException.forbidden("学员不能使用该功能");
+        }
+        ConsumptionRecord r = consumptionMapper.selectById(recordId);
+        if (r == null) {
+            throw BusinessException.bad("消课记录不存在或已删除");
+        }
+        if (!ConsumptionRecord.SOURCE_BATCH.equals(r.getSource())) {
+            throw BusinessException.bad("该条记录不是手动消课产生的，无法撤回（自动签到记录请用「补记请假」）");
+        }
+        // 数据范围先行：教练仅所带学员，管理侧按分馆（复用学员范围校验）；再行锁保证退课时并发安全
+        studentService.scopeChecked(r.getStudentId(), op);
+        Student s = studentMapper.selectByIdForUpdate(r.getStudentId());
+        if (s == null) {
+            throw BusinessException.bad("学员不存在，无法撤回");
+        }
+
+        BigDecimal lessonsBack = BigDecimal.ZERO;
+        if (r.getLessonCount() != null && r.getLessonCount().compareTo(BigDecimal.ZERO) > 0) {
+            studentMapper.incrementLesson(s.getId(), r.getLessonCount());
+            lessonsBack = r.getLessonCount();
+        }
+        // 积分与消课同一口径收放：按记录找回当日那笔发放流水扣回（余额不足只扣剩余，见 PointService）
+        int pointsBack = pointService.reverseDailyAward(s, r.getId(), op, "撤回消课，退回上课积分");
+        consumptionMapper.deleteById(r.getId());
+        int restoredRows = restoreLeaveRows(r.getId());
+
+        StringBuilder notify = new StringBuilder("你的一条消课记录已被撤回");
+        if (lessonsBack.compareTo(BigDecimal.ZERO) > 0) {
+            notify.append("，退回 ").append(LessonHours.fmt(lessonsBack)).append(" 节课时");
+        }
+        if (pointsBack > 0) {
+            notify.append("、退回 ").append(pointsBack).append(" 积分");
+        }
+        if (restoredRows > 0) {
+            notify.append("；相关课次恢复为请假");
+        }
+        notificationService.toStudent(s.getId(), Notification.TYPE_LEAVE, "消课已撤回", notify.toString(), "/h5/records");
+        logService.record(op, "CONSUME_REVOKE", s.getName(), "撤回手动消课记录：" + s.getName()
+                + (r.getProject() == null ? "" : " " + r.getProject())
+                + (lessonsBack.compareTo(BigDecimal.ZERO) > 0 ? "，退回课时 " + LessonHours.fmt(lessonsBack) : "")
+                + (pointsBack > 0 ? "，退回积分 " + pointsBack : "")
+                + (restoredRows > 0 ? "，还原请假名单行 " + restoredRows + " 条" : ""));
+
+        StringBuilder msg = new StringBuilder("已撤回「").append(s.getName()).append("」的手动消课记录");
+        if (lessonsBack.compareTo(BigDecimal.ZERO) > 0) {
+            msg.append("，退回 ").append(LessonHours.fmt(lessonsBack)).append(" 节课时");
+        }
+        if (pointsBack > 0) {
+            msg.append("、退回 ").append(pointsBack).append(" 积分");
+        }
+        return msg.toString();
+    }
+
+    /**
+     * 撤回手动消课时，把 v1.10.0「以消课为准」翻成「已签到」并挂在这条记录上的请假名单行
+     * 还原为「请假」（行上挂的只会是 {@link #markLeaveRowsConsumed} 翻转的那些，按记录 ID 定位精确）。
+     *
+     * @return 还原的名单行数（0 = 这条记录没有翻转过请假行）
+     */
+    private int restoreLeaveRows(Long recordId) {
+        List<ScheduleLessonStudent> rows = lessonStudentMapper.selectList(new LambdaQueryWrapper<ScheduleLessonStudent>()
+                .eq(ScheduleLessonStudent::getConsumptionId, recordId)
+                .eq(ScheduleLessonStudent::getStatus, ScheduleLessonStudent.STATUS_SIGNED));
+        for (ScheduleLessonStudent row : rows) {
+            lessonStudentMapper.update(null, new LambdaUpdateWrapper<ScheduleLessonStudent>()
+                    .eq(ScheduleLessonStudent::getId, row.getId())
+                    .set(ScheduleLessonStudent::getStatus, ScheduleLessonStudent.STATUS_LEAVE)
+                    .set(ScheduleLessonStudent::getConsumptionId, null)
+                    .set(ScheduleLessonStudent::getMessage, ""));
+        }
+        return rows.size();
     }
 
     /**
