@@ -134,4 +134,7 @@ export const consumptionApi = {
   /** 补记请假（v1.10.0）：对自动签到产生的记录直接退回课时与积分，返回提示文案 */
   leaveRecord: (id: number, reason?: string) =>
     post<string>(`/consumptions/${id}/leave`, { reason }),
+
+  /** 撤回（v2.2.0）：对批量消课产生的记录退回课时与积分并删除，返回提示文案 */
+  revoke: (id: number) => post<string>(`/consumptions/${id}/revoke`),
 }

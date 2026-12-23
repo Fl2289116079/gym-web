@@ -126,6 +126,7 @@ export default function Records() {
   const [exporting, setExporting] = useState(false)
   /** 正在补记请假的那条记录 ID（按钮 loading 用） */
   const [leavingId, setLeavingId] = useState<number | null>(null)
+  const [revokingId, setRevokingId] = useState<number | null>(null)
   // 请求序号：只采纳最后一次发出的请求的结果，慢的旧响应回来时直接丢弃
   const seq = useRef(0)
 
@@ -181,6 +182,20 @@ export default function Records() {
       /* 拦截器已提示 */
     } finally {
       setLeavingId(null)
+    }
+  }
+
+  /** 撤回手动消课记录（v2.2.0）：退回课时与积分、删除记录，服务端返回文案直接展示 */
+  const revokeRecord = async (r: Consumption) => {
+    setRevokingId(r.id)
+    try {
+      const msg = await consumptionApi.revoke(r.id)
+      message.success(msg || '已撤回')
+      setApplied((prev) => ({ ...prev, tick: prev.tick + 1 }))
+    } catch {
+      /* 拦截器已提示 */
+    } finally {
+      setRevokingId(null)
     }
   }
 
@@ -270,7 +285,7 @@ export default function Records() {
       render: (v: Consumption['source']) => SOURCE_LABEL[v],
     },
     {
-      // v1.10.0：自动签到的记录可在此补记请假（退回课时与积分、删除记录、名单记请假）
+      // v1.10.0：自动签到记录补记请假；v2.2.0：手动消课记录可直接撤回（退课时退积分、删记录）
       title: '操作', width: 90, fixed: 'right',
       render: (_: unknown, r) =>
         r.source === 'AUTO' ? (
@@ -282,6 +297,16 @@ export default function Records() {
             onConfirm={() => leaveRecord(r)}
           >
             <Button size="small" danger loading={leavingId === r.id}>请假</Button>
+          </Popconfirm>
+        ) : r.source === 'BATCH' ? (
+          <Popconfirm
+            title={`撤回「${recordStudentName(r)}」这条消课记录？`}
+            description="将退回本次扣的课时与积分，并删除这条消课记录"
+            okText="撤回"
+            cancelText="取消"
+            onConfirm={() => revokeRecord(r)}
+          >
+            <Button size="small" danger loading={revokingId === r.id}>撤回</Button>
           </Popconfirm>
         ) : null,
     },
@@ -425,6 +450,8 @@ export default function Records() {
           }
           leavingId={leavingId}
           onLeave={leaveRecord}
+          revokingId={revokingId}
+          onRevoke={revokeRecord}
         />
       ) : (
         <Table

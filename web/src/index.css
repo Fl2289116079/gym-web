@@ -7,6 +7,14 @@ body,
     'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
 }
 
+/* 禁横向溢出（v2.2.0）：页面一旦横向可滚，手机内核会撑宽布局视口，
+   left/right 锚定的 fixed 弹层（「更多」面板）跟着变宽，右侧圆角被顶出可视区——
+   真机「左圆右直」的根源之一；合法的横向滚动一律走组件内部滚动区 */
+html,
+body {
+  overflow-x: hidden;
+}
+
 /* 撑满视口（管理端布局、登录页）：手机浏览器地址栏会伸缩，100vh 会比可视区高出一截，支持 dvh 时优先用 dvh */
 .fill-viewport {
   min-height: 100vh;
@@ -113,7 +121,8 @@ body,
   flex: none;
 }
 
-/* 侧边栏顶部品牌标：蓝紫渐变圆角块 */
+/* 侧边栏顶部品牌标：v2.2.0 起换馆方官方彩色 Logo（蓝/金），chip 只做浅底圆角托底，
+   让 Logo 本色呈现；深色主题换深底 */
 .logo-chip {
   display: inline-flex;
   align-items: center;
@@ -121,11 +130,15 @@ body,
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  font-size: 17px;
-  color: #fff;
-  background: linear-gradient(135deg, #4f6bed 0%, #8a5cf6 100%);
-  box-shadow: 0 4px 12px rgba(79, 107, 237, 0.35);
+  background: #ffffff;
+  border: 1px solid #eef0f6;
+  box-shadow: 0 2px 8px rgba(38, 46, 82, 0.06);
   flex: none;
+}
+[data-theme='dark'] .logo-chip {
+  background: #1e2230;
+  border-color: #262a38;
+  box-shadow: none;
 }
 
 /* 登录页背景：基色渐变 + 三处缓慢漂移缩放的光斑（光斑元素由 Login.tsx 注入，动画循环 22–34 秒）。
@@ -266,18 +279,20 @@ body,
 
 /* 「更多」面板（v2.1.2）：fixed 弹层本体透明，圆角白面板画在内部普通 div（.gym-more-sheet）上——
    部分移动内核对 fixed 层自身的背景圆角渲染不可靠（真机出现过「左圆右直」），
-   普通流元素的圆角全平台一致；overflow hidden 把格子内容裁进圆角 */
+   普通流元素的圆角全平台一致；overflow hidden 把格子内容裁进圆角。
+   v2.2.0 圆角按需求加大到 20px；真机「右侧直角」的另一根源是页面横向溢出撑宽布局视口，
+   让 left/right 锚定的 fixed 弹层跟着变宽、右圆角被顶出屏外——已在 html/body 禁横向溢出兜住 */
 .gym-more-popup {
   background: transparent;
 }
 .gym-more-sheet {
   background: #ffffff;
-  border-radius: 16px 16px 0 0;
+  border-radius: 20px 20px 0 0;
   overflow: hidden;
   /* 对合成层强制生效的圆角裁剪兜底（部分移动内核 fixed 背景圆角渲染不可靠；
      不支持 clip-path 的内核忽略这条、退回上面的 border-radius） */
-  -webkit-clip-path: inset(0 round 16px 16px 0 0);
-  clip-path: inset(0 round 16px 16px 0 0);
+  -webkit-clip-path: inset(0 round 20px 20px 0 0);
+  clip-path: inset(0 round 20px 20px 0 0);
 }
 [data-theme='dark'] .gym-more-sheet {
   background: #161821;

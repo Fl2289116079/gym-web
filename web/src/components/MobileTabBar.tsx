@@ -53,20 +53,14 @@ export default function MobileTabBar({ items }: { items: MobileMenuItem[] }) {
           zIndex: 100,
         }}
       >
-        <TabBar
-          activeKey={active}
-          onChange={(key) => {
-            if (key === 'more') {
-              setMoreOpen((v) => !v)
-              return
-            }
-            go(key)
-          }}
-        >
+        {/* 切换/导航挂在 Item 自带的 onClick 上（antd-mobile 无条件触发）；不能用 TabBar 的
+            onChange——activeKey 受控时点已选中项（如非核心页上的「更多」）不触发 onChange，
+            v2.2.0 修：之前在消课记录/积分等页点「更多」面板打不开 */}
+        <TabBar activeKey={active}>
           {core.map((i) => (
-            <TabBar.Item key={i.key} icon={i.icon} title={i.label} />
+            <TabBar.Item key={i.key} icon={i.icon} title={i.label} onClick={() => go(i.key)} />
           ))}
-          <TabBar.Item key="more" icon={<AppstoreOutlined />} title="更多" />
+          <TabBar.Item key="more" icon={<AppstoreOutlined />} title="更多" onClick={() => setMoreOpen((v) => !v)} />
         </TabBar>
         <SafeArea position="bottom" />
       </div>

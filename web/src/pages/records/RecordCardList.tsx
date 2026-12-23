@@ -1,5 +1,5 @@
 /** 消课记录卡片列表（PRD V2.9 附录 C）：触屏设备替代 12 列表格——一条记录一张卡，
- *  不再横向滚动约 1300px。字段与表格完全同源，自动签到记录保留「补记请假」 */
+ *  不再横向滚动约 1300px。字段与表格完全同源，自动签到记录保留「补记请假」、手动消课记录保留「撤回」（v2.2.0） */
 import { Button, Card, Popconfirm, Space, Tag, Typography } from 'antd'
 import type { TablePaginationConfig } from 'antd/es/table'
 import { Pagination } from 'antd'
@@ -20,6 +20,9 @@ type Props = {
   /** 正在补记请假的那条记录 ID（按钮 loading 用） */
   leavingId: number | null
   onLeave: (r: Consumption) => void
+  /** 正在撤回的那条记录 ID（按钮 loading 用，v2.2.0） */
+  revokingId: number | null
+  onRevoke: (r: Consumption) => void
 }
 
 const SOURCE_COLOR: Record<string, string> = {
@@ -28,7 +31,7 @@ const SOURCE_COLOR: Record<string, string> = {
   ADJUST: 'orange',
 }
 
-export default function RecordCardList({ rows, loading, pagination, leavingId, onLeave }: Props) {
+export default function RecordCardList({ rows, loading, pagination, leavingId, onLeave, revokingId, onRevoke }: Props) {
   const dark = useThemeStore((s) => s.mode) === 'dark'
 
   return (
@@ -78,18 +81,30 @@ export default function RecordCardList({ rows, loading, pagination, leavingId, o
               </div>
             </div>
 
-            {/* v1.10.0：自动签到的记录可在此补记请假（退课时退积分、删记录、名单记请假） */}
-            {r.source === 'AUTO' && (
+            {/* v1.10.0：自动签到记录补记请假；v2.2.0：手动消课记录可直接撤回（退课时退积分、删记录） */}
+            {(r.source === 'AUTO' || r.source === 'BATCH') && (
               <div style={{ marginTop: 10, paddingTop: 8, borderTop: `1px dashed ${dark ? '#262A38' : '#EEF0F6'}` }}>
-                <Popconfirm
-                  title={`给「${recordStudentName(r)}」补记这节课的请假？`}
-                  description="将退回本次扣的课时与积分，并删除这条消课记录"
-                  okText="补记请假"
-                  cancelText="取消"
-                  onConfirm={() => onLeave(r)}
-                >
-                  <Button size="small" danger loading={leavingId === r.id}>请假</Button>
-                </Popconfirm>
+                {r.source === 'AUTO' ? (
+                  <Popconfirm
+                    title={`给「${recordStudentName(r)}」补记这节课的请假？`}
+                    description="将退回本次扣的课时与积分，并删除这条消课记录"
+                    okText="补记请假"
+                    cancelText="取消"
+                    onConfirm={() => onLeave(r)}
+                  >
+                    <Button size="small" danger loading={leavingId === r.id}>请假</Button>
+                  </Popconfirm>
+                ) : (
+                  <Popconfirm
+                    title={`撤回「${recordStudentName(r)}」这条消课记录？`}
+                    description="将退回本次扣的课时与积分，并删除这条消课记录"
+                    okText="撤回"
+                    cancelText="取消"
+                    onConfirm={() => onRevoke(r)}
+                  >
+                    <Button size="small" danger loading={revokingId === r.id}>撤回</Button>
+                  </Popconfirm>
+                )}
               </div>
             )}
           </Card>
