@@ -2,7 +2,11 @@
 
 > 记录「每个分支版本做了什么」。**版本小节 = 分支版本**：在哪个 `vX.Y.Z` 分支上开发，条目就记在哪个版本小节下（当前为 `v2.2.0`）；提交信息同样必须带当前分支版本（规则见 `AGENTS.md` §5/§6）。格式参考 Keep a Changelog，类别：Added（新增）/ Changed（变更）/ Fixed（修复）/ Removed（移除）。
 
-## [v2.2.0] —— 进行中（2026-12-23 起）
+## [v2.2.0] —— 2026-12-23（已上线）
+
+### 上线
+
+- 2026-12-23 **上线（v2.2.0）**：已随提交 `7f546d0` 于 2026-12-23 11:27:23 发布到云服务器（`/opt/gym/RELEASE` 记为 `commit 7f546d0`）。**无数据库结构变更**；发布流程内服务器自动备份 `gym_lesson-20261223-112734.sql.gz`。发布构建含后端单测全绿、`npm run build` 通过（前端包 `index-BQ-rnerj.js` / `index-BLF_rTG-.css`，与 `/var/www/gym/assets/` 线上文件 sha256 逐一核对一致）。线上验证：服务 active、健康检查 UP、内存 883MB/1613MB；超管登录实测 `GET /api/v1/system/changelog` 返回 17 条（首条 v2.2.0 `current=true`）、`GET /api/v1/system/snapshots` 当前版本 v2.2.0、启动时自动建「v2.2.0 版本自动存档」（213 名学员）并裁剪 3 个（设计行为）；`/favicon.svg` 已返回新官方 Logo（浏览器标签页旧图标须强刷一次）；`/var/log/gym/server.log` 0 ERROR。本次重启使在线用户掉线一次。**「更多」面板圆角（20px）与官方 Logo 请用手机复验**；重启后掉线的账号重新登录即可。
 
 ### Added
 
