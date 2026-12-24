@@ -1,8 +1,20 @@
 [
   {
-    "version": "v2.2.1",
+    "version": "v2.2.2",
     "releaseDate": "2026-12-24",
     "current": true,
+    "summary": "电脑上学员详情的基本信息改回两列，不再挤成一团",
+    "changed": [],
+    "added": [],
+    "fixed": [
+      "电脑上打开学员详情，「基本信息」一行挤了三对标签值、项目名竖着排看不清；已改回一行两对，标签和内容都舒展开了"
+    ],
+    "removed": []
+  },
+  {
+    "version": "v2.2.1",
+    "releaseDate": "2026-12-24",
+    "current": false,
     "summary": "修好两个手机上的问题：学员首页滑到底回不去、编辑学员时价格总要求重新输入",
     "changed": [],
     "added": [],
