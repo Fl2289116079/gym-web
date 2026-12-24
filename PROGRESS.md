@@ -42,6 +42,8 @@
 
 ## 3. 当前迭代焦点
 
+- **v2.2.2：PC 学员详情「基本信息」改两列（2026-12-24，用户截图反馈）**：antd `Descriptions` 的 `column` 对象会先并入默认列数表（xxl/xl/lg/md=3）再按命中断点取值，原 `{ xs:1, sm:2 }` 在 lg 以上命中默认 3 列——720px 桌面抽屉三对一行、标签竖排。修复：≥sm 各档显式给 2（`{ xs:1, sm:2, md:2, lg:2, xl:2, xxl:2 }`）+ 注释写明合并语义。验证：SSH 隧道连线上后端 + 本地新构建 1366 视口实测两对一行、标签横排；`npm run build` 过。纯前端一行配置，**无数据库变更**。
+
 - **v2.2.1：修两个馆方手机报障（2026-12-24，v12.0 需求文档）**：① H5 学员首页下滑后卡在底部滚不回去——v2.2.0 的 `html, body { overflow-x: hidden }` 让有 `height: 100%` 的 `body` 因 overflow-y 被计算成 `auto` 而变成滚动容器，antd-mobile `getScrollParent` 走到 body 一律返回 `window`、`window.scrollY` 恒 0，PullToRefresh 误判「永远在顶部」把回滚手势劫持成下拉刷新（preventDefault）。修复：禁横滚只留 `html`（视口级，v2.2.0 防「弹层撑宽」依然成立）；index.css 注释写明约束。② 编辑学员「报名价格」没改也报「不是一个有效的number」、每次须重输——后端 VO 价格是 String（"1680.00"），前端类型误标 number，表单回填透传字符串过不了 `{ type: 'number' }` 校验。修复：回填 `Number()` 转换 + 类型注释标注。验证：`npm run build` 过；内置浏览器验证滚动机制恢复（body overflow-y 归位 visible、window.scrollY 正常、scrollingElement=html）；真机回归以线上发布后复验为准。纯前端修复，**无数据库变更**。
 
 - **v2.2.0：消课记录手动消课可撤回 + 系统图标换官方彩色 Logo + 面板圆角加大（2026-12-23，PRD 升 V2.12）**：V11.0-v2.2.0 需求文档三条 + 冒烟测出一个存量 bug。① 撤回：`POST /consumptions/{id}/revoke`（`ConsumptionService.revokeBatch`，行锁+范围校验+退课时+退积分+删记录；`restoreLeaveRows` 还原被「以消课为准」翻转的请假名单行并通知学员；`PointService.reverseDailyAward` 加备注参数重载区分流水口径）；PC 表格与触屏卡片各加「撤回」按钮。② Logo：馆方设计稿抠白底后按蓝/金双色分层 potrace 矢量化（渐变还原原稿，path 坐标在 potrace 外层 g 变换里须原样带上），`BrandLogo` 重写、`.logo-chip` 改浅底托底、**favicon.svg 一并换掉（原为「蓝方块+字母A」旧占位）**。③ 面板圆角 16→20px + html/body 禁横向溢出（fixed 弹层被撑宽是真机「右直」的根源之一）。④ 存量 bug 修复：TabBar 受控 activeKey 时点已选中项不触发 onChange——非直达页（消课记录/积分等）点「更多」面板打不开（v2.1.0 起），切换改挂 Item 自带 onClick。验证：112 项单测全绿、`npm run build` 过；浏览器实测——登录/侧边栏/触屏顶栏 Logo、消 1 节课→记录页撤回→课时 9→8→9、积分 +300→-300、记录删除、触屏「更多」面板开合与圆角 20px、无横向溢出。**无数据库变更**。
@@ -317,6 +319,7 @@ curl -H "satoken: <token>" 'http://127.0.0.1:8080/api/v1/students?pageNum=1&page
 
 | 日期 | 更新人 | 摘要 |
 | --- | --- | --- |
+| 2026-12-24 | ZCode | **v2.2.2 修复 PC 学员详情基本信息挤成三列（待发布）**：antd Descriptions column 对象与默认列数表合并的语义坑，lg 以上命中默认 3 列；≥sm 各档显式给 2 改回两列。隧道连线上后端 + 本地构建实测通过；纯前端一行配置，无数据库变更 |
 | 2026-12-24 | ZCode | **v2.2.1 上线**：随提交 `0b0f489` 于 09:42:08 发布（修复 H5 首页下滑卡底 + 编辑学员价格误报，纯前端修复、无数据库变更），发布前自动备份 `gym_lesson-20261224-094218.sql.gz`。线上验证：健康 UP、前端包与本地 sha256 一致、server.log 0 ERROR；两处修复线上实测回归通过（滚动机制归位 + 编辑弹窗不改价格直接保存成功，测试学员已归档）。重启致在线用户掉线一次；两处待馆方手机复验 |
 | 2026-12-24 | ZCode | **v2.2.1 修复两个馆方手机报障（随 v2.2.1 上线）**：① H5 首页下滑卡底回不去（v2.2.0 禁横滚误挂 body 所致，body 变滚动容器 + PullToRefresh 误判劫持滚动）——禁横滚只留 html；② 编辑学员价格未改也报「不是一个有效的number」（后端价格是字符串、前端类型误标）——表单回填 Number() 转换。构建通过 + 内置浏览器滚动机制验证；纯前端修复，无数据库变更。详见 §3 |
 | 2026-12-23 | ZCode | **v2.2.0 上线**：随提交 `7f546d0` 于 11:27:23 发布（手动消课撤回 + 官方彩色 Logo 含 favicon + 面板圆角 20px + 「更多」面板存量 bug 修复）。无数据库变更，发布前自动备份 `gym_lesson-20261223-112734.sql.gz`。线上验证：健康 UP、前端包 `index-BQ-rnerj.js` 与本地 sha256 一致、更新日志接口 17 条首条 v2.2.0、自动存档已建（213 名学员）并裁剪 3 个、favicon 返回新 Logo、server.log 0 ERROR。重启致在线用户掉线一次；面板圆角与 Logo 待手机复验 |
