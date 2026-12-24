@@ -161,8 +161,10 @@ export default function StudentDetailDrawer(props: { student: Student; onClose: 
         <Descriptions
           bordered
           size="small"
-          // 手机窄屏单列，否则标签与值挤在一起看不清
-          column={{ xs: 1, sm: 2 }}
+          // 手机窄屏单列，桌面一律两列。注意 antd 会把 column 对象先并进默认列数表（xxl/xl/lg/md=3）再按
+          // 命中断点取值——只写 { xs:1, sm:2 } 时 lg 以上命中默认的 3 列，720px 抽屉里三对标签挤成
+          // 一字一行（v2.2.2 修复）；≥sm 每档都要显式给 2
+          column={{ xs: 1, sm: 2, md: 2, lg: 2, xl: 2, xxl: 2 }}
           title="基本信息"
           items={[
             { key: 'name', label: '姓名', children: student.name },
