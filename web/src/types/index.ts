@@ -67,6 +67,7 @@ export interface Student {
   /** v1.6.0 起可为空：未设置到期时间（不参与到期预警） */
   expireDate: string | null // yyyy-MM-dd
   lessonType: string | null
+  /** 实际是数字串！后端 VO 用 String 保留 "1680.00" 两位小数；进表单等按数字用的地方必须先 Number()（v2.2.1） */
   registrationPrice: number
   /** 主教练 ID（所属教练里最早指派的一位）。v1.4.0 起学员可归属多名教练，完整名单见 coachIds */
   coachId: number | null

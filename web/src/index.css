@@ -9,9 +9,13 @@ body,
 
 /* 禁横向溢出（v2.2.0）：页面一旦横向可滚，手机内核会撑宽布局视口，
    left/right 锚定的 fixed 弹层（「更多」面板）跟着变宽，右侧圆角被顶出可视区——
-   真机「左圆右直」的根源之一；合法的横向滚动一律走组件内部滚动区 */
-html,
-body {
+   真机「左圆右直」的根源之一；合法的横向滚动一律走组件内部滚动区。
+   v2.2.1：这条只能挂在 html 上——body 有 height:100%，挂上 overflow-x:hidden
+   会让 overflow-y 被按规则算成 auto，body 自己变成滚动容器：
+   antd-mobile 的 getScrollParent 走到 body 一律返回 window，window.scrollY 恒为 0，
+   PullToRefresh 误判「永远在顶部」，把 H5 首页往回滚的下滑手势整个劫持成下拉刷新
+   （真机表现：滑到底部后卡住回不去）。视口级禁横滚挂 html 已够用 */
+html {
   overflow-x: hidden;
 }
 

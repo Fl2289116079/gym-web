@@ -73,7 +73,9 @@ export default function StudentFormModal(props: {
         project: student.project ?? undefined,
         unlimited: student.unlimited,
         lessonCount: student.unlimited ? undefined : student.lessonCount,
-        registrationPrice: student.registrationPrice,
+        // 后端 VO 的价格是字符串（"1680.00"，为保留两位小数展示）；表单校验按 number 走，
+        // 必须转成数字回填，否则 { type: 'number' } 校验必不过——每次编辑都得重输价格才能保存（v2.2.1）
+        registrationPrice: Number(student.registrationPrice),
         // 导入的历史学员可能没有到期时间/项目/课时类型：留空待补，保存时按必填校验
         expireDate: student.expireDate ? dayjs(student.expireDate) : undefined,
         lessonType: student.lessonType ?? undefined,
