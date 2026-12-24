@@ -1,6 +1,15 @@
 # CHANGELOG.md —— 版本记录
 
-> 记录「每个分支版本做了什么」。**版本小节 = 分支版本**：在哪个 `vX.Y.Z` 分支上开发，条目就记在哪个版本小节下（当前为 `v2.2.0`）；提交信息同样必须带当前分支版本（规则见 `AGENTS.md` §5/§6）。格式参考 Keep a Changelog，类别：Added（新增）/ Changed（变更）/ Fixed（修复）/ Removed（移除）。
+> 记录「每个分支版本做了什么」。**版本小节 = 分支版本**：在哪个 `vX.Y.Z` 分支上开发，条目就记在哪个版本小节下（当前为 `v2.2.1`）；提交信息同样必须带当前分支版本（规则见 `AGENTS.md` §5/§6）。格式参考 Keep a Changelog，类别：Added（新增）/ Changed（变更）/ Fixed（修复）/ Removed（移除）。
+
+## [v2.2.1] —— 2026-12-24
+
+### Fixed
+
+- 2026-12-24 **修复学员端 H5 首页下滑后卡在底部、滚不回去（v2.2.0 引入的回归）**：馆方 12-24 报障（手机录屏，v12.0 需求文档）。根因：v2.2.0 的「禁横向溢出」同时挂在 `html` 和 `body` 上，而 `body` 本有 `height: 100%`——按 CSS 规则 `overflow-x: hidden` 会让 `overflow-y` 被计算成 `auto`，`body` 自己变成了滚动容器；antd-mobile `getScrollParent` 走到 `document.body` 时无条件返回 `window`，而 `window.scrollY` 恒为 0，PullToRefresh 据此误判「页面永远在顶部」，把用户往回滚（向下拖拽）的手势整个劫持成下拉刷新（`preventDefault` 掉原生滚动），页面即「卡在下面回不去」。修复：`overflow-x: hidden` 只保留在 `html`（视口级禁横滚，v2.2.0 要防的「弹层被撑宽→左圆右直」依然成立），`body` 恢复普通文档流滚动。`index.css` 注释已写明这条约束，防止后续再加回。
+- 2026-12-24 **修复编辑学员时「报名价格」未改动也报「不是一个有效的number」、必须重输价格才能保存**：馆方 12-24 报障（v12.0 需求文档）。根因：后端 `StudentVO.registrationPrice` 是 `String`（"1680.00"，为列表保留两位小数展示），前端 `Student` 类型却声明成 `number`（类型撒谎）；表单回填原值直接透传字符串，`StudentFormModal` 价格字段的 `{ type: 'number' }` 校验对字符串必不过——每次打开编辑点保存都会报错，用户须清空重输价格（重输后 InputNumber 产出真数字才通过）。修复：编辑回填时 `Number(student.registrationPrice)` 转成数字（InputNumber `precision=2` 展示仍为 "1680.00"），并在 `types/index.ts` 字段注释标注「实际是数字串、按数字用须先 Number()」。后端无改动。
+
+---
 
 ## [v2.2.0] —— 2026-12-23（已上线）
 
