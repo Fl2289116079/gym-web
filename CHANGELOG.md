@@ -4,6 +4,10 @@
 
 ## [v2.2.1] —— 2026-12-24
 
+### 上线
+
+- 2026-12-24 **上线（v2.2.1）**：已随提交 `0b0f489` 于 2026-12-24 09:42:08 发布到云服务器（`/opt/gym/RELEASE` 记为 `commit 0b0f489`）。**无数据库结构变更**；发布流程内服务器自动备份 `gym_lesson-20261224-094218.sql.gz`。发布构建含后端单测全绿、`npm run build` 通过（前端包 `index-Dpzagzkc.js` / `index-By-qqLup.css`，与 `/var/www/gym/assets/` 线上文件 sha256 逐一核对一致）。线上验证：服务 active、健康检查 UP、内存 884MB/1613MB；`/var/log/gym/server.log` 0 ERROR。两处修复均以线上实测回归：① 滚动机制——线上页面 body `overflow-y` 归位 `visible`、`scrollingElement` 为 html、注水内容滚动 `window.scrollY` 正常归位；测试学员登录 H5 首页（手机视口 + 触屏形态，PullToRefresh/TabBar 在位）页面可滚、滚动走 window（body.scrollTop 恒 0）；② 编辑学员——超管线上新建测试学员（价格 1680）后打开编辑弹窗不改任何字段直接保存：无校验错误、提示「学员已更新」（修复前必报「不是一个有效的number」），测试学员随后归档。本次重启使在线用户掉线一次。**两处请在馆方手机上复验**（iOS 真机手势行为本地无法完全模拟）。
+
 ### Fixed
 
 - 2026-12-24 **修复学员端 H5 首页下滑后卡在底部、滚不回去（v2.2.0 引入的回归）**：馆方 12-24 报障（手机录屏，v12.0 需求文档）。根因：v2.2.0 的「禁横向溢出」同时挂在 `html` 和 `body` 上，而 `body` 本有 `height: 100%`——按 CSS 规则 `overflow-x: hidden` 会让 `overflow-y` 被计算成 `auto`，`body` 自己变成了滚动容器；antd-mobile `getScrollParent` 走到 `document.body` 时无条件返回 `window`，而 `window.scrollY` 恒为 0，PullToRefresh 据此误判「页面永远在顶部」，把用户往回滚（向下拖拽）的手势整个劫持成下拉刷新（`preventDefault` 掉原生滚动），页面即「卡在下面回不去」。修复：`overflow-x: hidden` 只保留在 `html`（视口级禁横滚，v2.2.0 要防的「弹层被撑宽→左圆右直」依然成立），`body` 恢复普通文档流滚动。`index.css` 注释已写明这条约束，防止后续再加回。
