@@ -17,6 +17,11 @@ public class SysConfig {
     /** 每日上课积分（v1.4.0 起可配置，默认 300；此前是代码里的固定值） */
     public static final String KEY_DAILY_POINT_REWARD = "DAILY_POINT_REWARD";
 
+    /** 篝火晚会活动页（v2.3.1 起，限时的活动展示）：是否显示 / 标题 / 开放角色（逗号分隔） */
+    public static final String KEY_ACTIVITY_BONFIRE_ENABLED = "ACTIVITY_BONFIRE_ENABLED";
+    public static final String KEY_ACTIVITY_BONFIRE_TITLE = "ACTIVITY_BONFIRE_TITLE";
+    public static final String KEY_ACTIVITY_BONFIRE_ROLES = "ACTIVITY_BONFIRE_ROLES";
+
     @TableId(type = IdType.INPUT)
     private String configKey;
     private String configValue;

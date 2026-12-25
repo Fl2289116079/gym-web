@@ -11,6 +11,7 @@ import com.gym.lesson.mapper.GymBranchMapper;
 import com.gym.lesson.mapper.SysConfigMapper;
 import com.gym.lesson.mapper.SysUserMapper;
 import com.gym.lesson.security.RoleConst;
+import com.gym.lesson.service.ActivityService;
 import com.gym.lesson.service.ConfigService;
 import com.gym.lesson.service.SysUserService;
 import com.gym.lesson.service.SystemVersionService;
@@ -155,6 +156,16 @@ public class InitDataRunner implements ApplicationRunner {
         if (configMapper.selectById(SysConfig.KEY_DAILY_POINT_REWARD) == null) {
             insertConfig(SysConfig.KEY_DAILY_POINT_REWARD, String.valueOf(ConfigService.DEFAULT_DAILY_POINT_REWARD),
                     "每日上课积分（每名学员每自然日首次签到消课获得的积分）");
+        }
+        // 篝火晚会活动（v2.3.1 起限时的活动展示）：默认显示、开放超管/分馆长；活动结束超管在「活动配置」里关闭
+        if (configMapper.selectById(SysConfig.KEY_ACTIVITY_BONFIRE_ENABLED) == null) {
+            insertConfig(SysConfig.KEY_ACTIVITY_BONFIRE_ENABLED, "1", "篝火晚会活动显示开关");
+        }
+        if (configMapper.selectById(SysConfig.KEY_ACTIVITY_BONFIRE_TITLE) == null) {
+            insertConfig(SysConfig.KEY_ACTIVITY_BONFIRE_TITLE, ActivityService.DEFAULT_TITLE, "篝火晚会活动标题");
+        }
+        if (configMapper.selectById(SysConfig.KEY_ACTIVITY_BONFIRE_ROLES) == null) {
+            insertConfig(SysConfig.KEY_ACTIVITY_BONFIRE_ROLES, ActivityService.DEFAULT_ROLES, "篝火晚会开放角色（逗号分隔）");
         }
     }
 
