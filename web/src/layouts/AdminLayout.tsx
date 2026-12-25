@@ -238,33 +238,40 @@ export default function AdminLayout() {
   }
 
   return (
-    // content-bg：柔和色斑挂在根元素上（内层 Layout/Content 透明），滚动时背景不跟着跑（v2.0.0 视觉）
-    <Layout className="fill-viewport content-bg">
+    // content-bg：柔和色斑挂在根元素上（内层 Layout/Content 透明）。v2.3.3 起整页锁定一屏高：
+    // 侧边菜单与顶栏常驻可见，只有右侧内容区自己出滚动条——此前整页随窗口滚，
+    // 内容一长（如更新日志）当前菜单项就被顶出屏幕外
+    <Layout className="fill-viewport content-bg" style={{ height: '100dvh', minHeight: 0, overflow: 'hidden' }}>
       {/* 桌面形态（电脑，含窄窗口）：侧边栏常驻，不再按窗口宽窄切换抽屉（PRD V2.9）。
-          触屏设备不渲染侧边栏，导航全在底部 TabBar */}
+          触屏设备不渲染侧边栏，导航全在底部 TabBar。
+          侧边栏自身限高：品牌标固定，菜单超出时侧边栏内出滚动条（菜单项始终够得着） */}
       {!isTouch && (
         <Sider
           theme="light"
           width={208}
+          className="admin-sider"
           style={{
+            display: 'flex',
+            flexDirection: 'column',
             borderRight: dark ? '1px solid #262A38' : '1px solid #EEF0F6',
             background: dark ? '#161821' : '#FBFCFF',
           }}
         >
           {/* 品牌标：蓝紫渐变圆角块 + 系统名（v2.0.0 视觉，PRD 5.1） */}
-          <div style={{ padding: '18px 16px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ padding: '18px 16px 12px', display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
             <span className="logo-chip"><BrandLogo size={32} /></span>
             <span style={{ fontSize: 16, fontWeight: 700, color: dark ? '#E8EAF2' : '#26262E', whiteSpace: 'nowrap' }}>
               {SYSTEM_TITLE}
             </span>
           </div>
-          <Menu {...menuProps} style={{ background: 'transparent' }} defaultOpenKeys={openKeys} />
+          <Menu {...menuProps} className="admin-scroll" style={{ background: 'transparent', flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }} defaultOpenKeys={openKeys} />
         </Sider>
       )}
-      <Layout style={{ background: 'transparent' }}>
+      <Layout style={{ background: 'transparent', height: '100%', minHeight: 0, overflow: 'hidden' }}>
         <Header
           style={{
-            // 半透明 + 毛玻璃：页面从顶栏下滑过时有通透感（v2.0.0 视觉）
+            // 半透明 + 毛玻璃：页面从顶栏下滑过时有通透感（v2.0.0 视觉）。
+            // v2.3.3 起内容区自己滚动，顶栏天然常驻，粘性定位不再必要但保留无害
             background: dark ? 'rgba(22, 24, 33, 0.78)' : 'rgba(255, 255, 255, 0.82)',
             backdropFilter: 'blur(8px)',
             borderBottom: dark ? '1px solid #262A38' : '1px solid #EEF0F6',
@@ -274,9 +281,7 @@ export default function AdminLayout() {
             padding: isTouch ? '0 8px 0 12px' : '0 24px',
             height: isTouch ? 56 : undefined,
             lineHeight: isTouch ? '56px' : undefined,
-            // v1.7.1：页面整体滚动（.fill-viewport 是 min-height），顶栏粘性置顶，长列表滑到页底仍可操作
-            position: 'sticky',
-            top: 0,
+            flexShrink: 0,
             zIndex: 100,
           }}
         >
@@ -327,13 +332,17 @@ export default function AdminLayout() {
           </Space>
         </Header>
         {/* 背景透明：露出根元素 content-bg 的柔和色斑（v2.0.0 视觉）。
-            触屏设备底部预留 TabBar 高度 + 安全区，长列表不被导航条盖住 */}
+            触屏设备底部预留 TabBar 高度 + 安全区，长列表不被导航条盖住。
+            v2.3.3：唯一滚动容器——超出部分在这里出滚动条，屏幕外没有整页滚动 */}
         <Content
+          className="admin-scroll"
           style={{
             padding: isTouch ? 12 : 20,
             paddingBottom: isTouch ? TABBAR_OFFSET : undefined,
             background: 'transparent',
             overflow: 'auto',
+            flex: '1 1 0%',
+            minHeight: 0,
           }}
         >
           <MonthlyBackupReminder />

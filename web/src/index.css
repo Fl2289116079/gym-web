@@ -25,6 +25,36 @@ html {
   min-height: 100dvh;
 }
 
+/* 管理端独立滚动区（v2.3.3：右侧内容区与侧边菜单自己出滚动条，整页锁定一屏）。
+   antd Sider 会在 aside 与子元素间插入 .ant-layout-sider-children 包裹层，
+   布局用的 flex 列要落在这层上（AdminLayout 的 Sider 只设了 aside 自身，不够） */
+.admin-sider .ant-layout-sider-children {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/* 细滚动条：默认的又宽又抢眼，8px 圆角灰足够指示可滚又不干扰内容 */
+.admin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(106, 114, 138, 0.32) transparent;
+}
+.admin-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.admin-scroll::-webkit-scrollbar-thumb {
+  background: rgba(106, 114, 138, 0.32);
+  border-radius: 8px;
+}
+.admin-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(106, 114, 138, 0.5);
+}
+.admin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
 /* H5 学员端顶部导航：v1.5.0 加了「约课」后共五项，窄屏下去掉图标、收窄间距，
    五项在一屏内放得下，不用点「…」才看到约课 */
 @media (max-width: 480px) {

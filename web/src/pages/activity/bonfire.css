@@ -175,7 +175,8 @@
   bottom: 0;
   left: 0;
   right: 0;
-  height: 24%;
+  /* v2.3.3：柴堆加大加高（此前火舌根部与炭床几乎盖住柴火，用户看不到柴） */
+  height: 32%;
 }
 
 /* ---------- 火舌（v2.3.2 重绘：多根独立舌 + 三套摆动关键帧） ---------- */
@@ -195,7 +196,8 @@
 
 .tongue {
   position: absolute;
-  bottom: 14%;
+  /* v2.3.3：火舌根部抬高到柴堆上方，柴火不被火苗盖住 */
+  bottom: 18%;
   transform-origin: 50% 100%;
   animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
@@ -321,14 +323,14 @@
   animation-delay: -0.5s;
 }
 
-/* 烧红的炭床：压住火舌根部，明暗随火势呼吸 */
+/* 烧红的炭床：压住火舌根部，明暗随火势呼吸（v2.3.3 收窄一档，别把柴火全盖住） */
 .fire-bed {
   position: absolute;
-  bottom: 7%;
+  bottom: 6%;
   left: 50%;
   transform: translateX(-50%);
-  width: 52%;
-  height: 13%;
+  width: 44%;
+  height: 12%;
   background: radial-gradient(50% 60% at 50% 55%,
     rgba(255, 236, 170, 0.95) 0%, rgba(255, 170, 60, 0.85) 30%,
     rgba(255, 100, 20, 0.5) 55%, rgba(180, 40, 0, 0.16) 75%, transparent 90%);

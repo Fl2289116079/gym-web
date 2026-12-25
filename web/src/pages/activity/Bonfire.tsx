@@ -152,38 +152,56 @@ export default function Bonfire() {
                 <stop offset="100%" stopColor="#ff5e00" stopOpacity="0" />
               </radialGradient>
             </defs>
-            <ellipse cx="130" cy="90" rx="104" ry="7" fill="#000" opacity="0.42" />
+            <ellipse cx="130" cy="90" rx="106" ry="7" fill="#000" opacity="0.42" />
             {/* 火堆中心的炭火红光，从柴缝里透出 */}
-            <ellipse cx="130" cy="80" rx="62" ry="12" fill="url(#emberGlow)" />
-            {/* 交叉的柴：两根斜搭 + 一根横压 + 一根炭化细枝 */}
-            <g transform="rotate(-14 130 66)">
-              <rect x="56" y="56" width="150" height="20" rx="10" fill="#4a2f18" stroke="#2e1c0d" strokeWidth="2" />
-              {/* 炭化裂纹 */}
-              <rect x="86" y="58" width="26" height="2.4" rx="1.2" fill="#ff8c1a" opacity="0.55" />
-              <rect x="132" y="62" width="34" height="2.2" rx="1.1" fill="#ff6a00" opacity="0.45" />
-              <ellipse cx="206" cy="66" rx="6" ry="10" fill="#caa06a" stroke="#8a5c30" strokeWidth="1.6" />
-              <ellipse cx="206" cy="66" rx="2.6" ry="4.6" fill="#e8c58c" />
+            <ellipse cx="130" cy="80" rx="64" ry="13" fill="url(#emberGlow)" />
+            {/* 最里层：两根交叉的细柴（垫底，颜色最深） */}
+            <g transform="rotate(-22 130 62)">
+              <rect x="42" y="54" width="118" height="13" rx="6.5" fill="#33200f" stroke="#22150a" strokeWidth="1.5" />
+              <ellipse cx="160" cy="60.5" rx="4.2" ry="6.5" fill="#a97e4c" stroke="#7d5528" strokeWidth="1.2" />
             </g>
-            <g transform="rotate(11 130 72)">
-              <rect x="66" y="64" width="136" height="17" rx="8.5" fill="#3e2812" stroke="#281a0b" strokeWidth="2" />
-              <rect x="104" y="67" width="30" height="2.2" rx="1.1" fill="#ff7a1a" opacity="0.5" />
-              <ellipse cx="66" cy="72.5" rx="5.2" ry="8.5" fill="#b98d55" stroke="#8a5c30" strokeWidth="1.5" />
-              <ellipse cx="66" cy="72.5" rx="2.2" ry="3.8" fill="#dcb57e" />
+            <g transform="rotate(19 130 60)">
+              <rect x="52" y="52" width="112" height="12" rx="6" fill="#2e1d0d" stroke="#1f1408" strokeWidth="1.5" />
+              <ellipse cx="52" cy="58" rx="3.8" ry="6" fill="#9c7444" stroke="#7d5528" strokeWidth="1.2" />
             </g>
-            {/* 横放的柴，带烧红的缝 */}
-            <rect x="88" y="76" width="86" height="13" rx="6.5" fill="#573818" stroke="#331f0d" strokeWidth="1.6" />
-            <rect x="100" y="78" width="20" height="2" rx="1" fill="#ff8c1a" opacity="0.6" />
-            <rect x="136" y="80" width="24" height="2" rx="1" fill="#ff5e00" opacity="0.5" />
+            {/* 中层：交叉的两根主柴（最粗最显眼，带炭化裂纹） */}
+            <g transform="rotate(-13 130 64)">
+              <rect x="50" y="54" width="158" height="22" rx="11" fill="#4e3018" stroke="#2e1c0d" strokeWidth="2" />
+              <rect x="82" y="56" width="28" height="2.6" rx="1.3" fill="#ff8c1a" opacity="0.6" />
+              <rect x="130" y="61" width="38" height="2.4" rx="1.2" fill="#ff6a00" opacity="0.5" />
+              <rect x="160" y="57" width="22" height="2.2" rx="1.1" fill="#ffb347" opacity="0.4" />
+              <ellipse cx="208" cy="65" rx="6.6" ry="11" fill="#caa06a" stroke="#8a5c30" strokeWidth="1.6" />
+              <ellipse cx="208" cy="65" rx="3" ry="5.4" fill="#e8c58c" />
+              <ellipse cx="208" cy="65" rx="1.2" ry="2.2" fill="#8a5c30" />
+            </g>
+            <g transform="rotate(12 130 70)">
+              <rect x="62" y="62" width="142" height="19" rx="9.5" fill="#42290f" stroke="#281a0b" strokeWidth="2" />
+              <rect x="100" y="65" width="32" height="2.4" rx="1.2" fill="#ff7a1a" opacity="0.55" />
+              <rect x="148" y="69" width="26" height="2.2" rx="1.1" fill="#ff5e00" opacity="0.45" />
+              <ellipse cx="62" cy="71.5" rx="5.8" ry="9.5" fill="#b98d55" stroke="#8a5c30" strokeWidth="1.5" />
+              <ellipse cx="62" cy="71.5" rx="2.6" ry="4.4" fill="#dcb57e" />
+            </g>
+            {/* 前层：两根横放的柴（压住交叉点），带烧红的缝 */}
+            <rect x="82" y="74" width="92" height="15" rx="7.5" fill="#5d3b1c" stroke="#331f0d" strokeWidth="1.8" />
+            <rect x="96" y="76.5" width="22" height="2.4" rx="1.2" fill="#ff8c1a" opacity="0.65" />
+            <rect x="136" y="79" width="26" height="2.2" rx="1.1" fill="#ff5e00" opacity="0.55" />
+            <ellipse cx="174" cy="81.5" rx="4.6" ry="7.5" fill="#caa06a" stroke="#8a5c30" strokeWidth="1.3" />
+            <rect x="46" y="78" width="52" height="12" rx="6" fill="#54341a" stroke="#2e1c0d" strokeWidth="1.5" />
+            <rect x="60" y="80" width="16" height="2" rx="1" fill="#ff7a1a" opacity="0.5" />
+            <ellipse cx="46" cy="84" rx="3.6" ry="6" fill="#b98d55" stroke="#8a5c30" strokeWidth="1.2" />
             {/* 斜插的炭化细枝 */}
-            <g transform="rotate(38 176 70)">
-              <rect x="170" y="52" width="9" height="36" rx="4.5" fill="#33210f" stroke="#22150a" strokeWidth="1.2" />
+            <g transform="rotate(38 182 68)">
+              <rect x="176" y="50" width="10" height="40" rx="5" fill="#33210f" stroke="#22150a" strokeWidth="1.2" />
+              <rect x="178" y="62" width="6" height="2.4" rx="1.2" fill="#ff8c1a" opacity="0.5" />
             </g>
             {/* 石圈 */}
-            <ellipse cx="48" cy="86" rx="11" ry="6" fill="#494953" />
-            <ellipse cx="212" cy="86" rx="11" ry="6" fill="#44444e" />
-            <ellipse cx="76" cy="89" rx="8.5" ry="4.8" fill="#3f3f49" />
-            <ellipse cx="184" cy="89" rx="8.5" ry="4.8" fill="#4c4c57" />
-            <ellipse cx="130" cy="91" rx="9" ry="4.4" fill="#38383f" />
+            <ellipse cx="42" cy="87" rx="12" ry="6.5" fill="#494953" />
+            <ellipse cx="218" cy="87" rx="12" ry="6.5" fill="#44444e" />
+            <ellipse cx="72" cy="90" rx="9" ry="5" fill="#3f3f49" />
+            <ellipse cx="188" cy="90" rx="9" ry="5" fill="#4c4c57" />
+            <ellipse cx="130" cy="92" rx="10" ry="4.6" fill="#38383f" />
+            <ellipse cx="100" cy="91" rx="7" ry="4" fill="#43434d" />
+            <ellipse cx="160" cy="91" rx="7" ry="4" fill="#3a3a43" />
           </svg>
         </div>
         {/* 多根独立火舌：不同高度/相位/倾角，去「单气球」感 */}
