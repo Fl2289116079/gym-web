@@ -22,6 +22,7 @@ import MobileTabBar, { TABBAR_OFFSET, type MobileMenuItem } from '@/components/M
 import BrandLogo from '@/components/BrandLogo'
 import MonthlyBackupReminder from '@/components/MonthlyBackupReminder'
 import NotificationBell from '@/components/NotificationBell'
+import FestivalEgg from '@/components/FestivalEgg'
 
 const { Sider, Header, Content } = Layout
 
@@ -298,6 +299,8 @@ export default function AdminLayout() {
           }}
         >
           <MonthlyBackupReminder />
+          {/* 节日彩蛋（PRD 4.16）：fixed 装饰层，不占布局流 */}
+          <FestivalEgg />
           <Outlet />
         </Content>
       </Layout>

@@ -301,3 +301,187 @@ html {
 [data-theme='dark'] .gym-more-sheet {
   background: #161821;
 }
+
+/* ===== v2.3.0 节日彩蛋（PRD 4.16）：开场 overlay + 当天轻氛围层 + 右上角开关 =====
+   全部 transform/opacity 动画（组件 components/FestivalEgg，粒子约 40 个播完即卸载）。
+   粒子为双层 span：外层下落（festival-fall）、内层左右摆（festival-sway）。
+   氛围层 pointer-events: none + z-index 90：不挡点击/滚动/下拉刷新，弹窗抽屉盖其上；
+   开场 overlay z-index 3000 仅存在约 6 秒，点击任意处跳过 */
+
+.festival-ambient {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.festival-flake {
+  position: absolute;
+  top: 0;
+  line-height: 1;
+  transform: translateY(-10vh);
+  animation-name: festival-fall;
+  animation-timing-function: linear;
+  /* both：延迟期内停在起始帧（视口上方不可见）；单次播放结束后停在视口下方，不回跳 */
+  animation-fill-mode: both;
+  pointer-events: none;
+  user-select: none;
+}
+.festival-overlay .festival-flake {
+  animation-iteration-count: 1;
+}
+.festival-ambient .festival-flake {
+  animation-iteration-count: infinite;
+}
+.festival-flake-sway {
+  display: inline-block;
+  animation-name: festival-sway;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+@keyframes festival-fall {
+  from { transform: translateY(-10vh); }
+  to { transform: translateY(112vh); }
+}
+@keyframes festival-sway {
+  from { transform: translateX(-12px) rotate(-12deg); }
+  to { transform: translateX(12px) rotate(12deg); }
+}
+
+/* 开场 overlay：短暂全屏轻压暗，聚焦祝福卡片 */
+.festival-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: rgba(15, 18, 34, 0.32);
+  cursor: pointer;
+  animation: festival-overlay-in 0.4s ease both;
+}
+.festival-overlay-out {
+  animation: festival-overlay-out 0.65s ease both;
+}
+[data-theme='dark'] .festival-overlay {
+  background: rgba(0, 0, 0, 0.45);
+}
+.festival-overlay-snow {
+  position: absolute;
+  inset: 0;
+}
+@keyframes festival-overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes festival-overlay-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* 祝福卡片：自身穿透点击（点卡片=跳过），描边/标题色用节日主题色（内联注入） */
+.festival-card {
+  position: relative;
+  z-index: 1;
+  padding: 26px 40px 22px;
+  border-radius: 18px;
+  border: 2px solid;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 8px 40px rgba(15, 18, 34, 0.18);
+  text-align: center;
+  pointer-events: none;
+  animation: festival-card-in 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) 0.15s both;
+}
+[data-theme='dark'] .festival-card {
+  background: rgba(30, 34, 48, 0.95);
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
+}
+@keyframes festival-card-in {
+  from { opacity: 0; transform: translateY(18px) scale(0.92); }
+  to { opacity: 1; transform: none; }
+}
+.festival-card-emoji {
+  font-size: 54px;
+  line-height: 1.2;
+  animation: festival-float 1.6s ease-in-out infinite alternate;
+}
+@keyframes festival-float {
+  from { transform: translateY(-3px) rotate(-4deg); }
+  to { transform: translateY(3px) rotate(4deg); }
+}
+.festival-card-title {
+  margin-top: 6px;
+  font-size: 22px;
+  font-weight: 700;
+}
+.festival-card-greeting {
+  margin-top: 6px;
+  font-size: 14px;
+  color: #8a8fa3;
+}
+[data-theme='dark'] .festival-card-greeting {
+  color: #9aa0b5;
+}
+
+/* 右上角跳过按钮 */
+.festival-skip {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 1;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  color: #26262e;
+  font-size: 15px;
+  cursor: pointer;
+}
+[data-theme='dark'] .festival-skip {
+  background: rgba(30, 34, 48, 0.9);
+  color: #e8eaf2;
+}
+
+/* 氛围开关（右上角悬浮小圆钮，仅节日当天出现）：top 72px 避让管理端顶栏（64）与
+   H5 顶栏+安全区；关闭后置灰变淡保留，以便再开 */
+.festival-toggle {
+  position: fixed;
+  top: 72px;
+  right: 14px;
+  z-index: 90;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid #eef0f6;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(38, 46, 82, 0.10);
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+[data-theme='dark'] .festival-toggle {
+  background: rgba(22, 24, 33, 0.92);
+  border-color: #262a38;
+}
+.festival-toggle-off {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+
+/* 系统开「减弱动态效果」：组件侧整个彩蛋不渲染，这里兜底停掉残余动画 */
+@media (prefers-reduced-motion: reduce) {
+  .festival-flake,
+  .festival-flake-sway,
+  .festival-card-emoji,
+  .festival-overlay,
+  .festival-card {
+    animation: none !important;
+  }
+}

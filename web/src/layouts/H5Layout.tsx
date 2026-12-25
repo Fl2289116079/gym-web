@@ -13,6 +13,7 @@ import { useConfigStore } from '@/stores/config'
 import { useThemeStore } from '@/stores/theme'
 import { useIsTouchDevice } from '@/utils/device'
 import NotificationBell from '@/components/NotificationBell'
+import FestivalEgg from '@/components/FestivalEgg'
 
 const { Text } = Typography
 const SYSTEM_TITLE = '教务统一管理系统'
@@ -111,6 +112,8 @@ export default function H5Layout() {
         )}
       </div>
       <Outlet />
+      {/* 节日彩蛋（PRD 4.16）：fixed 装饰层，不占布局流 */}
+      <FestivalEgg />
       {isTouch && (
         /* 触屏设备：底部 TabBar（五项入口与顶部标签栏相同，PRD V2.9；样式与底色见 index.css gym-tabbar） */
         <div className="gym-tabbar-wrap gym-tabbar" style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 100 }}>
