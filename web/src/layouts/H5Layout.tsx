@@ -56,9 +56,9 @@ export default function H5Layout() {
     }
   }
 
-  // 活动开放给学员时（v2.3.1）：电脑标签栏追加「活动」项；触屏设备不挤 TabBar，用右下角悬浮钮（下方）
+  // 活动开放给学员时（v2.3.1）：电脑标签栏追加「篝火晚会」项；触屏设备不挤 TabBar，用右下角悬浮钮（下方）
   const navItems = useMemo(
-    () => (activityVisible ? [...ITEMS, { key: '/h5/bonfire', label: '活动', icon: <FireOutlined /> }] : ITEMS),
+    () => (activityVisible ? [...ITEMS, { key: '/h5/bonfire', label: '篝火晚会', icon: <FireOutlined /> }] : ITEMS),
     [activityVisible],
   )
 
@@ -127,8 +127,8 @@ export default function H5Layout() {
       <FestivalEgg />
       {/* 篝火晚会活动入口（v2.3.1）：触屏设备右下角悬浮钮，避开底部 TabBar 与安全区 */}
       {activityVisible && isTouch && (
-        <button type="button" className="h5-activity-fab" aria-label="活动" onClick={() => navigate('/h5/bonfire')}>
-          <FireOutlined /> 活动
+        <button type="button" className="h5-activity-fab" aria-label="篝火晚会" onClick={() => navigate('/h5/bonfire')}>
+          <FireOutlined /> 篝火晚会
         </button>
       )}
       {isTouch && (

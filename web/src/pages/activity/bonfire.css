@@ -1,11 +1,17 @@
-/* 篝火晚会活动页（v2.3.1，PRD 4.17）。
-   全部动画只动 transform/opacity（合成层，不触发重排重绘），火焰用分层火舌 + 火星粒子，
-   无图片无 GIF 无脚本循环——省资源且任意分辨率不糊。尺寸一律 vmin，手机竖屏自动缩放。 */
+/* 篝火晚会活动页（v2.3.2，PRD 4.17）。
+   v2.3.2 改版：场景不再是 fixed 全屏层，而是布局内的整幅场景卡——
+   点右上角「全屏」（Fullscreen API）才进入全屏沉浸（:fullscreen 时铺满、去圆角）。
+   火焰重绘为多根独立火舌 + 烧红炭床 + 白炽火心：各舌不同高度/相位/倾角摆动，更接近真实柴火；
+   全部动画只动 transform/opacity（合成层，不触发重排重绘），无图片无 GIF 无脚本循环。
+   尺寸一律 vmin/百分比，手机竖屏自动缩放。 */
 
-.bonfire-page {
-  position: fixed;
-  inset: 0;
+.bonfire-scene {
+  position: relative;
   overflow: hidden;
+  border-radius: 20px;
+  /* 布局内整幅场景：铺满内容区可用高度（顶栏 56 + 内容区上下内边距 40） */
+  height: calc(100dvh - 96px);
+  min-height: 430px;
   /* 夜空：顶部深蓝黑 → 地平线被火光染暖 */
   background: linear-gradient(
     180deg,
@@ -19,9 +25,23 @@
   font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
 
+/* 触屏设备：布局多一条底部 TabBar（52 + 安全区）与更紧的内边距，场景相应收矮 */
+@media (pointer: coarse) {
+  .bonfire-scene {
+    height: calc(100dvh - 168px - env(safe-area-inset-bottom));
+    min-height: 360px;
+  }
+}
+
+/* 浏览器全屏（点右上角「全屏」进入）：铺满整屏、去圆角 */
+.bonfire-scene:fullscreen {
+  height: 100vh;
+  width: 100vw;
+  border-radius: 0;
+}
+
 /* ---------- 星空与月亮 ---------- */
-.bonfire-stars,
-.bonfire-stars::after {
+.bonfire-stars {
   position: absolute;
   top: 0;
   left: 0;
@@ -55,10 +75,10 @@
 
 .bonfire-moon {
   position: absolute;
-  top: 9%;
-  right: 14%;
-  width: 9vmin;
-  height: 9vmin;
+  top: 8%;
+  right: 12%;
+  width: 8vmin;
+  height: 8vmin;
   border-radius: 50%;
   background: radial-gradient(circle at 38% 36%, #fff8e6 0%, #f4e7c4 55%, #e8d5a4 100%);
   box-shadow: 0 0 6vmin 1.6vmin rgba(255, 240, 200, 0.22);
@@ -68,12 +88,12 @@
 /* ---------- 标题 ---------- */
 .bonfire-title {
   position: absolute;
-  top: 14%;
+  top: 11%;
   left: 0;
   right: 0;
   margin: 0;
   text-align: center;
-  font-size: clamp(30px, 8vmin, 72px);
+  font-size: clamp(26px, 7vmin, 64px);
   font-weight: 700;
   letter-spacing: 0.12em;
   color: #ffd870;
@@ -98,13 +118,13 @@
 /* 火堆映亮的天空（大而淡，慢呼吸） */
 .bonfire-sky-glow {
   position: absolute;
-  bottom: 6vh;
+  bottom: 4%;
   left: 50%;
-  width: 130vmin;
-  height: 66vmin;
+  width: 130%;
+  height: 70%;
   transform: translateX(-50%);
-  background: radial-gradient(50% 55% at 50% 72%, rgba(255, 130, 35, 0.16) 0%, rgba(255, 100, 20, 0.05) 45%, transparent 70%);
-  animation: bonfire-breathe 5s ease-in-out infinite alternate;
+  background: radial-gradient(50% 55% at 50% 72%, rgba(255, 130, 35, 0.18) 0%, rgba(255, 100, 20, 0.06) 45%, transparent 70%);
+  animation: bonfire-breathe 4.4s ease-in-out infinite alternate;
   pointer-events: none;
 }
 /* 地面 */
@@ -113,20 +133,20 @@
   bottom: 0;
   left: 0;
   right: 0;
-  height: 14vh;
+  height: 13%;
   background: radial-gradient(75% 130% at 50% 0%, #241318 0%, #120a10 60%, #0a060c 100%);
   pointer-events: none;
 }
 /* 火堆照在地上的光斑（快一点的呼吸，与火焰同节奏） */
 .bonfire-ground-light {
   position: absolute;
-  bottom: 6vh;
+  bottom: 3%;
   left: 50%;
-  width: 92vmin;
-  height: 18vmin;
+  width: 88%;
+  height: 16%;
   transform: translateX(-50%);
-  background: radial-gradient(50% 50% at 50% 50%, rgba(255, 145, 45, 0.3) 0%, rgba(255, 110, 25, 0.1) 50%, transparent 72%);
-  animation: bonfire-breathe 2.8s ease-in-out infinite alternate;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(255, 145, 45, 0.34) 0%, rgba(255, 110, 25, 0.12) 50%, transparent 72%);
+  animation: bonfire-breathe 2.4s ease-in-out infinite alternate;
   pointer-events: none;
 }
 @keyframes bonfire-breathe {
@@ -134,14 +154,14 @@
   to { opacity: 1; transform: translateX(-50%) scale(1.04); }
 }
 
-/* ---------- 火堆舞台 ---------- */
+/* ---------- 火堆舞台（v2.3.2 加大） ---------- */
 .bonfire-stage {
   position: absolute;
-  bottom: 9vh;
+  bottom: 5%;
   left: 50%;
   transform: translateX(-50%);
-  width: min(66vmin, 500px);
-  height: min(52vmin, 400px);
+  width: min(84vmin, 640px);
+  height: min(64vmin, 500px);
   animation: bonfire-stage-in 1.2s ease both;
   pointer-events: none;
 }
@@ -155,82 +175,193 @@
   bottom: 0;
   left: 0;
   right: 0;
-  height: 26%;
+  height: 24%;
 }
 
-/* ---------- 火舌（分层，各自不同节奏抖动）---------- */
-/* 形状统一用「上尖下圆」的火舌：border-radius 画形 + 顶部渐变到透明收尖，
-   动画只在 transform（scale/skew）——合成器执行，不触发重绘 */
-.flame {
+/* ---------- 火舌（v2.3.2 重绘：多根独立舌 + 三套摆动关键帧） ---------- */
+/* 形状统一「上尖下圆」，顶部渐变到透明收尖；动画只在 transform（rotate/scale/skew），
+   transform-origin 在舌根，摇曳即「火苗舔动」。不同舌用不同时长/相位，互不同步 */
+.tongues {
   position: absolute;
-  bottom: 17%;
-  left: 50%;
+  inset: 0;
+  /* 整组极缓慢的倾摆（风感） */
+  animation: tongues-sway 4.6s ease-in-out infinite alternate;
   transform-origin: 50% 100%;
-  border-radius: 48% 52% 46% 54% / 78% 78% 22% 22%;
-  animation-name: bonfire-wobble;
+}
+@keyframes tongues-sway {
+  from { transform: rotate(-1.3deg); }
+  to { transform: rotate(1.3deg); }
+}
+
+.tongue {
+  position: absolute;
+  bottom: 14%;
+  transform-origin: 50% 100%;
   animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
 }
-@keyframes bonfire-wobble {
-  0%, 100% { transform: translateX(-50%) scale(1, 1) skewX(0deg); }
-  22% { transform: translateX(-50%) scale(0.96, 1.08) skewX(2.6deg); }
-  45% { transform: translateX(-50%) scale(1.05, 0.93) skewX(-2.2deg); }
-  68% { transform: translateX(-50%) scale(0.97, 1.06) skewX(1.8deg); }
-  84% { transform: translateX(-50%) scale(1.04, 0.95) skewX(-2.8deg); }
+
+@keyframes sway-a {
+  0%, 100% { transform: rotate(-1.5deg) scale(1, 1); }
+  24% { transform: rotate(2.4deg) scale(0.95, 1.07) skewX(2.6deg); }
+  52% { transform: rotate(-3deg) scale(1.05, 0.93) skewX(-2.4deg); }
+  78% { transform: rotate(1.6deg) scale(0.96, 1.05) skewX(1.8deg); }
+}
+@keyframes sway-b {
+  0%, 100% { transform: rotate(1.2deg) scale(1, 1); }
+  30% { transform: rotate(-2.6deg) scale(1.04, 0.94) skewX(-3deg); }
+  58% { transform: rotate(2.8deg) scale(0.94, 1.08) skewX(2.4deg); }
+  84% { transform: rotate(-1.4deg) scale(1.03, 0.96) skewX(-1.6deg); }
+}
+@keyframes sway-c {
+  0%, 100% { transform: rotate(0deg) scale(1, 1); }
+  22% { transform: rotate(3.2deg) scale(0.92, 1.1) skewX(3.4deg); }
+  50% { transform: rotate(-2.2deg) scale(1.06, 0.9) skewX(-2deg); }
+  74% { transform: rotate(1.8deg) scale(0.95, 1.06) skewX(2.2deg); }
 }
 
-/* 侧焰：右侧小火舌，错相位，让火堆轮廓不呆板 */
-.flame-flank {
-  bottom: 16%;
-  left: 66%;
-  width: 20%;
-  height: 38%;
-  background: linear-gradient(to top, #ffb347 0%, #ff8412 45%, rgba(255, 84, 0, 0.85) 72%, rgba(255, 84, 0, 0) 100%);
-  filter: blur(2px);
-  opacity: 0.9;
-  animation-duration: 0.85s;
-  animation-delay: -0.3s;
-  border-radius: 52% 48% 44% 56% / 82% 82% 18% 18%;
-}
-
-/* 主焰四层：外深橙 → 中橙 → 内黄 → 芯白，越往内越小越亮 */
-.flame-outer {
-  width: 56%;
-  height: 82%;
-  background: linear-gradient(to top, #ff9a2e 0%, #ff6a00 38%, rgba(255, 72, 0, 0.92) 66%, rgba(255, 60, 0, 0) 100%);
-  filter: blur(6px);
+/* 主舌 t1：中偏左，最高 */
+.tongue.t1 {
+  left: 40%;
+  width: 21%;
+  height: 95%;
+  border-radius: 46% 54% 44% 56% / 88% 92% 8% 12%;
+  background: linear-gradient(to top,
+    rgba(255, 140, 26, 0.96) 0%, #ff5e00 34%,
+    rgba(214, 40, 0, 0.9) 58%, rgba(150, 20, 0, 0.5) 78%,
+    rgba(120, 10, 0, 0) 94%);
+  filter: blur(3px);
+  animation-name: sway-a;
   animation-duration: 1.15s;
 }
-.flame-mid {
-  width: 40%;
-  height: 60%;
-  background: linear-gradient(to top, #ffc44d 0%, #ff9426 42%, rgba(255, 116, 10, 0.9) 70%, rgba(255, 110, 10, 0) 100%);
+/* t2：左，深红调，矮壮 */
+.tongue.t2 {
+  left: 26%;
+  width: 17%;
+  height: 70%;
+  border-radius: 58% 42% 40% 60% / 84% 88% 12% 16%;
+  background: linear-gradient(to top,
+    rgba(255, 110, 20, 0.92) 0%, #f04e00 36%,
+    rgba(186, 34, 0, 0.85) 60%, rgba(130, 16, 0, 0.45) 80%,
+    rgba(110, 8, 0, 0) 93%);
   filter: blur(3px);
-  animation-duration: 0.92s;
+  animation-name: sway-b;
+  animation-duration: 0.98s;
   animation-delay: -0.4s;
 }
-.flame-inner {
-  width: 27%;
-  height: 42%;
-  background: linear-gradient(to top, #ffe58a 0%, #ffc247 45%, rgba(255, 170, 40, 0.9) 72%, rgba(255, 160, 30, 0) 100%);
-  filter: blur(1.5px);
-  animation-duration: 0.74s;
+/* t3：右，次高 */
+.tongue.t3 {
+  left: 54%;
+  width: 18%;
+  height: 80%;
+  border-radius: 42% 58% 46% 54% / 86% 90% 10% 14%;
+  background: linear-gradient(to top,
+    rgba(255, 130, 24, 0.95) 0%, #ff5a08 36%,
+    rgba(206, 38, 0, 0.88) 60%, rgba(142, 18, 0, 0.48) 79%,
+    rgba(116, 9, 0, 0) 93%);
+  filter: blur(3px);
+  animation-name: sway-c;
+  animation-duration: 1.06s;
+  animation-delay: -0.72s;
+}
+/* t4/t5：两外侧小舌，半透明，扑跳更快 */
+.tongue.t4 {
+  left: 15%;
+  width: 13%;
+  height: 46%;
+  border-radius: 54% 46% 42% 58% / 82% 86% 14% 18%;
+  background: linear-gradient(to top,
+    rgba(255, 120, 22, 0.8) 0%, rgba(232, 62, 0, 0.72) 40%,
+    rgba(168, 26, 0, 0.5) 66%, rgba(130, 14, 0, 0) 92%);
+  filter: blur(2px);
+  opacity: 0.85;
+  animation-name: sway-c;
+  animation-duration: 0.8s;
   animation-delay: -0.2s;
 }
+.tongue.t5 {
+  left: 65%;
+  width: 14%;
+  height: 52%;
+  border-radius: 46% 54% 44% 56% / 84% 88% 12% 16%;
+  background: linear-gradient(to top,
+    rgba(255, 126, 22, 0.82) 0%, rgba(238, 58, 0, 0.74) 40%,
+    rgba(172, 28, 0, 0.5) 66%, rgba(132, 14, 0, 0) 92%);
+  filter: blur(2px);
+  opacity: 0.85;
+  animation-name: sway-b;
+  animation-duration: 0.86s;
+  animation-delay: -0.55s;
+}
+/* 内层亮舌：黄色调，藏在外舌之间露出明暗层次 */
+.tongue.ti1 {
+  left: 42%;
+  width: 14%;
+  height: 62%;
+  border-radius: 50% 50% 45% 55% / 80% 80% 20% 20%;
+  background: linear-gradient(to top,
+    #ffe07a 0%, #ffb52e 40%, rgba(255, 140, 26, 0.9) 66%,
+    rgba(255, 120, 10, 0) 92%);
+  filter: blur(1.5px);
+  animation-name: sway-b;
+  animation-duration: 0.9s;
+  animation-delay: -0.3s;
+}
+.tongue.ti2 {
+  left: 51%;
+  width: 12%;
+  height: 46%;
+  border-radius: 50% 50% 46% 54% / 78% 78% 22% 22%;
+  background: linear-gradient(to top,
+    #ffd964 0%, #ffa61e 42%, rgba(255, 132, 22, 0.88) 68%,
+    rgba(255, 116, 10, 0) 92%);
+  filter: blur(1.5px);
+  animation-name: sway-a;
+  animation-duration: 0.78s;
+  animation-delay: -0.5s;
+}
+
+/* 烧红的炭床：压住火舌根部，明暗随火势呼吸 */
+.fire-bed {
+  position: absolute;
+  bottom: 7%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 52%;
+  height: 13%;
+  background: radial-gradient(50% 60% at 50% 55%,
+    rgba(255, 236, 170, 0.95) 0%, rgba(255, 170, 60, 0.85) 30%,
+    rgba(255, 100, 20, 0.5) 55%, rgba(180, 40, 0, 0.16) 75%, transparent 90%);
+  filter: blur(2px);
+  animation: bonfire-bed-pulse 1.7s ease-in-out infinite alternate;
+}
+@keyframes bonfire-bed-pulse {
+  from { opacity: 0.82; transform: translateX(-50%) scale(0.97); }
+  to { opacity: 1; transform: translateX(-50%) scale(1.03); }
+}
+
+/* 白炽火心：炭床正上方最亮处 */
 .flame-core {
-  width: 15%;
-  height: 24%;
-  border-radius: 50% 50% 44% 56% / 70% 70% 30% 30%;
-  background: radial-gradient(60% 60% at 50% 72%, #fffbe6 0%, #ffe9a8 55%, rgba(255, 220, 140, 0) 100%);
+  position: absolute;
+  bottom: 10%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 20%;
+  height: 17%;
+  border-radius: 50% 50% 46% 54% / 66% 66% 34% 34%;
+  background: radial-gradient(60% 60% at 50% 68%, #fffbe6 0%, #ffe9a8 50%, rgba(255, 214, 130, 0) 100%);
   filter: blur(1px);
-  animation-duration: 0.62s;
-  animation-delay: -0.1s;
+  animation: bonfire-core-flicker 0.62s ease-in-out infinite alternate;
+}
+@keyframes bonfire-core-flicker {
+  from { opacity: 0.85; transform: translateX(-50%) scale(0.94); }
+  to { opacity: 1; transform: translateX(-50%) scale(1.06); }
 }
 
 /* ---------- 火星粒子 ---------- */
 .bonfire-ember {
   position: absolute;
-  bottom: 22%;
+  bottom: 20%;
   border-radius: 50%;
   opacity: 0;
   box-shadow: 0 0 6px 1px rgba(255, 150, 40, 0.55);
@@ -243,13 +374,13 @@
   0% { transform: translate(0, 0) scale(1); opacity: 0; }
   8% { opacity: 0.95; }
   55% { opacity: 0.8; }
-  100% { transform: translate(var(--dx, 8px), -52vh) scale(0.25); opacity: 0; }
+  100% { transform: translate(var(--dx, 8px), -56vh) scale(0.25); opacity: 0; }
 }
 
 /* ---------- 控制区（右上角玻璃圆钮） ---------- */
 .bonfire-controls {
   position: absolute;
-  top: max(14px, env(safe-area-inset-top));
+  top: 14px;
   right: 14px;
   display: flex;
   gap: 10px;
@@ -280,7 +411,7 @@
 /* 自动播放被拦时的轻提示 */
 .bonfire-hint {
   position: absolute;
-  bottom: max(18px, env(safe-area-inset-bottom));
+  bottom: 18px;
   left: 50%;
   transform: translateX(-50%);
   padding: 8px 18px;
@@ -291,6 +422,7 @@
   font-size: 13px;
   backdrop-filter: blur(6px);
   animation: bonfire-title-in 0.8s ease both;
+  white-space: nowrap;
 }
 
 /* ---------- 学员端 H5 的活动悬浮入口（H5Layout 渲染） ---------- */
@@ -315,14 +447,17 @@
 
 /* ---------- 无障碍：系统开启「减弱动态效果」时把所有动画放到极慢档 ---------- */
 @media (prefers-reduced-motion: reduce) {
-  .bonfire-page .flame,
-  .bonfire-page .bonfire-ember,
-  .bonfire-page .bonfire-sky-glow,
-  .bonfire-page .bonfire-ground-light,
-  .bonfire-page .bonfire-stars {
+  .bonfire-scene .tongue,
+  .bonfire-scene .tongues,
+  .bonfire-scene .fire-bed,
+  .bonfire-scene .flame-core,
+  .bonfire-scene .bonfire-ember,
+  .bonfire-scene .bonfire-sky-glow,
+  .bonfire-scene .bonfire-ground-light,
+  .bonfire-scene .bonfire-stars {
     animation-duration: 9s !important;
   }
-  .bonfire-page .bonfire-ember {
+  .bonfire-scene .bonfire-ember {
     animation-iteration-count: 1;
     opacity: 0;
   }

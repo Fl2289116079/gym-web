@@ -60,7 +60,8 @@ const CHIP_COLORS: Record<string, { fg: string; bg: string }> = {
   '/system/logs': { fg: '#E8559C', bg: '#FDEAF4' },     // 日志：粉
   '/system/versions': { fg: '#6172F3', bg: '#EBEEFE' }, // 版本：靛蓝
   // 篝火晚会活动（v2.3.1）与其配置项
-  '/activity/bonfire': { fg: '#E8590C', bg: '#FFEDE0' }, // 活动：火橙
+  '/activity': { fg: '#E8590C', bg: '#FFEDE0' },         // 活动：火橙
+  '/activity/bonfire': { fg: '#E8590C', bg: '#FFEDE0' }, // 篝火晚会：火橙
   '/system/activity': { fg: '#E8590C', bg: '#FFEDE0' },  // 活动配置：火橙
 }
 
@@ -122,12 +123,18 @@ function visible(defs: MenuDef[], role: string): MenuItem[] {
     })
 }
 
-/** 菜单树：静态业务项 + 按后端配置动态出现的「活动」（篝火晚会，v2.3.1）。
+/** 菜单树：静态业务项 + 按后端配置动态出现的「活动 → 篝火晚会」二级菜单（v2.3.2 起）。
  *  可见性以服务端配置为准（开关开且角色在开放名单里，useActivityStore 已拉好），这里只负责插入位置 */
 function menuDefs(activityVisible: boolean): MenuDef[] {
   const defs = [...MENU]
   if (activityVisible) {
-    defs.splice(6, 0, { key: '/activity/bonfire', icon: <FireOutlined />, label: '活动', roles: ALL_STAFF })
+    defs.splice(6, 0, {
+      key: '/activity',
+      icon: <FireOutlined />,
+      label: '活动',
+      roles: ALL_STAFF,
+      children: [{ key: '/activity/bonfire', label: '篝火晚会', roles: ALL_STAFF }],
+    })
   }
   return defs
 }
@@ -185,6 +192,8 @@ export default function AdminLayout() {
       '/system/logs': <FileSearchOutlined />,
       '/system/versions': <HistoryOutlined />,
       '/system/activity': <FlagOutlined />,
+      // 「活动 → 篝火晚会」二级项在「更多」宫格里的图标（子项本身不带 icon，按 key 补）
+      '/activity/bonfire': <FireOutlined />,
     }
     return visible(defs, user?.role ?? '').flatMap((i) =>
       (i.children ?? [i]).map((c) => {
@@ -201,8 +210,12 @@ export default function AdminLayout() {
   }, [defs, user?.role, mode])
 
   const selectedKey = location.pathname
-  // 系统管理子路由统一高亮；分馆长没有操作日志，直接访问该地址会被路由守卫带回工作台
-  const openKeys = location.pathname.startsWith('/system') ? ['/system'] : []
+  // 系统管理 / 活动的子路由统一高亮并展开父级；分馆长没有操作日志，直接访问该地址会被路由守卫带回工作台
+  const openKeys = location.pathname.startsWith('/system')
+    ? ['/system']
+    : location.pathname.startsWith('/activity')
+      ? ['/activity']
+      : []
 
   const handleLogout = async () => {
     try {

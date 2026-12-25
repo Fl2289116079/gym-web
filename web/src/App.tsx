@@ -35,25 +35,6 @@ const router = createBrowserRouter([
   { path: '/login', element: <Login /> },
   { path: '/password', element: <ChangePassword /> },
 
-  // 篝火晚会活动页（v2.3.1，PRD 4.17）：独立于两侧布局的全屏沉浸页。
-  // 学员只能停在 /h5 分区（RequireAuth 守卫），所以同一页面按端挂两个地址
-  {
-    path: '/activity/bonfire',
-    element: (
-      <RequireAuth>
-        <Bonfire />
-      </RequireAuth>
-    ),
-  },
-  {
-    path: '/h5/bonfire',
-    element: (
-      <RequireAuth>
-        <Bonfire />
-      </RequireAuth>
-    ),
-  },
-
   // 管理端（超管/分馆长/教练）。课堂签到 /consume/scan 与 H5 签到页已于 v1.2.0 下线
   {
     element: (
@@ -69,6 +50,9 @@ const router = createBrowserRouter([
       { path: '/consume', element: <Consume /> },
       { path: '/records', element: <Records /> },
       { path: '/points', element: <Points /> },
+      // 篝火晚会活动页（v2.3.2，PRD 4.17）：布局内整幅场景卡，右上角「全屏」按钮进入全屏沉浸。
+      // 菜单是「活动 → 篝火晚会」二级项，入口是否出现由服务端活动配置决定（AdminLayout）
+      { path: '/activity/bonfire', element: <Bonfire /> },
       { path: '/schedule', element: <Schedule /> },
       // 课程详情（v1.5.0）：教练工作台今日课程、课表格子点进来
       { path: '/schedule/class/:classId', element: <ClassDetail /> },
@@ -126,6 +110,8 @@ const router = createBrowserRouter([
       { path: '/h5/renewals', element: <H5Renewals /> },
       { path: '/h5/points', element: <H5Points /> },
       { path: '/h5/booking', element: <H5Booking /> },
+      // 篝火晚会活动页（学员端，v2.3.2）：同样为布局内场景卡 + 右上角全屏
+      { path: '/h5/bonfire', element: <Bonfire /> },
     ],
   },
 
