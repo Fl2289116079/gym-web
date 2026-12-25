@@ -4,6 +4,10 @@
 
 ## [v2.3.1] —— 2026-12-25
 
+### 上线
+
+- 2026-12-25 **上线（v2.3.1）**：已随提交 `5333d76` 于 2026-12-25 13:47:56 发布到云服务器（`/opt/gym/RELEASE` 记为 `commit 5333d76（含未提交改动）`——工作树仅剩不入库的 `.zcode/` 本地目录未跟踪，构建内容与该提交一致）。**无数据库结构变更**（活动配置三键由启动时的 `InitDataRunner` 幂等播种进 `sys_config`）；发布流程内服务器自动备份 `gym_lesson-20261225-134807.sql.gz`。发布构建含后端单测 115 项全绿、`npm run build` 通过（前端包 `index-B8HSTKx0.js` / `index-CxhP-Tcu.css`，与 `/var/www/gym/assets/` 线上文件 sha256 逐一核对一致）。线上验证：服务 active、健康检查 UP、内存 898MB/1613MB；`/var/log/gym/server.log` 0 ERROR；服务器本机超管登录实测 `GET /api/v1/system/changelog` 返回 21 条（首条 v2.3.1 `current=true`）、`GET /api/v1/activity/bonfire` 返回 `visible=true`（默认播种生效：显示 + 超管/分馆长 + 篝火晚会）、活动配置接口正常；`http://<服务器>/audio/bonfire-crackle.m4a` 返回 200（audio/x-m4a）；公网首页已引用新前端包。本次重启使在线用户掉线一次。
+
 ### Added
 
 - 2026-12-25 **活动页（篝火晚会，PRD 4.17，FR-19）**：限时的全屏活动展示页。开放角色的管理端菜单在「积分」后出现「活动」入口（触屏设备收进「更多」面板），学员端开放时电脑为顶部「活动」标签、触屏设备为右下角悬浮钮；点开是全屏沉浸篝火页（独立路由不套管理端布局）——夜空月亮星空、分层火舌燃烧动画、上升火星、地面火光呼吸，右上角「返回 / 柴火声开关 / 全屏」三个玻璃圆钮。**画面全程 CSS/SVG 绘制（分层火舌 transform 抖动 + 14 颗火星粒子，只有 transform/opacity 合成层动画，无图片/GIF/脚本循环）**；**柴火声为本地 Python 合成的 24 秒无缝循环**（低鸣底噪 + 泊松爆裂，`web/public/audio/bonfire-crackle.m4a` 约 160KB，`afconvert` AAC 编码），进页自动播放（被浏览器自动播放策略拦截时底部出现轻提示、点喇叭即开），切后台自动暂停、回前台续播、离开页面即停声。全屏按钮走 Fullscreen API（iOS Safari 网页元素不支持时自动隐藏）；`prefers-reduced-motion` 时动画降极慢档。超管在「系统管理 → 活动配置」控制：显示开关（默认显示）、开放人员（默认超管+分馆长，可含教练/学员）、晚会标题（默认「篝火晚会」，≤30 字）；配置存 `sys_config` 三键、启动幂等播种默认值（`InitDataRunner`），无独立表无迁移脚本，改动写操作日志（`ACTIVITY_CONFIG_UPDATE`）。可见性按服务端判定并与阈值同节奏刷新（切页/窗口聚焦重拉），隐藏后直达地址被页面校验拦回各端首页；学员仅能经 `/h5/bonfire`（RequireAuth 守卫限制学员只在 /h5 分区）。后端新增 `ActivityController` + `ActivityService` 与 `GET /activity/bonfire`、`GET/PUT /activity/bonfire/config` 三个接口；`SystemVersionService.CURRENT_VERSION` 升 v2.3.1、`changelog/releases.json` 首条同步。自测：后端单测 115 项全绿（新增 `V231FeaturesTest`：默认值/角色过滤/关闭隐藏/配置校验）；`npm run build`（tsc strict）通过；本地浏览器实测——超管登录看到「活动」菜单与活动页（截图确认画面与标题）、活动配置页表单渲染与保存、学员账号 H5 电脑形态「活动」标签进入 `/h5/bonfire`、接口关活动后学员直达地址自动弹回 `/h5/home`、恢复默认配置后教练/学员接口不可见。**无数据库结构变更**。
