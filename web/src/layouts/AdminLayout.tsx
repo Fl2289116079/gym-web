@@ -9,10 +9,12 @@ import {
   FileSearchOutlined, ExportOutlined, SettingOutlined, LineChartOutlined,
   LogoutOutlined, KeyOutlined, CalendarOutlined, GiftOutlined,
   SunOutlined, MoonOutlined, BookOutlined, ControlOutlined, BankOutlined, HistoryOutlined,
+  FireOutlined, FlagOutlined,
 } from '@ant-design/icons'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
+import { useActivityStore } from '@/stores/activity'
 import { useThemeStore, type ThemeMode } from '@/stores/theme'
 import { chipColor } from '@/utils/theme'
 import { authApi } from '@/api/auth'
@@ -57,6 +59,9 @@ const CHIP_COLORS: Record<string, { fg: string; bg: string }> = {
   '/system/branches': { fg: '#8A5CF6', bg: '#F0EBFF' }, // 分馆：紫
   '/system/logs': { fg: '#E8559C', bg: '#FDEAF4' },     // 日志：粉
   '/system/versions': { fg: '#6172F3', bg: '#EBEEFE' }, // 版本：靛蓝
+  // 篝火晚会活动（v2.3.1）与其配置项
+  '/activity/bonfire': { fg: '#E8590C', bg: '#FFEDE0' }, // 活动：火橙
+  '/system/activity': { fg: '#E8590C', bg: '#FFEDE0' },  // 活动配置：火橙
 }
 
 function chipIcon(key: string, icon: React.ReactNode, mode: ThemeMode) {
@@ -97,8 +102,9 @@ const MENU: MenuDef[] = [
       { key: '/system/users', label: '账号管理', roles: MANAGERS },
       { key: '/system/dict', label: '字典管理', roles: MANAGERS },
       { key: '/system/config', label: '阈值配置', roles: MANAGERS },
-      // 分馆管理、操作日志与更新日志/回档仅超管可见（服务端同步限定）
+      // 分馆管理、活动配置、操作日志与更新日志/回档仅超管可见（服务端同步限定）
       { key: '/system/branches', label: '分馆管理', roles: ['SUPER_ADMIN'] },
+      { key: '/system/activity', label: '活动配置', roles: ['SUPER_ADMIN'] },
       { key: '/system/logs', label: '操作日志', roles: ['SUPER_ADMIN'] },
       { key: '/system/versions', label: '更新日志与回档', roles: ['SUPER_ADMIN'] },
     ],
@@ -116,6 +122,16 @@ function visible(defs: MenuDef[], role: string): MenuItem[] {
     })
 }
 
+/** 菜单树：静态业务项 + 按后端配置动态出现的「活动」（篝火晚会，v2.3.1）。
+ *  可见性以服务端配置为准（开关开且角色在开放名单里，useActivityStore 已拉好），这里只负责插入位置 */
+function menuDefs(activityVisible: boolean): MenuDef[] {
+  const defs = [...MENU]
+  if (activityVisible) {
+    defs.splice(6, 0, { key: '/activity/bonfire', icon: <FireOutlined />, label: '活动', roles: ALL_STAFF })
+  }
+  return defs
+}
+
 export default function AdminLayout() {
   const { user, clear } = useAuthStore()
   const navigate = useNavigate()
@@ -127,16 +143,23 @@ export default function AdminLayout() {
   const toggleTheme = useThemeStore((s) => s.toggle)
   const dark = mode === 'dark'
   const loadConfig = useConfigStore((s) => s.load)
+  const loadActivity = useActivityStore((s) => s.load)
+  const activityVisible = useActivityStore((s) => s.visible)
 
-  // 预警阈值每次切换页面都重新拉取：超管改了阈值，其它账号翻到下一页就按新阈值计算
+  // 预警阈值每次切换页面都重新拉取：超管改了阈值，其它账号翻到下一页就按新阈值计算。
+  // 活动可见性同节奏刷新（v2.3.1）：超管开/关活动，其它账号切页即见
   useEffect(() => {
     loadConfig()
-  }, [loadConfig, location.pathname])
+    loadActivity()
+  }, [loadConfig, loadActivity, location.pathname])
 
   // 窗口重新获得焦点时也刷新一次，停在同一页的账号不用刷新页面就能看到新阈值
   useEffect(() => {
     const refresh = () => {
-      if (document.visibilityState === 'visible') loadConfig()
+      if (document.visibilityState === 'visible') {
+        loadConfig()
+        loadActivity()
+      }
     }
     window.addEventListener('focus', refresh)
     document.addEventListener('visibilitychange', refresh)
@@ -144,10 +167,11 @@ export default function AdminLayout() {
       window.removeEventListener('focus', refresh)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [loadConfig])
+  }, [loadConfig, loadActivity])
 
   // 徽章底色按深浅模式转换，所以 items 依赖里带 mode（切色时整棵菜单重算）
-  const items = useMemo(() => withChips(visible(MENU, user?.role ?? ''), mode), [user?.role, mode])
+  const defs = useMemo(() => menuDefs(activityVisible), [activityVisible])
+  const items = useMemo(() => withChips(visible(defs, user?.role ?? ''), mode), [defs, user?.role, mode])
 
   // 触屏设备的 TabBar 菜单：与桌面菜单同源按角色过滤，扁平化（「系统管理」子项展开进「更多」面板）。
   // 子项原本没有专属图标，这里按 key 配「系统管理」分区专属图标，配色复用菜单徽章色板，
@@ -160,8 +184,9 @@ export default function AdminLayout() {
       '/system/branches': <BankOutlined />,
       '/system/logs': <FileSearchOutlined />,
       '/system/versions': <HistoryOutlined />,
+      '/system/activity': <FlagOutlined />,
     }
-    return visible(MENU, user?.role ?? '').flatMap((i) =>
+    return visible(defs, user?.role ?? '').flatMap((i) =>
       (i.children ?? [i]).map((c) => {
         const chip = chipColor(mode, CHIP_COLORS[c.key] ?? CHIP_COLORS['/system'])
         return {
@@ -173,7 +198,7 @@ export default function AdminLayout() {
         }
       }),
     )
-  }, [user?.role, mode])
+  }, [defs, user?.role, mode])
 
   const selectedKey = location.pathname
   // 系统管理子路由统一高亮；分馆长没有操作日志，直接访问该地址会被路由守卫带回工作台

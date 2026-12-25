@@ -6,6 +6,7 @@ import { RequireAuth, RequireStaff, RequireSuper } from '@/router/guard'
 
 import Login from '@/pages/login/Login'
 import ChangePassword from '@/pages/login/ChangePassword'
+import Bonfire from '@/pages/activity/Bonfire'
 import Dashboard from '@/pages/dashboard/Dashboard'
 import MonthRenewals from '@/pages/dashboard/MonthRenewals'
 import Students from '@/pages/students/Students'
@@ -20,6 +21,7 @@ import Export from '@/pages/export/Export'
 import SystemUsers from '@/pages/system/Users'
 import SystemDict from '@/pages/system/Dict'
 import SystemConfig from '@/pages/system/Config'
+import SystemActivity from '@/pages/system/ActivityConfig'
 import SystemLogs from '@/pages/system/Logs'
 import SystemVersions from '@/pages/system/Versions'
 import SystemBranches from '@/pages/system/Branches'
@@ -32,6 +34,25 @@ import H5Booking from '@/pages/h5/Booking'
 const router = createBrowserRouter([
   { path: '/login', element: <Login /> },
   { path: '/password', element: <ChangePassword /> },
+
+  // 篝火晚会活动页（v2.3.1，PRD 4.17）：独立于两侧布局的全屏沉浸页。
+  // 学员只能停在 /h5 分区（RequireAuth 守卫），所以同一页面按端挂两个地址
+  {
+    path: '/activity/bonfire',
+    element: (
+      <RequireAuth>
+        <Bonfire />
+      </RequireAuth>
+    ),
+  },
+  {
+    path: '/h5/bonfire',
+    element: (
+      <RequireAuth>
+        <Bonfire />
+      </RequireAuth>
+    ),
+  },
 
   // 管理端（超管/分馆长/教练）。课堂签到 /consume/scan 与 H5 签到页已于 v1.2.0 下线
   {
@@ -56,6 +77,14 @@ const router = createBrowserRouter([
       { path: '/system/users', element: <SystemUsers /> },
       { path: '/system/dict', element: <SystemDict /> },
       { path: '/system/config', element: <SystemConfig /> },
+      {
+        path: '/system/activity',
+        element: (
+          <RequireSuper>
+            <SystemActivity />
+          </RequireSuper>
+        ),
+      },
       {
         path: '/system/logs',
         element: (

@@ -2,14 +2,15 @@
  *  v2.1.0（PRD V2.9）：导航按设备分流——触屏设备（手机/平板）为屏幕底部 TabBar（拇指热区），
  *  电脑打开仍是 v1.8 的顶部标签栏形态；底色改用主题 token 跟随深浅色（深浅偏好是全站一个 localStorage）。
  *  右上角「退出登录」「改密码」在触屏设备收窄为图标按钮（悬停文案不变） */
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Button, Space, Tabs, Tooltip, Typography } from 'antd'
-import { HomeOutlined, FileTextOutlined, PayCircleOutlined, GiftOutlined, LogoutOutlined, CalendarOutlined, KeyOutlined } from '@ant-design/icons'
+import { HomeOutlined, FileTextOutlined, PayCircleOutlined, GiftOutlined, LogoutOutlined, CalendarOutlined, KeyOutlined, FireOutlined } from '@ant-design/icons'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { SafeArea, TabBar } from 'antd-mobile'
 import { authApi } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
 import { useConfigStore } from '@/stores/config'
+import { useActivityStore } from '@/stores/activity'
 import { useThemeStore } from '@/stores/theme'
 import { useIsTouchDevice } from '@/utils/device'
 import NotificationBell from '@/components/NotificationBell'
@@ -32,15 +33,19 @@ export default function H5Layout() {
   const location = useLocation()
   const clear = useAuthStore((s) => s.clear)
   const loadConfig = useConfigStore((s) => s.load)
+  const loadActivity = useActivityStore((s) => s.load)
+  const activityVisible = useActivityStore((s) => s.visible)
   const isTouch = useIsTouchDevice()
   const dark = useThemeStore((s) => s.mode) === 'dark'
   const surface = dark ? '#161821' : '#fff'
   const pageBg = dark ? '#14161f' : '#F5F5F7'
   const borderColor = dark ? '#262A38' : '#f0f0f0'
 
+  // 活动可见性与阈值同节奏刷新：超管在管理端改配置，学员端切页/聚焦即生效
   useEffect(() => {
     loadConfig()
-  }, [loadConfig, location.pathname])
+    loadActivity()
+  }, [loadConfig, loadActivity, location.pathname])
 
   const handleLogout = async () => {
     try {
@@ -50,6 +55,12 @@ export default function H5Layout() {
       navigate('/login', { replace: true })
     }
   }
+
+  // 活动开放给学员时（v2.3.1）：电脑标签栏追加「活动」项；触屏设备不挤 TabBar，用右下角悬浮钮（下方）
+  const navItems = useMemo(
+    () => (activityVisible ? [...ITEMS, { key: '/h5/bonfire', label: '活动', icon: <FireOutlined /> }] : ITEMS),
+    [activityVisible],
+  )
 
   return (
     <div
@@ -103,7 +114,7 @@ export default function H5Layout() {
           <Tabs
             className="h5-tabs"
             activeKey={location.pathname}
-            items={ITEMS}
+            items={navItems}
             centered
             size="small"
             tabBarStyle={{ marginBottom: 0 }}
@@ -114,6 +125,12 @@ export default function H5Layout() {
       <Outlet />
       {/* 节日彩蛋（PRD 4.16）：fixed 装饰层，不占布局流 */}
       <FestivalEgg />
+      {/* 篝火晚会活动入口（v2.3.1）：触屏设备右下角悬浮钮，避开底部 TabBar 与安全区 */}
+      {activityVisible && isTouch && (
+        <button type="button" className="h5-activity-fab" aria-label="活动" onClick={() => navigate('/h5/bonfire')}>
+          <FireOutlined /> 活动
+        </button>
+      )}
       {isTouch && (
         /* 触屏设备：底部 TabBar（五项入口与顶部标签栏相同，PRD V2.9；样式与底色见 index.css gym-tabbar） */
         <div className="gym-tabbar-wrap gym-tabbar" style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 100 }}>

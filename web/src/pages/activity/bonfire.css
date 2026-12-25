@@ -1,0 +1,329 @@
+/* 篝火晚会活动页（v2.3.1，PRD 4.17）。
+   全部动画只动 transform/opacity（合成层，不触发重排重绘），火焰用分层火舌 + 火星粒子，
+   无图片无 GIF 无脚本循环——省资源且任意分辨率不糊。尺寸一律 vmin，手机竖屏自动缩放。 */
+
+.bonfire-page {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  /* 夜空：顶部深蓝黑 → 地平线被火光染暖 */
+  background: linear-gradient(
+    180deg,
+    #04060f 0%,
+    #0a1026 32%,
+    #191534 58%,
+    #33203c 78%,
+    #2a1626 88%,
+    #180f16 100%
+  );
+  font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+/* ---------- 星空与月亮 ---------- */
+.bonfire-stars,
+.bonfire-stars::after {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 55%;
+  pointer-events: none;
+  /* 两层星各 10 颗，box-shadow 画点（只绘制一次），两层交替呼吸 */
+  background-image:
+    radial-gradient(1.2px 1.2px at 8% 22%, rgba(255, 255, 255, 0.9) 50%, transparent 51%),
+    radial-gradient(1px 1px at 22% 12%, rgba(255, 255, 255, 0.7) 50%, transparent 51%),
+    radial-gradient(1.4px 1.4px at 34% 28%, rgba(255, 244, 214, 0.9) 50%, transparent 51%),
+    radial-gradient(1px 1px at 47% 8%, rgba(255, 255, 255, 0.8) 50%, transparent 51%),
+    radial-gradient(1.2px 1.2px at 61% 18%, rgba(255, 255, 255, 0.65) 50%, transparent 51%),
+    radial-gradient(1px 1px at 72% 30%, rgba(255, 244, 214, 0.85) 50%, transparent 51%),
+    radial-gradient(1.3px 1.3px at 84% 14%, rgba(255, 255, 255, 0.8) 50%, transparent 51%),
+    radial-gradient(1px 1px at 92% 26%, rgba(255, 255, 255, 0.6) 50%, transparent 51%),
+    radial-gradient(1.1px 1.1px at 15% 40%, rgba(255, 255, 255, 0.7) 50%, transparent 51%),
+    radial-gradient(1px 1px at 55% 36%, rgba(255, 255, 255, 0.55) 50%, transparent 51%);
+  animation: bonfire-twinkle 4.5s ease-in-out infinite alternate;
+}
+.bonfire-stars-slow {
+  transform: scale(1.05) translateY(4%);
+  animation-duration: 7s;
+  animation-delay: -2s;
+  opacity: 0.7;
+}
+@keyframes bonfire-twinkle {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+
+.bonfire-moon {
+  position: absolute;
+  top: 9%;
+  right: 14%;
+  width: 9vmin;
+  height: 9vmin;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 36%, #fff8e6 0%, #f4e7c4 55%, #e8d5a4 100%);
+  box-shadow: 0 0 6vmin 1.6vmin rgba(255, 240, 200, 0.22);
+  pointer-events: none;
+}
+
+/* ---------- 标题 ---------- */
+.bonfire-title {
+  position: absolute;
+  top: 14%;
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  font-size: clamp(30px, 8vmin, 72px);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #ffd870;
+  text-shadow:
+    0 0 12px rgba(255, 170, 60, 0.65),
+    0 0 42px rgba(255, 120, 20, 0.4),
+    0 2px 4px rgba(0, 0, 0, 0.6);
+  animation: bonfire-title-in 1.4s ease both, bonfire-title-flicker 3.2s ease-in-out 1.4s infinite alternate;
+  pointer-events: none;
+}
+@keyframes bonfire-title-in {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+/* 标题被火光映着的轻微明暗（只动 opacity） */
+@keyframes bonfire-title-flicker {
+  from { opacity: 0.88; }
+  to { opacity: 1; }
+}
+
+/* ---------- 光效层 ---------- */
+/* 火堆映亮的天空（大而淡，慢呼吸） */
+.bonfire-sky-glow {
+  position: absolute;
+  bottom: 6vh;
+  left: 50%;
+  width: 130vmin;
+  height: 66vmin;
+  transform: translateX(-50%);
+  background: radial-gradient(50% 55% at 50% 72%, rgba(255, 130, 35, 0.16) 0%, rgba(255, 100, 20, 0.05) 45%, transparent 70%);
+  animation: bonfire-breathe 5s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+/* 地面 */
+.bonfire-ground {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 14vh;
+  background: radial-gradient(75% 130% at 50% 0%, #241318 0%, #120a10 60%, #0a060c 100%);
+  pointer-events: none;
+}
+/* 火堆照在地上的光斑（快一点的呼吸，与火焰同节奏） */
+.bonfire-ground-light {
+  position: absolute;
+  bottom: 6vh;
+  left: 50%;
+  width: 92vmin;
+  height: 18vmin;
+  transform: translateX(-50%);
+  background: radial-gradient(50% 50% at 50% 50%, rgba(255, 145, 45, 0.3) 0%, rgba(255, 110, 25, 0.1) 50%, transparent 72%);
+  animation: bonfire-breathe 2.8s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes bonfire-breathe {
+  from { opacity: 0.72; transform: translateX(-50%) scale(0.97); }
+  to { opacity: 1; transform: translateX(-50%) scale(1.04); }
+}
+
+/* ---------- 火堆舞台 ---------- */
+.bonfire-stage {
+  position: absolute;
+  bottom: 9vh;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(66vmin, 500px);
+  height: min(52vmin, 400px);
+  animation: bonfire-stage-in 1.2s ease both;
+  pointer-events: none;
+}
+@keyframes bonfire-stage-in {
+  from { opacity: 0; transform: translateX(-50%) scale(0.92); }
+  to { opacity: 1; transform: translateX(-50%) scale(1); }
+}
+
+.bonfire-logs {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 26%;
+}
+
+/* ---------- 火舌（分层，各自不同节奏抖动）---------- */
+/* 形状统一用「上尖下圆」的火舌：border-radius 画形 + 顶部渐变到透明收尖，
+   动画只在 transform（scale/skew）——合成器执行，不触发重绘 */
+.flame {
+  position: absolute;
+  bottom: 17%;
+  left: 50%;
+  transform-origin: 50% 100%;
+  border-radius: 48% 52% 46% 54% / 78% 78% 22% 22%;
+  animation-name: bonfire-wobble;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+@keyframes bonfire-wobble {
+  0%, 100% { transform: translateX(-50%) scale(1, 1) skewX(0deg); }
+  22% { transform: translateX(-50%) scale(0.96, 1.08) skewX(2.6deg); }
+  45% { transform: translateX(-50%) scale(1.05, 0.93) skewX(-2.2deg); }
+  68% { transform: translateX(-50%) scale(0.97, 1.06) skewX(1.8deg); }
+  84% { transform: translateX(-50%) scale(1.04, 0.95) skewX(-2.8deg); }
+}
+
+/* 侧焰：右侧小火舌，错相位，让火堆轮廓不呆板 */
+.flame-flank {
+  bottom: 16%;
+  left: 66%;
+  width: 20%;
+  height: 38%;
+  background: linear-gradient(to top, #ffb347 0%, #ff8412 45%, rgba(255, 84, 0, 0.85) 72%, rgba(255, 84, 0, 0) 100%);
+  filter: blur(2px);
+  opacity: 0.9;
+  animation-duration: 0.85s;
+  animation-delay: -0.3s;
+  border-radius: 52% 48% 44% 56% / 82% 82% 18% 18%;
+}
+
+/* 主焰四层：外深橙 → 中橙 → 内黄 → 芯白，越往内越小越亮 */
+.flame-outer {
+  width: 56%;
+  height: 82%;
+  background: linear-gradient(to top, #ff9a2e 0%, #ff6a00 38%, rgba(255, 72, 0, 0.92) 66%, rgba(255, 60, 0, 0) 100%);
+  filter: blur(6px);
+  animation-duration: 1.15s;
+}
+.flame-mid {
+  width: 40%;
+  height: 60%;
+  background: linear-gradient(to top, #ffc44d 0%, #ff9426 42%, rgba(255, 116, 10, 0.9) 70%, rgba(255, 110, 10, 0) 100%);
+  filter: blur(3px);
+  animation-duration: 0.92s;
+  animation-delay: -0.4s;
+}
+.flame-inner {
+  width: 27%;
+  height: 42%;
+  background: linear-gradient(to top, #ffe58a 0%, #ffc247 45%, rgba(255, 170, 40, 0.9) 72%, rgba(255, 160, 30, 0) 100%);
+  filter: blur(1.5px);
+  animation-duration: 0.74s;
+  animation-delay: -0.2s;
+}
+.flame-core {
+  width: 15%;
+  height: 24%;
+  border-radius: 50% 50% 44% 56% / 70% 70% 30% 30%;
+  background: radial-gradient(60% 60% at 50% 72%, #fffbe6 0%, #ffe9a8 55%, rgba(255, 220, 140, 0) 100%);
+  filter: blur(1px);
+  animation-duration: 0.62s;
+  animation-delay: -0.1s;
+}
+
+/* ---------- 火星粒子 ---------- */
+.bonfire-ember {
+  position: absolute;
+  bottom: 22%;
+  border-radius: 50%;
+  opacity: 0;
+  box-shadow: 0 0 6px 1px rgba(255, 150, 40, 0.55);
+  animation-name: bonfire-ember-rise;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+@keyframes bonfire-ember-rise {
+  0% { transform: translate(0, 0) scale(1); opacity: 0; }
+  8% { opacity: 0.95; }
+  55% { opacity: 0.8; }
+  100% { transform: translate(var(--dx, 8px), -52vh) scale(0.25); opacity: 0; }
+}
+
+/* ---------- 控制区（右上角玻璃圆钮） ---------- */
+.bonfire-controls {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: 14px;
+  display: flex;
+  gap: 10px;
+  z-index: 10;
+}
+.bonfire-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 190, 120, 0.4);
+  background: rgba(24, 18, 30, 0.55);
+  backdrop-filter: blur(6px);
+  color: #ffd9a0;
+  font-size: 18px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+.bonfire-btn:hover {
+  background: rgba(80, 50, 30, 0.65);
+}
+.bonfire-btn.off {
+  color: rgba(255, 217, 160, 0.45);
+  border-color: rgba(255, 190, 120, 0.2);
+}
+
+/* 自动播放被拦时的轻提示 */
+.bonfire-hint {
+  position: absolute;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(24, 18, 30, 0.6);
+  border: 1px solid rgba(255, 190, 120, 0.3);
+  color: #ffd9a0;
+  font-size: 13px;
+  backdrop-filter: blur(6px);
+  animation: bonfire-title-in 0.8s ease both;
+}
+
+/* ---------- 学员端 H5 的活动悬浮入口（H5Layout 渲染） ---------- */
+.h5-activity-fab {
+  position: fixed;
+  right: 14px;
+  bottom: calc(66px + env(safe-area-inset-bottom));
+  z-index: 99;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border: 1px solid rgba(255, 190, 120, 0.45);
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff6a00 0%, #ff9426 100%);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgba(255, 110, 25, 0.45);
+  cursor: pointer;
+}
+
+/* ---------- 无障碍：系统开启「减弱动态效果」时把所有动画放到极慢档 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .bonfire-page .flame,
+  .bonfire-page .bonfire-ember,
+  .bonfire-page .bonfire-sky-glow,
+  .bonfire-page .bonfire-ground-light,
+  .bonfire-page .bonfire-stars {
+    animation-duration: 9s !important;
+  }
+  .bonfire-page .bonfire-ember {
+    animation-iteration-count: 1;
+    opacity: 0;
+  }
+}
