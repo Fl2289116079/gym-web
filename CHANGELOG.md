@@ -4,6 +4,10 @@
 
 ## [v2.3.3] —— 2026-12-25
 
+### 上线
+
+- 2026-12-25 **上线（v2.3.3）**：已随提交 `fbd4a7c` 于 2026-12-25 14:29:40 发布到云服务器（`/opt/gym/RELEASE` 记为 `commit fbd4a7c（含未提交改动）`——工作树仅剩不入库的 `.zcode/` 本地目录未跟踪，构建内容与该提交一致）。**无数据库结构变更**；发布流程内服务器自动备份 `gym_lesson-20261225-142950.sql.gz`。发布构建含后端单测 115 项全绿、`npm run build` 通过（CSS 包 `index-BdclJDev.css` 与本地构建 sha256 一致，JS 包 `index-DdNK9VXy.js` 为发布现场重建产物）。线上验证：服务 active、健康检查 UP、内存 924MB/1613MB；`/var/log/gym/server.log` 0 ERROR；服务器本机超管登录实测 `GET /api/v1/system/changelog` 返回 23 条（首条 v2.3.3 `current=true`）；公网首页已引用新前端包。本次重启使在线用户掉线一次。
+
 ### Changed
 
 - 2026-12-25 **管理端整页锁定一屏，内容区独立滚动（PRD 附录 C，V2.15）**：用户反馈「右侧内容区最好加上滚动条都在屏幕内，现在会导致当前菜单都看不见了」——此前整个布局随窗口滚动，内容一长（如更新日志与回档页）当前菜单项就被顶出屏幕外。改法：`AdminLayout` 根 Layout 锁定 `height: 100dvh + overflow: hidden`，顶栏不再需要粘性定位；右侧 Content 成为唯一滚动容器（`flex: 1 1 0% + minHeight: 0 + overflow: auto`，配 8px 圆角细滚动条样式 `.admin-scroll`）；左侧 Sider 固定常驻，菜单超高时在侧边栏内滚动（antd Sider 在 aside 与子元素间有 `.ant-layout-sider-children` 包裹层，flex 列要落在这层——首次只设在 aside 上不生效，实测后补 CSS）。实测：更新日志页内容滚到底（`scrollTop` 7109）左侧菜单完整在视口内、窗口 `scrollY` 恒 0。手机触屏形态交互不变（内容区滚动 + 底部 TabBar 预留不受影响）。
