@@ -12,10 +12,11 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    // 开发期代理到本地后端（Spring Boot :8080），联调通道见 PRD 6.4
+    // 开发期代理到本地后端（Spring Boot :8080），联调通道见 PRD 6.4。
+    // VITE_PROXY_TARGET 可临时指向另起的实例（如 8099 临时后端），默认仍为 8080
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8080',
+        target: process.env.VITE_PROXY_TARGET ?? 'http://127.0.0.1:8080',
         changeOrigin: true,
       },
     },
