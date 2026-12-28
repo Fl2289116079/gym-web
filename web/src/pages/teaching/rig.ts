@@ -37,6 +37,9 @@ export type Pose = Record<string, THREE.Quaternion>
 /** 标准身高（米）：所有实例归一化到同一高度，脚底落在 y=0 */
 const FIGURE_HEIGHT = 1.7
 
+/** 链尾关节「末端跟随」探出长度（米）：腕→手尖、头→头顶、脚尖→趾尖 */
+const LEAF_END_OFFSET = 0.08
+
 /** 加载模板并归一化（身高 1.7、脚底贴地）。返回的根节点供 SkeletonUtils.clone 复制多具 */
 export async function loadFigureTemplate(): Promise<THREE.Object3D> {
   const gltf = await new GLTFLoader().loadAsync(MODEL_URL)
@@ -76,6 +79,10 @@ export class FigureRig {
   readonly restPose: Pose = {}
   /** 各关节父骨骼的 rest 世界四元数：预设动作的世界系增量经它共轭转到局部系 */
   private readonly parentRestWorld = new Map<string, THREE.Quaternion>()
+  /** 受控关节的「链下第一个受控关节」：name → 其末端跟随点对应的子关节 */
+  private readonly controlledChild = new Map<string, JointInfo>()
+  /** 每个受控关节的最近受控祖先：「抓球跟手」要旋转的关节 */
+  private readonly controlledAncestor = new Map<string, JointInfo>()
   private readonly current: Pose = {}
   private readonly bodyMats: THREE.MeshStandardMaterial[] = []
   private readonly bodyMeshes: THREE.Mesh[] = []
@@ -131,6 +138,17 @@ export class FigureRig {
       let p: THREE.Object3D | null = j.bone.parent
       while (p && !(p as THREE.Bone).isBone) p = p.parent
       if (p && jointBones.has(p as THREE.Bone)) this.segs.push([p as THREE.Bone, j.bone])
+    }
+    // 「末端跟随」（v2.6.0）：每个受控关节挂到最近的受控祖先名下，首个生效——
+    // 主干链（脊柱）先于手臂处理，胸的跟随点定为颈而不是肩
+    for (const j of this.joints) {
+      let p: THREE.Object3D | null = j.bone.parent
+      while (p && !jointBones.has(p as THREE.Bone)) p = p.parent
+      if (p) {
+        const anc = p as THREE.Bone
+        this.controlledAncestor.set(j.name, this.joints.find((x) => x.bone === anc)!)
+        if (!this.controlledChild.has(anc.name)) this.controlledChild.set(anc.name, j)
+      }
     }
     this.lineMat = new THREE.LineBasicMaterial({ color: accent, depthTest: false, transparent: true, opacity: 0.85 })
     this.jointMat = new THREE.MeshBasicMaterial({ color: accent, depthTest: false, transparent: true, opacity: 0.95 })
@@ -280,6 +298,22 @@ export class FigureRig {
   /** 按骨骼名取关节信息 */
   jointByName(name: string): JointInfo | undefined {
     return this.joints.find((j) => j.name === name)
+  }
+
+  /** 拖拽「末端跟随」用：某关节下方那段肢体的末端。
+   *  = 沿受控链往下的下一个受控关节；链尾关节（腕/头/脚尖）取骨骼局部 +Y 再探出一段 */
+  trackedEndWorld(name: string, out: THREE.Vector3): THREE.Vector3 | null {
+    const child = this.controlledChild.get(name)
+    if (child) return child.bone.getWorldPosition(out)
+    const self = this.jointByName(name)
+    if (!self) return null
+    self.bone.updateWorldMatrix(true, false)
+    return self.bone.localToWorld(out.set(0, LEAF_END_OFFSET, 0))
+  }
+
+  /** 抓球跟手：被抓关节最近的受控祖先（旋转它让球跟随）；无祖先返回 null（根部关节） */
+  nearestControlledAncestor(name: string): JointInfo | null {
+    return this.controlledAncestor.get(name) ?? null
   }
 
   /** 渲染前把骨骼线/关节球/火柴人圆柱对齐到骨骼当前世界位 */

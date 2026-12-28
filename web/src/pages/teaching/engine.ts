@@ -5,7 +5,7 @@
  *  React 面板状态经 engine 方法同步进来；引擎只通过 hooks 回调向外汇报 */
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { FigureRig, loadFigureTemplate, type Pose } from './rig'
+import { FigureRig, loadFigureTemplate, type JointInfo, type Pose } from './rig'
 import { applyTrackAt, type FigTrack } from './timeline'
 import { AttackTrail, CONTACT_RADIUS, TargetMarkers, TARGET_DEFS } from './targets'
 import { AngleLabels, AnnotationLayer } from './annotations'
@@ -102,8 +102,21 @@ export class TeachingEngine {
   private contacted = new Set<string>()
   private hudContact: string | null = null
 
+  // 摆姿势视角：free = 3D 自由（OrbitControls），front/left/right = 2D 锁定正视图
+  editView: 'free' | 'front' | 'left' | 'right' = 'free'
+
   // 交互状态
-  private drag: { fig: FigureRig; figIndex: number; jointIndex: number; lastX: number; lastY: number } | null = null
+  private drag: {
+    fig: FigureRig
+    figIndex: number
+    /** 被抓的关节球（非根部时即跟随点） */
+    picked: JointInfo
+    /** 实际旋转的关节：抓球跟手=最近受控祖先；肩/髋/腰根部=自身 */
+    rotateName: string
+    rotateSelf: boolean
+    lastX: number
+    lastY: number
+  } | null = null
   private move: { figIndex: number; grabX: number; grabZ: number } | null = null
   private hover: { figIndex: number; jointIndex: number } | null = null
   private placing = false
@@ -311,9 +324,34 @@ export class TeachingEngine {
     this.dirty = true
   }
 
+  /** 摆姿势视角（v2.6.0）：2D 档相机锁定在正视图（拉远+收窄视场角，正交感强、
+   *  拖动严格映射画面两轴）、禁 OrbitControls；3D 自由档恢复。教练的
+   *  「正面+左右侧面摆好，再回 3D 观看」工作流 */
+  setEditView(mode: 'free' | 'front' | 'left' | 'right') {
+    this.editView = mode
+    if (mode === 'free') {
+      this.controls.enabled = true
+      this.camera.fov = 45
+    } else {
+      this.controls.enabled = false
+      this.camera.fov = 30
+      const d = 4.2
+      if (mode === 'front') this.camera.position.set(0, 0.95, d)
+      else if (mode === 'left') this.camera.position.set(d, 0.95, 0) // 人左 = +X
+      else this.camera.position.set(-d, 0.95, 0)
+      this.controls.target.set(0, 0.95, 0)
+    }
+    this.camera.updateProjectionMatrix()
+    this.dirty = true
+  }
+
   resetCamera() {
     this.camera.position.copy(CAMERA_HOME.pos)
     this.controls.target.copy(CAMERA_HOME.target)
+    this.camera.fov = 45
+    this.camera.updateProjectionMatrix()
+    this.controls.enabled = true
+    this.editView = 'free'
     this.dirty = true
   }
 
@@ -560,7 +598,14 @@ export class TeachingEngine {
       const hits = this.raycaster.intersectObjects(this.figs.map((f) => f.root), true)
       const p = new THREE.Vector3()
       if (hits.length) p.copy(hits[0].point)
-      else if (!this.raycaster.ray.intersectPlane(this.groundPlane, p)) return
+      else {
+        // 2D 锁定视角下地面几乎与视线平行、交点会飘远，改用过画面中心的视线平面（映射稳定）
+        const plane =
+          this.editView === 'free'
+            ? this.groundPlane
+            : new THREE.Plane().setFromNormalAndCoplanarPoint(this.camera.getWorldDirection(new THREE.Vector3()), new THREE.Vector3(0, 0.95, 0))
+        if (!this.raycaster.ray.intersectPlane(plane, p)) return
+      }
       ev.stopPropagation()
       this.placing = false
       this.controls.enabled = true
@@ -577,36 +622,55 @@ export class TeachingEngine {
       }
       this.controls.enabled = false
       const fig = this.figs[hit.figIndex]
-      this.drag = { fig, figIndex: hit.figIndex, jointIndex: hit.jointIndex, lastX: ev.clientX, lastY: ev.clientY }
+      const picked = fig.joints[hit.jointIndex]
+      // 「抓球跟手」（v2.6.0）：抓哪个圆点，哪个圆点跟鼠标走（旋转其受控父关节）。
+      // 例外：肩/髋/腰是肢体挂点，按住时改为调整该段肢体指向（自身旋转、下一段末端跟随）——
+      // 否则抓肩会变成弯躯干，不符合直觉
+      const anc = fig.nearestControlledAncestor(picked.name)
+      const isLimbRoot = /^(arm|leg)_joint_[LR]_1$/.test(picked.name)
+      const rotateSelf = isLimbRoot || picked.name === 'torso_joint_1' || !anc
+      this.drag = {
+        fig,
+        figIndex: hit.figIndex,
+        picked,
+        rotateName: rotateSelf ? picked.name : anc!.name,
+        rotateSelf,
+        lastX: ev.clientX,
+        lastY: ev.clientY,
+      }
       this.hover = null
       try {
-        this.host.setPointerCapture(ev.pointerId)
+        this.renderer.domElement.setPointerCapture(ev.pointerId)
       } catch {
         /* 合成事件没有活动指针，忽略 */
       }
       this.hooks.onFigSelected(hit.figIndex)
-      this.hooks.onJointSelected(fig.joints[hit.jointIndex].name)
+      this.hooks.onJointSelected(picked.name)
       this.hooks.onPoseGestureStart(hit.figIndex)
       this.dirty = true
       return
     }
-    const bodyIdx = this.pickBody(ev.clientX, ev.clientY)
-    if (bodyIdx != null) {
-      ev.stopPropagation()
-      this.controls.enabled = false
-      this.raycaster.setFromCamera(this.ndc(ev.clientX, ev.clientY), this.camera)
-      const p = new THREE.Vector3()
-      this.raycaster.ray.intersectPlane(this.groundPlane, p)
-      const root = this.figs[bodyIdx].root.position
-      this.move = { figIndex: bodyIdx, grabX: p.x - root.x, grabZ: p.z - root.z }
-      try {
-        this.host.setPointerCapture(ev.pointerId)
-      } catch {
-        /* 忽略 */
+    // 拖身体移站位只在 3D 自由档提供：2D 锁定视角下地面与视线近平行、交点不稳，
+    // 站位调整走攻防页的步进按钮（深度/横向各自有明确的视图）
+    if (this.editView === 'free') {
+      const bodyIdx = this.pickBody(ev.clientX, ev.clientY)
+      if (bodyIdx != null) {
+        ev.stopPropagation()
+        this.controls.enabled = false
+        this.raycaster.setFromCamera(this.ndc(ev.clientX, ev.clientY), this.camera)
+        const p = new THREE.Vector3()
+        this.raycaster.ray.intersectPlane(this.groundPlane, p)
+        const root = this.figs[bodyIdx].root.position
+        this.move = { figIndex: bodyIdx, grabX: p.x - root.x, grabZ: p.z - root.z }
+        try {
+          this.renderer.domElement.setPointerCapture(ev.pointerId)
+        } catch {
+          /* 忽略 */
+        }
+        this.hooks.onFigSelected(bodyIdx)
+        this.hooks.onJointSelected(null)
+        this.dirty = true
       }
-      this.hooks.onFigSelected(bodyIdx)
-      this.hooks.onJointSelected(null)
-      this.dirty = true
     }
   }
 
@@ -634,17 +698,33 @@ export class TeachingEngine {
     if (drag) {
       const dx = ev.clientX - drag.lastX
       const dy = ev.clientY - drag.lastY
-      if (dx === 0 && dy === 0) return
-      const joint = drag.fig.joints[drag.jointIndex]
-      const k = 0.009
-      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion)
-      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion)
-      const qWorld = new THREE.Quaternion()
-        .setFromAxisAngle(up, dx * k)
-        .multiply(new THREE.Quaternion().setFromAxisAngle(right, -dy * k))
-      drag.fig.rotateJointWorld(joint, qWorld)
       drag.lastX = ev.clientX
       drag.lastY = ev.clientY
+      if (dx === 0 && dy === 0) return
+      // 「抓球跟手 / 根部调指向」（v2.6.0）：骨骼 minimal 旋转指向
+      // 「鼠标射线 ∩ 过旋转关节的视线平面」——替换旧的屏幕位移→绕相机轴映射
+      // （肢体朝屏幕内外时手感错乱、抓球不跟手的根源）。2D 锁定视角下相机正对
+      // 坐标轴，该平面退化为严格的画面两轴映射
+      const rotateJoint = drag.fig.jointByName(drag.rotateName)
+      if (!rotateJoint) return
+      const pivot = rotateJoint.bone.getWorldPosition(new THREE.Vector3())
+      const end = drag.rotateSelf
+        ? drag.fig.trackedEndWorld(drag.rotateName, new THREE.Vector3())
+        : drag.picked.bone.getWorldPosition(new THREE.Vector3())
+      if (!end) return
+      const u = end.sub(pivot)
+      if (u.lengthSq() < 1e-8) return
+      u.normalize()
+      this.raycaster.setFromCamera(this.ndc(ev.clientX, ev.clientY), this.camera)
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(this.camera.getWorldDirection(new THREE.Vector3()), pivot)
+      const target = this.raycaster.ray.intersectPlane(plane, new THREE.Vector3())
+      if (!target) return
+      const v = target.sub(pivot)
+      if (v.lengthSq() < 1e-8) return
+      v.normalize()
+      // u、v 几乎同向时 minimal 旋转为零，setFromUnitVectors 自然给出单位四元数
+      const qWorld = new THREE.Quaternion().setFromUnitVectors(u, v)
+      drag.fig.rotateJointWorld(rotateJoint, qWorld)
       this.afterPoseChanged()
       this.dirty = true
       return

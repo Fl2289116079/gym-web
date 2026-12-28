@@ -61,6 +61,8 @@ export default function TeachingDemo() {
   const [jointScale, setJointScale] = useState(1)
   const [angleLabels, setAngleLabels] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
+  /** 摆姿势视角：2D 三档锁定正视图（拖动只改画面两轴），3D 自由观看播放 */
+  const [editView, setEditView] = useState<'free' | 'front' | 'left' | 'right'>('free')
 
   const [playing, setPlayingState] = useState(false)
   const [tMs, setTMs] = useState(0)
@@ -73,7 +75,7 @@ export default function TeachingDemo() {
   const [limb, setLimb] = useState(ATTACK_LIMBS[0].key)
   const [targetFig, setTargetFig] = useState<number | null>(null)
   const [targetKeys, setTargetKeys] = useState<string[]>([])
-  const [showTrail, setShowTrail] = useState(true)
+  const [showTrail, setShowTrail] = useState(false)
   const [hud, setHud] = useState<{ distance: string | null; contact: string | null }>({ distance: null, contact: null })
 
   const [annText, setAnnText] = useState('')
@@ -264,6 +266,10 @@ export default function TeachingDemo() {
   useEffect(() => {
     engineRef.current?.setLoop(loopOn)
   }, [loopOn])
+  // 摆姿势视角（2D 三档锁定 / 3D 自由）
+  useEffect(() => {
+    if (ready) engineRef.current?.setEditView(editView)
+  }, [editView, ready])
   // 轨道编辑后项目总时长实时同步给引擎（播放到头判定用）
   useEffect(() => {
     if (engineRef.current) engineRef.current.durationMs = duration
@@ -671,6 +677,7 @@ export default function TeachingDemo() {
     setTMs(0)
     setTargetFig(null)
     setTargetKeys([])
+    setEditView('free')
   }
 
   if (!webglOk) {
@@ -714,6 +721,23 @@ export default function TeachingDemo() {
           marks={{ 1: '1', 5: '5' }}
         />
       </div>
+
+      <Divider plain className="teaching-divider">摆姿势视角</Divider>
+      <Segmented
+        block
+        size="small"
+        value={editView}
+        onChange={(v) => setEditView(v as typeof editView)}
+        options={[
+          { label: '3D 自由', value: 'free' },
+          { label: '正面', value: 'front' },
+          { label: '左侧面', value: 'left' },
+          { label: '右侧面', value: 'right' },
+        ]}
+      />
+      <Typography.Paragraph type="secondary" className="teaching-hint">
+        按住圆点拖，圆点跟着鼠标走（比如拖脚踝=把小腿踢向鼠标处）；按住肩/髋/腰三个挂点改为调那段肢体指向。2D 正面管左右和上下、侧面管前后和上下，深度（前后）切到侧面视图补齐；点「3D 自由」回到可旋转视角观看和播放。
+      </Typography.Paragraph>
 
       <Divider plain className="teaching-divider">预设动作（套用到当前人物）</Divider>
       <div className="teaching-preset-grid">
@@ -916,7 +940,7 @@ export default function TeachingDemo() {
         <Button size="small" onClick={() => engineRef.current?.setView('home')}>默认</Button>
       </Space>
       <Typography.Paragraph type="secondary" className="teaching-hint">
-        空白处拖动自由旋转视角、滚轮缩放、右键平移；可随时暂停在任意节点讲解。
+        3D 自由档：空白处拖动旋转视角、滚轮缩放、右键平移；可随时暂停在任意节点讲解。2D 档视角锁定、只拖关节。
       </Typography.Paragraph>
     </>
   )
