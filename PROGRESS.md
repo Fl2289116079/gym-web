@@ -340,6 +340,7 @@ curl -H "satoken: <token>" 'http://127.0.0.1:8080/api/v1/students?pageNum=1&page
 
 | 日期 | 更新人 | 摘要 |
 | --- | --- | --- |
+| 2026-12-28 | ZCode | **v2.6.0 上线**：随提交 `5b4c550` 于 17:07:29 发布（拖关节抓球跟手 + 摆姿势视角四档 + 轨迹默认关；纯前端无数据库变更），发布前自动备份 `gym_lesson-20261228-170740.sql.gz`。线上验证：服务 active、健康 UP、842/1613MB、server.log 0 ERROR、chunk `TeachingDemo--eK85-If.js` 200。本次重启使在线用户掉线一次 |
 | 2026-12-28 | ZCode | **v2.6.0 开发**：教练实操反馈拖关节难操控（鼠标 2D 人物 3D、不跟手、转圈），拖拽改「抓球跟手」+ 新增摆姿势视角四档（3D 自由/正面/左右侧面 2D 锁定）+ 攻击轨迹默认关；PRD 升 V2.19；修 setPointerCapture 吞真实指针事件的坑。切分支 v2.6.0（自 v2.5.0 头 70efb84）；build 过 + 真实拖拽实测跟手/深度轴/回归全过。开发进行中 |
 | 2026-12-28 | ZCode | **v2.5.0 上线**：随提交 `f4bfa48` 于 16:04:19 发布（教学演示升级：关键帧时间轴/双人攻防/攻击轨迹接触/标注/模板项目/录制；纯前端+版本常量，无数据库变更），发布前自动备份 `gym_lesson-20261228-160430.sql.gz`。发布构建含后端单测 115 项全绿。线上验证：服务 active、健康 UP、内存 839MB/1613MB、server.log 0 ERROR；服务器 `/var/www/gym/assets/TeachingDemo-BH6KNlR9.js` 与 `/models/rigged-figure.glb` 均 200，公网首页引用新主包 `index-98iS1pEj.js`；更新日志首条 v2.5.0 current=true。本次重启使在线用户掉线一次 |
 | 2026-12-28 | ZCode | **v2.5.0 开发**：用户上传《火柴人计划.docx》正式需求文档，教学演示页按其阶段二~四+阶段五轻量项升级（关键帧时间轴/双人攻防/攻击轨迹接触/标注/撤销/模板项目/录制），PRD 升 V2.18。切分支 v2.5.0（自 v2.4.1 头 50ddd35）；实现拆 engine/timeline/targets/annotations/templates 五模块 + TeachingDemo 重写（Tabs 四页 + 底部时间轴）；`npm run build` 通过，H2 环境 + 内置浏览器实测核心交互全通过（含接触判定 0.164m 变绿、轨迹采样、撤销恢复、标注增删；用户同时在页面实测未冲突）。开发进行中 |
