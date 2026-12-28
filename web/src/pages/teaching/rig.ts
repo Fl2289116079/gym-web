@@ -240,6 +240,48 @@ export class FigureRig {
     return p
   }
 
+  /** 当前关节的世界系欧拉增量（度）：由局部四元数反解 D = P·q·rest⁻¹·P⁻¹（buildPose 的逆），
+   *  供面板「关节数值」显示与编辑，数值口径与 poses.ts 预设一致 */
+  getJointDelta(name: string): [number, number, number] | null {
+    const q = this.current[name]
+    const P = this.parentRestWorld.get(name)
+    const rest = this.restPose[name]
+    if (!q || !P || !rest) return null
+    const D = P.clone().multiply(q).multiply(rest.clone().invert()).multiply(P.clone().invert())
+    const e = new THREE.Euler().setFromQuaternion(D, 'XYZ')
+    return [THREE.MathUtils.radToDeg(e.x), THREE.MathUtils.radToDeg(e.y), THREE.MathUtils.radToDeg(e.z)]
+  }
+
+  /** 按世界系欧拉增量（度）直接设置关节（数值输入调整姿势），口径同 buildPose 单关节 */
+  setJointDelta(name: string, d: [number, number, number]) {
+    const j = this.joints.find((x) => x.name === name)
+    const P = this.parentRestWorld.get(name)
+    const rest = this.restPose[name]
+    if (!j || !P || !rest) return
+    const e = new THREE.Euler(
+      THREE.MathUtils.degToRad(d[0]),
+      THREE.MathUtils.degToRad(d[1]),
+      THREE.MathUtils.degToRad(d[2]),
+      'XYZ',
+    )
+    const D = new THREE.Quaternion().setFromEuler(e)
+    const inv = P.clone().invert()
+    const q = inv.multiply(D).multiply(P).multiply(rest)
+    j.bone.quaternion.copy(q)
+    this.current[name].copy(q)
+  }
+
+  /** 站位与朝向（v2.5.0 双人攻防）：root 平移 + 绕 Y 旋转；朝向 0° = 面朝 +Z（默认机位正面） */
+  setPlacement(posX: number, posZ: number, facingDeg: number) {
+    this.root.position.set(posX, 0, posZ)
+    this.root.rotation.y = THREE.MathUtils.degToRad(facingDeg)
+  }
+
+  /** 按骨骼名取关节信息 */
+  jointByName(name: string): JointInfo | undefined {
+    return this.joints.find((j) => j.name === name)
+  }
+
   /** 渲染前把骨骼线/关节球/火柴人圆柱对齐到骨骼当前世界位 */
   updateOverlay() {
     const attr = this.lines.geometry.getAttribute('position') as THREE.BufferAttribute

@@ -1,346 +1,273 @@
-/** 教学演示（FR-20，PRD 4.18，v2.4.0）：3D 人模摆姿势教学工具。
- *  左侧控制面板 + 右侧 three.js 场景：拖动关节转骨骼（屏幕位移 → 世界系旋转增量，
- *  经父级四元数共轭转回骨骼局部系），空白处 OrbitControls 转视角。
- *  render-on-demand：静止时不渲染，只有拖拽/过渡播放/视角变化才画帧（PRD 4.18 省资源规则）。
+/** 教学演示（FR-20，PRD 4.18）：3D 动作模拟与教学分析（v2.5.0 按《火柴人计划》升级）。
+ *  左侧 Tabs 控制面板（动作/攻防/显示/模板）+ 右侧 three.js 场景 + 底部关键帧时间轴：
+ *  拖关节摆姿势（可数值微调）、关键帧轨道播放（逐帧/倍速/循环/拖转）、
+ *  双人攻防（拖身体移站位、朝向、起始延迟、同步播放）、攻击目标/轨迹/接触判定、
+ *  文字标注、撤销恢复、模板与项目（localStorage + JSON 导入导出）、WebM 录制。
+ *  render-on-demand：静止不渲染，只有交互/播放/录制才画帧（PRD 4.18 省资源规则）。
  *  本页 React.lazy 懒加载，three.js 只进本页异步 chunk（App.tsx） */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Button, Card, ColorPicker, Divider, Segmented, Slider, Space, Spin, Switch, Tooltip, Typography } from 'antd'
-import { DownloadOutlined, FullscreenOutlined, FullscreenExitOutlined, PlayCircleOutlined, PauseCircleOutlined, RedoOutlined } from '@ant-design/icons'
+import {
+  Alert, Button, Card, Checkbox, ColorPicker, Divider, Input, InputNumber, List, message,
+  Segmented, Select, Slider, Space, Spin, Switch, Tabs, Tag, Tooltip, Typography,
+} from 'antd'
+import {
+  DownloadOutlined, FullscreenOutlined, FullscreenExitOutlined, LeftOutlined, PauseCircleOutlined,
+  PlayCircleOutlined, RedoOutlined, RightOutlined, UndoOutlined,
+} from '@ant-design/icons'
 import * as THREE from 'three'
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { FigureRig, loadFigureTemplate, type Pose } from './rig'
+import { TeachingEngine, webglAvailable, type FigState } from './engine'
 import { FIGURE_LABELS, POSE_PRESETS } from './poses'
+import { ATTACK_LIMBS, TARGET_DEFS } from './targets'
+import { DEFAULT_SEG_MS, frameTimesMs, projectDurationMs, type FigTrack } from './timeline'
+import { JOINT_DEFS, type Pose } from './rig'
+import {
+  deleteProject, deserializePose, exportJson, importJsonFile, listProjects, saveProject,
+  serializePose, type StoredProject, type TeachingProject,
+} from './templates'
 import './teaching.css'
 
-/** 默认机位放在模型正面一侧（人模面朝 +Z，rest 脚尖/膝盖朝 +Z 实测，见 rig.ts），第一眼看到的是正面 */
-const CAMERA_HOME = { pos: new THREE.Vector3(2.4, 1.9, 3.6), target: new THREE.Vector3(0, 0.95, 0) }
-/** 过渡时长（PRD 4.18 规则 3：约 1.5 秒） */
-const PLAY_MS = 1500
-/** 关节点拾取半径（像素）：拖/点都靠它，比射线拾取对隐藏叠加层更稳 */
-const PICK_RADIUS = 28
-const DIM_COLOR = '#8C96A8'
-
-function webglAvailable(): boolean {
-  try {
-    const c = document.createElement('canvas')
-    return !!(c.getContext('webgl2') ?? c.getContext('webgl'))
-  } catch {
-    return false
-  }
+/** 撤销快照：姿势 + 站位/朝向/延迟 + 轨道全量（小数据，最多 50 步） */
+interface Snapshot {
+  figCount: number
+  poses: Pose[]
+  states: FigState[]
+  tracks: FigTrack[]
 }
 
-/** 场景引擎：一次创建，随页面卸载销毁；React 状态经 ref 桥接进来 */
-interface Engine {
-  renderer: THREE.WebGLRenderer
-  scene: THREE.Scene
-  camera: THREE.PerspectiveCamera
-  controls: OrbitControls
-  template: THREE.Object3D | null
-  figs: FigureRig[]
-  drag: { fig: FigureRig; jointIndex: number; lastX: number; lastY: number } | null
-  play: { from: Pose; to: Pose; t0: number; dir: 1 | -1 } | null
-  hover: { figIndex: number; jointIndex: number } | null
-  dirty: boolean
-}
+const FRESH_STATE: FigState = { posX: 0, posZ: 0, facingDeg: 0, delayMs: 0 }
+const FRESH_TRACK: FigTrack = { segMs: DEFAULT_SEG_MS, frames: [] }
 
-/** 人物配色的两种身体色（交替使用，便于区分相邻人模） */
-const BODY_COLORS = [0xc9c9cf, 0xbfb8ae]
+const fmtTime = (ms: number) => `${(ms / 1000).toFixed(1)}s`
 
 export default function TeachingDemo() {
   const hostRef = useRef<HTMLDivElement>(null)
-  const engineRef = useRef<Engine | null>(null)
+  const sceneRef = useRef<HTMLDivElement>(null)
+  const engineRef = useRef<TeachingEngine | null>(null)
   const [webglOk] = useState(webglAvailable)
   const [ready, setReady] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
+
   const [figCount, setFigCount] = useState(1)
   const [selectedFig, setSelectedFig] = useState(0)
+  const [selectedJoint, setSelectedJoint] = useState<string | null>(null)
+  const [states, setStates] = useState<FigState[]>([{ ...FRESH_STATE }])
+  const [tracks, setTracks] = useState<FigTrack[]>([{ ...FRESH_TRACK }])
+  const [selFrame, setSelFrame] = useState<number | null>(null)
+
   const [showLines, setShowLines] = useState(true)
   const [showJoints, setShowJoints] = useState(true)
   const [stickMode, setStickMode] = useState(false)
   const [accentHex, setAccentHex] = useState('#38BDF8')
   const [jointScale, setJointScale] = useState(1)
-  const [playing, setPlaying] = useState(false)
+  const [angleLabels, setAngleLabels] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
 
-  // PRD 4.18 规则 5：系统开启「减弱动态效果」时过渡直接切换姿势
+  const [playing, setPlayingState] = useState(false)
+  const [tMs, setTMs] = useState(0)
+  const [speed, setSpeed] = useState(1)
+  const [loopOn, setLoopOn] = useState(true)
+  const [recording, setRecording] = useState(false)
+  const [gestureVersion, setGestureVersion] = useState(0)
+  const [histVersion, setHistVersion] = useState(0)
+
+  const [limb, setLimb] = useState(ATTACK_LIMBS[0].key)
+  const [targetFig, setTargetFig] = useState<number | null>(null)
+  const [targetKeys, setTargetKeys] = useState<string[]>([])
+  const [showTrail, setShowTrail] = useState(true)
+  const [hud, setHud] = useState<{ distance: string | null; contact: string | null }>({ distance: null, contact: null })
+
+  const [annText, setAnnText] = useState('')
+  const [placing, setPlacing] = useState(false)
+  const [anns, setAnns] = useState<{ id: number; text: string }[]>([])
+  const [jointDelta, setJointDeltaState] = useState<[number, number, number] | null>(null)
+
+  const [projects, setProjects] = useState<StoredProject[]>(() => listProjects())
+  const [projName, setProjName] = useState('')
+
+  // PRD 4.18 规则 10：系统开启「减弱动态效果」时播放直接切到末帧
   const prefersReduced = useMemo(
     () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
     [],
   )
 
-  const markDirty = useCallback(() => {
-    const e = engineRef.current
-    if (e) e.dirty = true
-  }, [])
-
-  // 状态 ref：一次性建立的指针监听器（悬停恢复关节球尺寸）要读最新面板值
+  // 最新面板值 ref：引擎回调与撤销快照都要读当下值，不进依赖数组
+  const tracksRef = useRef(tracks)
+  tracksRef.current = tracks
+  const statesRef = useRef(states)
+  statesRef.current = states
+  const figCountRef = useRef(figCount)
+  figCountRef.current = figCount
   const jointScaleRef = useRef(jointScale)
   jointScaleRef.current = jointScale
+  const pendingAnnRef = useRef('')
+  const recorderRef = useRef<MediaRecorder | null>(null)
 
-  /** 布局：n 具人模沿 x 轴一排，间距 1.0m 居中 */
-  const layoutFigs = useCallback(() => {
-    const e = engineRef.current
-    if (!e) return
-    const n = e.figs.length
-    e.figs.forEach((f, i) => {
-      f.root.position.set((i - (n - 1) / 2) * 1.0, 0, 0)
-    })
-    markDirty()
-  }, [markDirty])
+  const duration = useMemo(() => projectDurationMs(tracks, states.map((s) => s?.delayMs ?? 0)), [tracks, states])
 
-  /** 按屏幕坐标拾取最近关节（显示设置关闭时照样可拖）。
-   *  用 for 循环而非 forEach：闭包里的赋值不参与 TS 控制流收窄，`best` 会被误收窄成 null */
-  const pickJoint = useCallback((clientX: number, clientY: number) => {
+  // ── 撤销/恢复 ───────────────────────────────────────────────
+  const undoStack = useRef<Snapshot[]>([])
+  const redoStack = useRef<Snapshot[]>([])
+
+  const snapshotNow = useCallback((): Snapshot => {
     const e = engineRef.current
-    const host = hostRef.current
-    if (!e || !host) return null
-    const rect = host.getBoundingClientRect()
-    const px = clientX - rect.left
-    const py = clientY - rect.top
-    const v = new THREE.Vector3()
-    let best: { figIndex: number; jointIndex: number; dist: number } | null = null
-    for (let figIndex = 0; figIndex < e.figs.length; figIndex++) {
-      const fig = e.figs[figIndex]
-      for (let jointIndex = 0; jointIndex < fig.joints.length; jointIndex++) {
-        const j = fig.joints[jointIndex]
-        j.bone.getWorldPosition(v)
-        v.project(e.camera)
-        if (v.z > 1) continue
-        const sx = (v.x * 0.5 + 0.5) * rect.width
-        const sy = (-v.y * 0.5 + 0.5) * rect.height
-        const dist = Math.hypot(sx - px, sy - py)
-        if (dist > PICK_RADIUS) continue
-        if (!best || dist < best.dist) best = { figIndex, jointIndex, dist }
-      }
+    return {
+      figCount: figCountRef.current,
+      poses: e?.snapshotPoses() ?? [],
+      states: statesRef.current.map((s) => ({ ...s })),
+      tracks: tracksRef.current.map((t) => ({ segMs: t.segMs, frames: t.frames.map((f) => ({ ...f })) })),
     }
-    return best
   }, [])
 
-  // ── 场景生命周期 ───────────────────────────────────────────────
+  const pushUndo = useCallback(() => {
+    undoStack.current.push(snapshotNow())
+    if (undoStack.current.length > 50) undoStack.current.shift()
+    redoStack.current = []
+    setHistVersion((v) => v + 1)
+  }, [snapshotNow])
+
+  const restore = useCallback((snap: Snapshot) => {
+    const e = engineRef.current
+    if (!e) return
+    e.pause()
+    setPlayingState(false)
+    setFigCount(snap.figCount)
+    setSelectedFig((cur) => Math.min(cur, snap.figCount - 1))
+    setStates(snap.states.map((s) => ({ ...s })))
+    setTracks(snap.tracks.map((t) => ({ segMs: t.segMs, frames: t.frames.map((f) => ({ ...f })) })))
+    setSelFrame(null)
+    e.applyPoses(snap.poses)
+    setHistVersion((v) => v + 1)
+  }, [])
+
+  const undo = useCallback(() => {
+    const snap = undoStack.current.pop()
+    if (!snap) return
+    redoStack.current.push(snapshotNow())
+    restore(snap)
+  }, [restore, snapshotNow])
+
+  const redo = useCallback(() => {
+    const snap = redoStack.current.pop()
+    if (!snap) return
+    undoStack.current.push(snapshotNow())
+    restore(snap)
+  }, [restore, snapshotNow])
+
+  // histVersion 仅用于在撤销栈变化时触发重渲染；深度在渲染期现算
+  const undoDepth = histVersion >= 0 ? undoStack.current.length : 0
+  const redoDepth = histVersion >= 0 ? redoStack.current.length : 0
+
+  // 快捷键：Ctrl/Cmd+Z 撤销、+Shift 恢复（输入框打字时忽略）
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => {
+      if (!(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== 'z') return
+      const tag = (ev.target as HTMLElement | null)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return
+      ev.preventDefault()
+      if (ev.shiftKey) redo()
+      else undo()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [undo, redo])
+
+  // ── 场景生命周期（一次性建立） ───────────────────────────────
   useEffect(() => {
     if (!webglOk || !hostRef.current) return
-    const host = hostRef.current
-    const renderer = new THREE.WebGLRenderer({ antialias: true })
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
-    renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap
-    renderer.domElement.className = 'teaching-canvas'
-    host.appendChild(renderer.domElement)
-
-    const scene = new THREE.Scene()
-    scene.background = new THREE.Color('#2e323b')
-    scene.fog = new THREE.Fog('#2e323b', 8, 16)
-    // 地面：暗色圆盘 + 网格（参考「姿态插值」类工具的场景样式）
-    const ground = new THREE.Mesh(
-      new THREE.CircleGeometry(6, 48),
-      new THREE.MeshStandardMaterial({ color: '#343945', roughness: 0.95, metalness: 0 }),
-    )
-    ground.rotation.x = -Math.PI / 2
-    ground.position.y = -0.002
-    ground.receiveShadow = true
-    scene.add(ground)
-    const grid = new THREE.GridHelper(10, 20, 0x4a5060, 0x3a404c)
-    ;(grid.material as THREE.Material).depthWrite = false
-    scene.add(grid)
-
-    scene.add(new THREE.HemisphereLight(0xbfd4ff, 0x3a3f4a, 1.1))
-    const dir = new THREE.DirectionalLight(0xffffff, 2.4)
-    dir.position.set(3, 6, 4)
-    dir.castShadow = true
-    dir.shadow.mapSize.set(1024, 1024)
-    dir.shadow.camera.left = -4
-    dir.shadow.camera.right = 4
-    dir.shadow.camera.top = 4
-    dir.shadow.camera.bottom = -4
-    scene.add(dir)
-
-    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 50)
-    camera.position.copy(CAMERA_HOME.pos)
-    const controls = new OrbitControls(camera, renderer.domElement)
-    controls.target.copy(CAMERA_HOME.target)
-    controls.enableDamping = true
-    controls.dampingFactor = 0.08
-    controls.maxPolarAngle = Math.PI * 0.52
-    controls.minDistance = 1.5
-    controls.maxDistance = 10
-
-    const engine: Engine = { renderer, scene, camera, controls, template: null, figs: [], drag: null, play: null, hover: null, dirty: true }
+    const engine = TeachingEngine.create(hostRef.current, {
+      onFigSelected: (i) => {
+        setSelectedFig(i)
+        setSelFrame(null)
+      },
+      onJointSelected: (name) => setSelectedJoint(name),
+      onPoseGestureStart: () => pushUndo(),
+      onFigMoved: (i, x, z) => {
+        setStates((prev) => prev.map((s, idx) => (idx === i ? { ...s, posX: x, posZ: z } : s)))
+      },
+      onGestureEnd: () => setGestureVersion((v) => v + 1),
+      onPlayTick: (t) => setTMs(t),
+      onPlayEnd: () => {
+        setPlayingState(false)
+        // 录制模式：一轮播完自动收尾下载
+        const rec = recorderRef.current
+        if (rec && rec.state === 'recording') rec.stop()
+      },
+      onHud: (h) => setHud(h),
+    }, jointScaleRef)
     engineRef.current = engine
-
-    const resize = () => {
-      const w = host.clientWidth
-      const h = host.clientHeight
-      if (w === 0 || h === 0) return
-      renderer.setSize(w, h, false)
-      camera.aspect = w / h
-      camera.updateProjectionMatrix()
-      engine.dirty = true
+    engine.onPlacePoint = (pos) => {
+      const a = engine.annotations.add(pendingAnnRef.current, pos)
+      setAnns((prev) => [...prev, { id: a.id, text: a.text }])
+      setPlacing(false)
+      message.success(`已添加标注「${pendingAnnRef.current}」，点场景可继续添加`)
     }
-    const ro = new ResizeObserver(resize)
-    ro.observe(host)
-    resize()
-
-    // render-on-demand：controls/拖拽/播放把 dirty 置位，静止时不画帧
-    const onControlsChange = () => { engine.dirty = true }
-    controls.addEventListener('change', onControlsChange)
-    let raf = 0
-    const loop = (now: number) => {
-      raf = requestAnimationFrame(loop)
-      controls.update()
-      if (engine.play) {
-        const p = engine.play
-        let u = (now - p.t0) / PLAY_MS
-        if (u >= 1) {
-          if (p.dir === 1) {
-            // 往返循环（教学反复看动作轨迹），直到点「停止」
-            p.dir = -1
-            p.t0 = now
-            u = 0
-          } else {
-            p.dir = 1
-            p.t0 = now
-            u = 0
+    engine
+      .init()
+      .then(() => {
+        if (engineRef.current === engine) {
+          setReady(true)
+          if (import.meta.env.DEV) {
+            ;(window as unknown as Record<string, unknown>).__teachingEngine = engine
           }
-        }
-        const eased = u * u * (3 - 2 * u)
-        const t = p.dir === 1 ? eased : 1 - eased
-        if (engine.figs[0]) engine.figs[0].lerpPose(p.from, p.to, t)
-        engine.dirty = true
-      }
-      if (engine.dirty) {
-        engine.figs.forEach((f) => f.updateOverlay())
-        renderer.render(scene, camera)
-        engine.dirty = false
-      }
-    }
-    raf = requestAnimationFrame(loop)
-
-    // ── 关节拖拽：capture 阶段先于 OrbitControls 处理，命中关节就临时禁掉视角控制 ──
-    const setJointScaleFor = (figIndex: number, jointIndex: number, scale: number) => {
-      const fig = engine.figs[figIndex]
-      if (fig?.spheres[jointIndex]) fig.spheres[jointIndex].scale.setScalar(scale)
-    }
-    const onPointerDown = (ev: PointerEvent) => {
-      if (!engine.figs.length) return
-      const hit = pickJoint(ev.clientX, ev.clientY)
-      if (!hit) return
-      ev.stopPropagation()
-      controls.enabled = false
-      engine.drag = { fig: engine.figs[hit.figIndex], jointIndex: hit.jointIndex, lastX: ev.clientX, lastY: ev.clientY }
-      engine.hover = null
-      // 合成事件/已释放指针没有活动 pointer，捕获失败不影响拖拽本身
-      try {
-        host.setPointerCapture(ev.pointerId)
-      } catch {
-        /* 忽略 */
-      }
-      setSelectedFig(hit.figIndex)
-      markDirty()
-    }
-    const onPointerMove = (ev: PointerEvent) => {
-      const drag = engine.drag
-      if (!drag) {
-        // 悬停提示：离关节近时放大该关节球
-        const hit = pickJoint(ev.clientX, ev.clientY)
-        const next = hit && { figIndex: hit.figIndex, jointIndex: hit.jointIndex }
-        const same = next && engine.hover && next.figIndex === engine.hover.figIndex && next.jointIndex === engine.hover.jointIndex
-        if (!same) {
-          if (engine.hover) setJointScaleFor(engine.hover.figIndex, engine.hover.jointIndex, jointScaleRef.current)
-          if (next) setJointScaleFor(next.figIndex, next.jointIndex, jointScaleRef.current * 1.7)
-          engine.hover = next
-          markDirty()
-        }
-        return
-      }
-      const dx = ev.clientX - drag.lastX
-      const dy = ev.clientY - drag.lastY
-      if (dx === 0 && dy === 0) return
-      const joint = drag.fig.joints[drag.jointIndex]
-      const k = 0.009
-      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion)
-      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion)
-      const qWorld = new THREE.Quaternion()
-        .setFromAxisAngle(up, dx * k)
-        .multiply(new THREE.Quaternion().setFromAxisAngle(right, -dy * k))
-      drag.fig.rotateJointWorld(joint, qWorld)
-      drag.lastX = ev.clientX
-      drag.lastY = ev.clientY
-      markDirty()
-    }
-    const endDrag = () => {
-      if (engine.drag) {
-        engine.drag = null
-        controls.enabled = true
-        markDirty()
-      }
-    }
-    // capture: true 保证关节拖拽抢在 OrbitControls 之前
-    renderer.domElement.addEventListener('pointerdown', onPointerDown, { capture: true })
-    renderer.domElement.addEventListener('pointermove', onPointerMove)
-    renderer.domElement.addEventListener('pointerup', endDrag)
-    renderer.domElement.addEventListener('pointercancel', endDrag)
-
-    // 加载模型模板；人模的创建/增减统一交给下方「面板 → 引擎」同步 effect
-    loadFigureTemplate()
-      .then((template) => {
-        if (engineRef.current !== engine) return // 组件已卸载
-        engine.template = template
-        setReady(true)
-        engine.dirty = true
-        // 开发期调试钩子（生产构建不含）：姿势与交互校准用
-        if (import.meta.env.DEV) {
-          ;(window as unknown as Record<string, unknown>).__teachingEngine = engine
         }
       })
       .catch((err) => {
         console.error('教学演示模型加载失败', err)
         setLoadError('人模模型加载失败，请检查网络后刷新重试')
       })
-
     return () => {
-      cancelAnimationFrame(raf)
-      ro.disconnect()
-      controls.removeEventListener('change', onControlsChange)
-      renderer.domElement.removeEventListener('pointerdown', onPointerDown, { capture: true } as EventListenerOptions)
-      renderer.domElement.removeEventListener('pointermove', onPointerMove)
-      renderer.domElement.removeEventListener('pointerup', endDrag)
-      renderer.domElement.removeEventListener('pointercancel', endDrag)
-      controls.dispose()
-      engine.figs.forEach((f) => f.dispose(scene))
-      ground.geometry.dispose()
-      ;(ground.material as THREE.Material).dispose()
-      grid.geometry.dispose()
-      ;(grid.material as THREE.Material).dispose()
-      renderer.dispose()
-      host.removeChild(renderer.domElement)
+      engine.dispose()
       engineRef.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [webglOk])
 
-  // 「面板 → 引擎」同步：人模增减 + 配色/显示开关/关节大小/显示模式。模板就绪或任一面板值变化时整批对齐
+  // 人模增减：新增的给默认站位与空轨道
   useEffect(() => {
     const e = engineRef.current
     if (!e || !ready || !e.template) return
-    while (e.figs.length < figCount) {
-      const fig = new FigureRig(e.template, BODY_COLORS[e.figs.length % BODY_COLORS.length], 0x38bdf8)
-      e.scene.add(fig.root, fig.lines)
-      fig.spheres.forEach((s) => e.scene.add(s))
-      fig.stickBones.forEach((b) => e.scene.add(b))
-      e.figs.push(fig)
-    }
-    while (e.figs.length > figCount) e.figs.pop()?.dispose(e.scene)
-    layoutFigs()
-    const accent = new THREE.Color(accentHex)
-    const dim = new THREE.Color(DIM_COLOR)
-    e.figs.forEach((f, i) => {
-      f.setSelection(i === selectedFig, accent, dim)
-      f.setOverlayVisible(showLines, showJoints)
-      f.setJointScale(jointScale)
-      f.setStickMode(stickMode)
+    e.ensureFigCount(figCount)
+    setStates((prev) => {
+      const next = [...prev]
+      for (let i = prev.length; i < figCount; i++) {
+        next.push({ ...FRESH_STATE, posX: (i - (figCount - 1) / 2) * 1.0 })
+      }
+      return next.slice(0, figCount)
     })
-    markDirty()
-  }, [figCount, selectedFig, accentHex, showLines, showJoints, jointScale, stickMode, ready, layoutFigs, markDirty])
+    setTracks((prev) => {
+      const next = [...prev]
+      for (let i = prev.length; i < figCount; i++) next.push({ ...FRESH_TRACK })
+      return next.slice(0, figCount)
+    })
+  }, [figCount, ready])
+
+  // 面板 → 引擎：站位/轨道/显示/攻击/速度/循环
+  useEffect(() => {
+    if (ready) engineRef.current?.setStates(states)
+  }, [states, ready])
+  useEffect(() => {
+    if (ready) engineRef.current?.setTracks(tracks)
+  }, [tracks, ready])
+  useEffect(() => {
+    if (ready) {
+      engineRef.current?.setVisual({ selectedFig, accentHex, showLines, showJoints, jointScale, stickMode, angleLabels })
+    }
+  }, [selectedFig, accentHex, showLines, showJoints, jointScale, stickMode, angleLabels, ready])
+  useEffect(() => {
+    if (ready) {
+      engineRef.current?.setAttackConfig({ attackFigIndex: selectedFig, limb, targetFigIndex: targetFig, targets: targetKeys, showTrail })
+    }
+  }, [selectedFig, limb, targetFig, targetKeys, showTrail, ready])
+  useEffect(() => {
+    engineRef.current?.setSpeed(speed)
+  }, [speed])
+  useEffect(() => {
+    engineRef.current?.setLoop(loopOn)
+  }, [loopOn])
+  // 轨道编辑后项目总时长实时同步给引擎（播放到头判定用）
+  useEffect(() => {
+    if (engineRef.current) engineRef.current.durationMs = duration
+  }, [duration])
 
   // 自测辅助（PRD 4.18 验收）：?pose=<key> 直接给人物一套预设动作
   const poseAppliedRef = useRef(false)
@@ -352,53 +279,365 @@ export default function TeachingDemo() {
     const preset = POSE_PRESETS.find((p) => p.key === key)
     if (preset && e.figs[0]) {
       e.figs[0].applyPose(e.figs[0].buildPose(preset.joints))
-      markDirty()
+      e.notifyPoseEdited()
     }
-  }, [ready, markDirty])
+  }, [ready])
 
-  /** 全屏（同活动页口径：Fullscreen API，Esc/再点退出；不支持的浏览器不渲染按钮） */
+  // ── 关键帧操作 ───────────────────────────────────────────────
+  const curTrack = tracks[selectedFig]
+
+  const addKeyframe = () => {
+    const fig = engineRef.current?.figs[selectedFig]
+    if (!fig) return
+    pushUndo()
+    const pose = fig.snapshot()
+    setTracks((prev) =>
+      prev.map((t, i) => (i === selectedFig ? { ...t, frames: [...t.frames, pose] } : t)),
+    )
+    setSelFrame(curTrack.frames.length)
+    message.success(`已添加第 ${curTrack.frames.length + 1} 帧`)
+  }
+
+  const replaceKeyframe = () => {
+    const fig = engineRef.current?.figs[selectedFig]
+    if (!fig || selFrame == null || !curTrack.frames[selFrame]) return
+    pushUndo()
+    const pose = fig.snapshot()
+    setTracks((prev) =>
+      prev.map((t, i) =>
+        i === selectedFig ? { ...t, frames: t.frames.map((f, fi) => (fi === selFrame ? pose : f)) } : t,
+      ),
+    )
+    message.success(`已替换第 ${selFrame + 1} 帧为当前姿势`)
+  }
+
+  const deleteKeyframe = () => {
+    if (selFrame == null || !curTrack.frames[selFrame]) return
+    pushUndo()
+    setTracks((prev) =>
+      prev.map((t, i) => (i === selectedFig ? { ...t, frames: t.frames.filter((_, fi) => fi !== selFrame) } : t)),
+    )
+    setSelFrame(null)
+  }
+
+  const clearTrack = () => {
+    if (!curTrack.frames.length) return
+    pushUndo()
+    setTracks((prev) => prev.map((t, i) => (i === selectedFig ? { ...t, frames: [] } : t)))
+    setSelFrame(null)
+  }
+
+  /** 跳到选中人物的第 idx 帧（并摆出该帧姿势） */
+  const gotoFrame = (idx: number) => {
+    const st = states[selectedFig]
+    const t = tracks[selectedFig]
+    if (!st || !t) return
+    const time = frameTimesMs(t, st.delayMs)[idx]
+    if (time == null) return
+    engineRef.current?.seek(time)
+    setSelFrame(idx)
+  }
+
+  const stepFrame = (dir: 1 | -1) => {
+    const st = states[selectedFig]
+    const t = tracks[selectedFig]
+    if (!st || !t || !t.frames.length) return
+    const times = frameTimesMs(t, st.delayMs)
+    const target =
+      dir === 1
+        ? times.find((x) => x > tMs + 1) ?? (tMs < duration ? duration : null)
+        : [...times].reverse().find((x) => x < tMs - 1) ?? null
+    if (target == null) return
+    engineRef.current?.pause()
+    engineRef.current?.seek(target)
+    setPlayingState(false)
+  }
+
+  // ── 播放 ────────────────────────────────────────────────────
+  const togglePlay = () => {
+    const e = engineRef.current
+    if (!e || !ready) return
+    if (playing) {
+      e.pause()
+      setPlayingState(false)
+      return
+    }
+    if (duration <= 0) {
+      message.info('请先摆好姿势并「添加关键帧」（至少两帧才能看出动作过程）')
+      return
+    }
+    if (prefersReduced) {
+      e.jumpToEnd()
+      setTMs(e.playT)
+      return
+    }
+    if (tMs >= duration) e.playFromStart(duration)
+    else e.resume()
+    setPlayingState(true)
+  }
+
+  const scrub = (v: number) => {
+    engineRef.current?.seek(v)
+  }
+
+  // ── 录制（MediaRecorder，浏览器原生零依赖） ───────────────────
+  const recordingSupported =
+    typeof MediaRecorder !== 'undefined' &&
+    typeof HTMLCanvasElement !== 'undefined' &&
+    'captureStream' in HTMLCanvasElement.prototype
+
+  const startRecording = () => {
+    const e = engineRef.current
+    if (!e || !ready) return
+    if (duration <= 0) {
+      message.info('请先摆好姿势并「添加关键帧」（至少两帧）再录制')
+      return
+    }
+    const canvas = e.renderer.domElement
+    const stream = canvas.captureStream(30)
+    const mime = ['video/webm;codecs=vp9', 'video/webm', 'video/mp4'].find((m) => MediaRecorder.isTypeSupported(m))
+    if (!mime) {
+      message.error('当前浏览器不支持视频录制，请用 Chrome / Edge / Safari 最新版')
+      return
+    }
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000 })
+    const chunks: Blob[] = []
+    rec.ondataavailable = (ev) => {
+      if (ev.data.size) chunks.push(ev.data)
+    }
+    rec.onstop = () => {
+      const blob = new Blob(chunks, { type: mime })
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = `教学演示-${new Date().toISOString().slice(0, 10)}.${mime.includes('mp4') ? 'mp4' : 'webm'}`
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+      setRecording(false)
+      e.setForceRender(false)
+      message.success('录制完成，视频已下载')
+    }
+    recorderRef.current = rec
+    rec.start()
+    setRecording(true)
+    e.setForceRender(true)
+    e.playFromStart(duration)
+    setPlayingState(true)
+  }
+
+  // ── 预设/复制/数值 ───────────────────────────────────────────
+  const applyPreset = (key: string) => {
+    const e = engineRef.current
+    const fig = e?.figs[selectedFig]
+    const preset = POSE_PRESETS.find((p) => p.key === key)
+    if (!fig || !preset || !e) return
+    pushUndo()
+    fig.applyPose(fig.buildPose(preset.joints))
+    e.notifyPoseEdited()
+  }
+
+  const [copyTarget, setCopyTarget] = useState(1)
+  const copyPose = () => {
+    const e = engineRef.current
+    if (!e || copyTarget === selectedFig || !e.figs[copyTarget]) return
+    const src = e.figs[selectedFig]?.snapshot()
+    if (!src) return
+    pushUndo()
+    e.figs[copyTarget].applyPose(src)
+    e.notifyPoseEdited()
+    message.success(`已把${FIGURE_LABELS[selectedFig]}的姿势复制给${FIGURE_LABELS[copyTarget]}`)
+  }
+
+  /** 关节数值（世界系欧拉增量，与预设动作同口径）：点关节球带入，输入即改姿势。
+   *  gestureVersion 在手势结束/数值修改后递增，触发这里重算显示 */
+  useEffect(() => {
+    const e = engineRef.current
+    if (!e || !selectedJoint || !ready) {
+      setJointDeltaState(null)
+      return
+    }
+    setJointDeltaState(e.getJointDelta(selectedFig, selectedJoint))
+  }, [gestureVersion, selectedJoint, selectedFig, ready])
+
+  const onJointDeltaInput = (axis: 0 | 1 | 2, v: number | null) => {
+    const e = engineRef.current
+    if (!e || !selectedJoint || !jointDelta) return
+    const next: [number, number, number] = [...jointDelta]
+    next[axis] = v ?? 0
+    e.setJointDelta(selectedFig, selectedJoint, next)
+    setGestureVersion((g) => g + 1)
+  }
+
+  // ── 站位/朝向 ───────────────────────────────────────────────
+  const nudge = (dir: 'fwd' | 'back' | 'left' | 'right') => {
+    setStates((prev) =>
+      prev.map((s, i) => {
+        if (i !== selectedFig) return s
+        const th = (s.facingDeg * Math.PI) / 180
+        const fwd = { x: Math.sin(th), z: Math.cos(th) } // facing 0° 面朝 +Z
+        const right = { x: -fwd.z, z: fwd.x } // 人物右侧（左 = +X 口径）
+        const step = 0.25
+        const dx = (dir === 'fwd' ? fwd.x : dir === 'back' ? -fwd.x : dir === 'left' ? -right.x : right.x) * step
+        const dz = (dir === 'fwd' ? fwd.z : dir === 'back' ? -fwd.z : dir === 'left' ? -right.z : right.z) * step
+        return {
+          ...s,
+          posX: Math.max(-3.2, Math.min(3.2, s.posX + dx)),
+          posZ: Math.max(-2.6, Math.min(3.6, s.posZ + dz)),
+        }
+      }),
+    )
+  }
+
+  const rotateFacing = (d: number) => {
+    setStates((prev) => prev.map((s, i) => (i === selectedFig ? { ...s, facingDeg: (s.facingDeg + d + 360) % 360 } : s)))
+  }
+
+  const setDelay = (sec: number | null) => {
+    const v = Math.max(0, (sec ?? 0) * 1000)
+    setStates((prev) => prev.map((s, i) => (i === selectedFig ? { ...s, delayMs: v } : s)))
+  }
+
+  // ── 标注 ────────────────────────────────────────────────────
+  const startPlacing = () => {
+    const text = annText.trim()
+    if (!text) {
+      message.info('请先在输入框写好标注文字，再点场景位置')
+      return
+    }
+    pendingAnnRef.current = text
+    engineRef.current?.setPlacing(true)
+    setPlacing(true)
+  }
+  const cancelPlacing = () => {
+    engineRef.current?.setPlacing(false)
+    setPlacing(false)
+  }
+  const removeAnn = (id: number) => {
+    engineRef.current?.annotations.remove(id)
+    setAnns((prev) => prev.filter((a) => a.id !== id))
+  }
+
+  // ── 模板/项目 ───────────────────────────────────────────────
+  const buildProject = (kind: 'pose' | 'scene'): TeachingProject => {
+    const e = engineRef.current
+    if (kind === 'pose') {
+      const pose = e?.figs[selectedFig]?.snapshot()
+      return {
+        version: 1,
+        kind: 'pose',
+        figCount: 1,
+        figs: [{ ...FRESH_STATE, segMs: DEFAULT_SEG_MS, frames: pose ? [serializePose(pose)] : [] }],
+        annotations: [],
+        attack: null,
+      }
+    }
+    return {
+      version: 1,
+      kind: 'scene',
+      figCount,
+      figs: states.map((s, i) => ({
+        posX: s.posX,
+        posZ: s.posZ,
+        facingDeg: s.facingDeg,
+        delayMs: s.delayMs,
+        segMs: tracks[i]?.segMs ?? DEFAULT_SEG_MS,
+        frames: (tracks[i]?.frames ?? []).map(serializePose),
+      })),
+      annotations: e ? e.annotations.list().map((a) => ({ text: a.text, pos: [...a.pos] as [number, number, number] })) : [],
+      attack: { limb, targetFig, targets: targetKeys, showTrail },
+    }
+  }
+
+  const requireName = () => {
+    const name = projName.trim()
+    if (!name) {
+      message.info('请先给模板起个名字')
+      return null
+    }
+    return name
+  }
+
+  const savePoseTpl = () => {
+    const name = requireName()
+    if (!name) return
+    setProjects(saveProject(name, buildProject('pose')))
+    message.success('姿势模板已保存')
+  }
+  const saveSceneTpl = () => {
+    const name = requireName()
+    if (!name) return
+    setProjects(saveProject(name, buildProject('scene')))
+    message.success('完整场景已保存（含站位、动作轨道、标注与攻击设置）')
+  }
+
+  /** 还原一个模板/项目数据；name 仅用于提示文案 */
+  const loadProjectData = (d: TeachingProject, name: string) => {
+    const e = engineRef.current
+    if (!e) return
+    pushUndo()
+    e.pause()
+    setPlayingState(false)
+    if (d.kind === 'pose') {
+      const frame = d.figs[0]?.frames[0]
+      if (!frame) {
+        message.warning('该模板没有姿势数据')
+        return
+      }
+      const fig = e.figs[selectedFig]
+      if (fig) fig.applyPose(deserializePose(frame))
+      e.notifyPoseEdited()
+      message.success(`已把「${name}」套用到${FIGURE_LABELS[selectedFig]}`)
+      return
+    }
+    e.annotations.clear()
+    setAnns([])
+    setFigCount(d.figCount)
+    setStates(
+      d.figs.map((f) =>
+        f ? { posX: f.posX, posZ: f.posZ, facingDeg: f.facingDeg, delayMs: f.delayMs } : { ...FRESH_STATE },
+      ),
+    )
+    setTracks(d.figs.map((f) => ({ segMs: f?.segMs ?? DEFAULT_SEG_MS, frames: (f?.frames ?? []).map(deserializePose) })))
+    for (const a of d.annotations) e.annotations.add(a.text, new THREE.Vector3(...a.pos))
+    setAnns(e.annotations.list().map((a) => ({ id: a.id, text: a.text })))
+    if (d.attack) {
+      setLimb(d.attack.limb)
+      setTargetFig(d.attack.targetFig)
+      setTargetKeys(d.attack.targets)
+      setShowTrail(d.attack.showTrail)
+    }
+    setSelFrame(null)
+    e.seek(0)
+    message.success(`已载入场景「${name}」`)
+  }
+
+  const loadProject = (item: StoredProject) => loadProjectData(item.data, item.name)
+
+  const onImportFile = async (file: File) => {
+    try {
+      const data = await importJsonFile(file)
+      loadProjectData(data, file.name.replace(/\.json$/i, ''))
+    } catch {
+      message.error('文件格式不正确，请选择本页导出的 JSON')
+    }
+    return false
+  }
+
+  const deleteTpl = (id: string) => {
+    setProjects(deleteProject(id))
+    message.success('已删除')
+  }
+
+  // ── 视图/导出/重置 ───────────────────────────────────────────
   const toggleFullscreen = () => {
     if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined)
-    else hostRef.current?.requestFullscreen().catch(() => undefined)
+    else sceneRef.current?.requestFullscreen().catch(() => undefined)
   }
   useEffect(() => {
     const sync = () => setFullscreen(!!document.fullscreenElement)
     document.addEventListener('fullscreenchange', sync)
     return () => document.removeEventListener('fullscreenchange', sync)
   }, [])
-  const fullscreenSupported = typeof hostRef.current?.requestFullscreen === 'function'
-
-  /** 姿态过渡：人物一 从当前姿势 → 人物二姿势，往返循环 */
-  const startPlay = () => {
-    const e = engineRef.current
-    if (!e || e.figs.length < 2) return
-    const from = e.figs[0].snapshot()
-    const to = e.figs[1].snapshot()
-    if (prefersReduced) {
-      e.figs[0].applyPose(to)
-      markDirty()
-      return
-    }
-    e.play = { from, to, t0: performance.now(), dir: 1 }
-    setPlaying(true)
-    markDirty()
-  }
-  const stopPlay = () => {
-    const e = engineRef.current
-    if (e?.play) e.play = null
-    setPlaying(false)
-    markDirty()
-  }
-
-  const applyPreset = (key: string) => {
-    const e = engineRef.current
-    const fig = e?.figs[selectedFig]
-    const preset = POSE_PRESETS.find((p) => p.key === key)
-    if (!fig || !preset) return
-    stopPlay()
-    fig.applyPose(fig.buildPose(preset.joints))
-    markDirty()
-  }
+  const fullscreenSupported = typeof sceneRef.current?.requestFullscreen === 'function'
 
   const downloadShot = () => {
     const e = engineRef.current
@@ -415,13 +654,23 @@ export default function TeachingDemo() {
   const resetAll = () => {
     const e = engineRef.current
     if (!e) return
-    stopPlay()
-    e.figs.forEach((f) => f.resetPose())
-    e.camera.position.copy(CAMERA_HOME.pos)
-    e.controls.target.copy(CAMERA_HOME.target)
+    pushUndo()
+    e.pause()
+    setPlayingState(false)
+    e.resetAllPoses()
+    e.resetCamera()
+    e.clearTrail()
+    e.annotations.clear()
+    setAnns([])
     setFigCount(1)
     setSelectedFig(0)
-    markDirty()
+    setSelectedJoint(null)
+    setSelFrame(null)
+    setStates([{ ...FRESH_STATE }])
+    setTracks([{ ...FRESH_TRACK }])
+    setTMs(0)
+    setTargetFig(null)
+    setTargetKeys([])
   }
 
   if (!webglOk) {
@@ -432,95 +681,381 @@ export default function TeachingDemo() {
     )
   }
 
+  const curState = states[selectedFig] ?? FRESH_STATE
+  const jointLabel = selectedJoint ? JOINT_DEFS.find((j) => j.name === selectedJoint)?.label : null
+  const tickTimes = curTrack.frames.length ? frameTimesMs(curTrack, curState.delayMs) : []
+
+  // ── 面板内容 ────────────────────────────────────────────────
+  const poseTab = (
+    <>
+      <div className="teaching-row">
+        <span className="teaching-label">当前人物</span>
+        <Segmented
+          size="small"
+          value={selectedFig}
+          onChange={(v) => {
+            setSelectedFig(v as number)
+            setSelFrame(null)
+          }}
+          options={FIGURE_LABELS.slice(0, figCount).map((label, i) => ({ label, value: i }))}
+        />
+      </div>
+      <div className="teaching-row">
+        <span className="teaching-label">人物数量</span>
+        <Slider
+          min={1}
+          max={5}
+          value={figCount}
+          onChange={(v) => {
+            setFigCount(v)
+            if (selectedFig >= v) setSelectedFig(v - 1)
+          }}
+          style={{ flex: 1 }}
+          marks={{ 1: '1', 5: '5' }}
+        />
+      </div>
+
+      <Divider plain className="teaching-divider">预设动作（套用到当前人物）</Divider>
+      <div className="teaching-preset-grid">
+        {POSE_PRESETS.map((p) => (
+          <Button key={p.key} size="small" onClick={() => applyPreset(p.key)}>{p.label}</Button>
+        ))}
+      </div>
+
+      <Divider plain className="teaching-divider">关键帧（先摆姿势再入轨）</Divider>
+      <div className="teaching-preset-grid">
+        <Button size="small" type="primary" onClick={addKeyframe}>添加关键帧</Button>
+        <Button size="small" onClick={replaceKeyframe} disabled={selFrame == null}>替换选中帧</Button>
+        <Button size="small" onClick={() => gotoFrame(selFrame ?? 0)} disabled={selFrame == null || !curTrack.frames.length}>查看选中帧</Button>
+        <Button size="small" danger onClick={deleteKeyframe} disabled={selFrame == null}>删除选中帧</Button>
+      </div>
+      <div className="teaching-row" style={{ marginTop: 8 }}>
+        <span className="teaching-label">每段时长</span>
+        <InputNumber
+          size="small"
+          min={200}
+          max={5000}
+          step={100}
+          addonAfter="ms"
+          value={curTrack.segMs}
+          onChange={(v) => {
+            const seg = Math.max(200, Math.min(5000, v ?? DEFAULT_SEG_MS))
+            setTracks((prev) => prev.map((t, i) => (i === selectedFig ? { ...t, segMs: seg } : t)))
+          }}
+        />
+        <Button size="small" onClick={clearTrack} disabled={!curTrack.frames.length}>清空轨道</Button>
+      </div>
+      <Typography.Paragraph type="secondary" className="teaching-hint">
+        当前轨道 {curTrack.frames.length} 帧{curTrack.frames.length >= 2 ? `，时长约 ${fmtTime((curTrack.frames.length - 1) * curTrack.segMs)}` : '（再添一帧即可播放）'}；点下方时间轴圆点选中某帧后可替换/删除。
+      </Typography.Paragraph>
+
+      <Divider plain className="teaching-divider">姿势管理</Divider>
+      <Space wrap>
+        <Tooltip title="撤销上一次姿势/轨道改动（Ctrl+Z）">
+          <Button size="small" icon={<UndoOutlined />} onClick={undo} disabled={undoDepth === 0}>撤销</Button>
+        </Tooltip>
+        <Tooltip title="恢复被撤销的改动（Ctrl+Shift+Z）">
+          <Button size="small" icon={<RedoOutlined />} onClick={redo} disabled={redoDepth === 0}>恢复</Button>
+        </Tooltip>
+      </Space>
+      <div className="teaching-row" style={{ marginTop: 8 }}>
+        <span className="teaching-label">复制姿势到</span>
+        <Select
+          size="small"
+          style={{ width: 96 }}
+          placeholder="人物"
+          value={copyTarget < figCount && copyTarget !== selectedFig ? copyTarget : undefined}
+          onChange={setCopyTarget}
+          options={FIGURE_LABELS.slice(0, figCount).map((label, i) => ({ label, value: i })).filter((o) => o.value !== selectedFig)}
+        />
+        <Button size="small" onClick={copyPose}>复制</Button>
+      </div>
+      {selectedJoint && jointLabel && jointDelta && (
+        <>
+          <Divider plain className="teaching-divider">关节数值（{jointLabel}，度）</Divider>
+          <div className="teaching-joint-inputs" onFocus={pushUndo}>
+            <span className="teaching-label">X 前后</span>
+            <InputNumber size="small" step={5} value={Math.round(jointDelta[0] * 10) / 10} onChange={(v) => onJointDeltaInput(0, v)} />
+            <span className="teaching-label">Y 转身</span>
+            <InputNumber size="small" step={5} value={Math.round(jointDelta[1] * 10) / 10} onChange={(v) => onJointDeltaInput(1, v)} />
+            <span className="teaching-label">Z 侧向</span>
+            <InputNumber size="small" step={5} value={Math.round(jointDelta[2] * 10) / 10} onChange={(v) => onJointDeltaInput(2, v)} />
+          </div>
+        </>
+      )}
+    </>
+  )
+
+  const fightTab = (
+    <>
+      <Divider plain className="teaching-divider" style={{ marginTop: 0 }}>站位与朝向（{FIGURE_LABELS[selectedFig]}）</Divider>
+      <Typography.Paragraph type="secondary" className="teaching-hint" style={{ marginTop: 0 }}>
+        在场景里直接拖动人模身体即可移动站位（拖关节是转骨骼，拖身体是移动）。
+      </Typography.Paragraph>
+      <div className="teaching-nudge">
+        <Button size="small" onClick={() => nudge('fwd')} className="teaching-nudge-up">前进</Button>
+        <div className="teaching-nudge-mid">
+          <Button size="small" onClick={() => nudge('left')}>左移</Button>
+          <Button size="small" onClick={() => nudge('back')}>后退</Button>
+          <Button size="small" onClick={() => nudge('right')}>右移</Button>
+        </div>
+        <div className="teaching-row">
+          <span className="teaching-label">朝向</span>
+          <Button size="small" icon={<LeftOutlined />} onClick={() => rotateFacing(-45)} />
+          <InputNumber size="small" min={0} max={359} step={15} value={curState.facingDeg} onChange={(v) => setStates((prev) => prev.map((s, i) => (i === selectedFig ? { ...s, facingDeg: v ?? 0 } : s)))} />
+          <Button size="small" icon={<RightOutlined />} onClick={() => rotateFacing(45)} />
+        </div>
+        <div className="teaching-row">
+          <span className="teaching-label">起始延迟</span>
+          <InputNumber size="small" min={0} max={10} step={0.5} value={curState.delayMs / 1000} onChange={setDelay} addonAfter="秒" />
+        </div>
+      </div>
+
+      <Divider plain className="teaching-divider">攻击与接触分析</Divider>
+      <div className="teaching-row">
+        <span className="teaching-label">攻击端（{FIGURE_LABELS[selectedFig]}）</span>
+        <Select size="small" style={{ width: 90 }} value={limb} onChange={setLimb}
+          options={ATTACK_LIMBS.map((l) => ({ label: l.label, value: l.key }))} />
+      </div>
+      <div className="teaching-row">
+        <span className="teaching-label">目标人物</span>
+        <Select size="small" style={{ width: 120 }} allowClear placeholder="不分析接触" value={targetFig} onChange={(v) => setTargetFig(v ?? null)}
+          options={FIGURE_LABELS.slice(0, figCount).map((label, i) => ({ label, value: i })).filter((o) => o.value !== selectedFig)} />
+      </div>
+      {targetFig != null && (
+        <div className="teaching-target-grid">
+          {TARGET_DEFS.map((d) => (
+            <Checkbox
+              key={d.key}
+              checked={targetKeys.includes(d.key)}
+              onChange={(e) =>
+                setTargetKeys((prev) => (e.target.checked ? [...prev, d.key] : prev.filter((k) => k !== d.key)))
+              }
+            >
+              {d.label}
+            </Checkbox>
+          ))}
+        </div>
+      )}
+      <div className="teaching-row">
+        <span className="teaching-label">攻击轨迹线</span>
+        <Switch size="small" checked={showTrail} onChange={setShowTrail} />
+        <Button size="small" onClick={() => engineRef.current?.clearTrail()}>清除轨迹</Button>
+      </div>
+      <Typography.Paragraph type="secondary" className="teaching-hint">
+        目标点为红色圆点；播放或拖动时攻击端走过的地方画出橙色轨迹线，攻击端碰到目标点（0.18m 内）该点变绿。
+      </Typography.Paragraph>
+      <div className="teaching-hud-info">
+        <span>双方距离：{hud.distance ?? (targetFig != null ? '—' : '未选择目标')}</span>
+        {hud.contact && <span className="teaching-hud-hit">✓ {hud.contact}</span>}
+      </div>
+
+      <Divider plain className="teaching-divider">教学标注</Divider>
+      <Input
+        size="small"
+        placeholder="标注文字，如：支撑腿、髋部转动"
+        value={annText}
+        onChange={(e) => setAnnText(e.target.value)}
+        style={{ marginBottom: 8 }}
+        onPressEnter={placing ? undefined : startPlacing}
+      />
+      {placing ? (
+        <Button size="small" type="primary" block onClick={cancelPlacing}>点场景中的位置放置（点此取消）</Button>
+      ) : (
+        <Button size="small" block onClick={startPlacing}>添加标注到场景</Button>
+      )}
+      {anns.length > 0 && (
+        <div className="teaching-ann-list">
+          {anns.map((a) => (
+            <div key={a.id} className="teaching-ann-item">
+              <span className="teaching-ann-text">{a.text}</span>
+              <Button size="small" type="link" danger onClick={() => removeAnn(a.id)}>删除</Button>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  )
+
+  const showTab = (
+    <>
+      <div className="teaching-row">
+        <span className="teaching-label">显示模式</span>
+        <Segmented
+          size="small"
+          value={stickMode ? 'stick' : 'mannequin'}
+          onChange={(v) => setStickMode(v === 'stick')}
+          options={[{ label: '人模', value: 'mannequin' }, { label: '火柴人', value: 'stick' }]}
+        />
+      </div>
+      <div className="teaching-row">
+        <span className="teaching-label">显示肢体线条</span>
+        <Switch size="small" checked={showLines} onChange={setShowLines} />
+      </div>
+      <div className="teaching-row">
+        <span className="teaching-label">显示关节点</span>
+        <Switch size="small" checked={showJoints} onChange={setShowJoints} />
+      </div>
+      <div className="teaching-row">
+        <span className="teaching-label">显示关节角度</span>
+        <Switch size="small" checked={angleLabels} onChange={setAngleLabels} />
+      </div>
+      <div className="teaching-row">
+        <span className="teaching-label">骨骼颜色</span>
+        <ColorPicker size="small" value={accentHex} onChange={(c) => setAccentHex(c.toHexString())} disabledAlpha />
+      </div>
+      <div className="teaching-row">
+        <span className="teaching-label">关节大小</span>
+        <Slider min={0.5} max={2} step={0.1} value={jointScale} onChange={setJointScale} style={{ flex: 1 }} />
+      </div>
+      <Divider plain className="teaching-divider">视角</Divider>
+      <Space wrap>
+        <Button size="small" onClick={() => engineRef.current?.setView('front')}>正面</Button>
+        <Button size="small" onClick={() => engineRef.current?.setView('side')}>侧面</Button>
+        <Button size="small" onClick={() => engineRef.current?.setView('back')}>背面</Button>
+        <Button size="small" onClick={() => engineRef.current?.setView('home')}>默认</Button>
+      </Space>
+      <Typography.Paragraph type="secondary" className="teaching-hint">
+        空白处拖动自由旋转视角、滚轮缩放、右键平移；可随时暂停在任意节点讲解。
+      </Typography.Paragraph>
+    </>
+  )
+
+  const tplTab = (
+    <>
+      <Divider plain className="teaching-divider" style={{ marginTop: 0 }}>保存模板 / 项目</Divider>
+      <Input size="small" placeholder="模板名称，如：横踢分解" value={projName} onChange={(e) => setProjName(e.target.value)} style={{ marginBottom: 8 }} />
+      <Space wrap style={{ marginBottom: 8 }}>
+        <Button size="small" onClick={savePoseTpl}>存当前姿势</Button>
+        <Button size="small" type="primary" onClick={saveSceneTpl}>存完整场景</Button>
+      </Space>
+      <Space wrap style={{ marginBottom: 8 }}>
+        <Button size="small" onClick={() => exportJson(buildProject('scene'), projName.trim() || '教学演示项目')}>导出 JSON</Button>
+        <label className="teaching-import-btn">
+          <input type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onImportFile(f); e.target.value = '' }} />
+          <Button size="small">导入 JSON</Button>
+        </label>
+      </Space>
+      <Divider plain className="teaching-divider">已保存（本机浏览器）</Divider>
+      {projects.length === 0 && (
+        <Typography.Paragraph type="secondary" className="teaching-hint">
+          还没有保存的模板。摆好姿势后「存当前姿势」，或搭好攻防场景后「存完整场景」，下次进来一键还原。
+        </Typography.Paragraph>
+      )}
+      <List
+        size="small"
+        dataSource={projects}
+        renderItem={(item) => (
+          <List.Item
+            actions={[
+              <Button key="load" size="small" type="link" onClick={() => loadProject(item)}>载入</Button>,
+              <Button key="del" size="small" type="link" danger onClick={() => deleteTpl(item.id)}>删除</Button>,
+            ]}
+          >
+            <List.Item.Meta
+              title={<span className="teaching-tpl-name">{item.name}<Tag style={{ marginLeft: 6 }} color={item.kind === 'scene' ? 'blue' : 'default'}>{item.kind === 'scene' ? '场景' : '姿势'}</Tag></span>}
+              description={new Date(item.createdAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+            />
+          </List.Item>
+        )}
+      />
+    </>
+  )
+
   return (
     <div className="teaching-page">
       <Card className="teaching-panel" title="教学演示" size="small">
         <div className="teaching-panel-body">
-          <div className="teaching-row">
-            <span className="teaching-label">当前人物</span>
-            <Segmented
-              size="small"
-              value={selectedFig}
-              onChange={(v) => setSelectedFig(v as number)}
-              options={FIGURE_LABELS.slice(0, figCount).map((label, i) => ({ label, value: i }))}
-            />
-          </div>
-          <div className="teaching-row">
-            <span className="teaching-label">人物数量</span>
-            <Slider min={1} max={5} value={figCount} onChange={(v) => { setFigCount(v); if (selectedFig >= v) setSelectedFig(v - 1) }} style={{ flex: 1 }} marks={{ 1: '1', 5: '5' }} />
-          </div>
-
-          <Divider plain className="teaching-divider">显示设置</Divider>
-          <div className="teaching-row">
-            <span className="teaching-label">显示模式</span>
-            <Segmented
-              size="small"
-              value={stickMode ? 'stick' : 'mannequin'}
-              onChange={(v) => setStickMode(v === 'stick')}
-              options={[{ label: '人模', value: 'mannequin' }, { label: '火柴人', value: 'stick' }]}
-            />
-          </div>
-          <div className="teaching-row">
-            <span className="teaching-label">显示肢体线条</span>
-            <Switch size="small" checked={showLines} onChange={(v) => { setShowLines(v); engineRef.current?.figs.forEach((f) => f.setOverlayVisible(v, showJoints)); markDirty() }} />
-          </div>
-          <div className="teaching-row">
-            <span className="teaching-label">显示关节点</span>
-            <Switch size="small" checked={showJoints} onChange={(v) => { setShowJoints(v); engineRef.current?.figs.forEach((f) => f.setOverlayVisible(showLines, v)); markDirty() }} />
-          </div>
-          <div className="teaching-row">
-            <span className="teaching-label">骨骼颜色</span>
-            <ColorPicker size="small" value={accentHex} onChange={(c) => setAccentHex(c.toHexString())} disabledAlpha />
-          </div>
-          <div className="teaching-row">
-            <span className="teaching-label">关节大小</span>
-            <Slider min={0.5} max={2} step={0.1} value={jointScale} onChange={(v) => { setJointScale(v); engineRef.current?.figs.forEach((f) => f.setJointScale(v)); markDirty() }} style={{ flex: 1 }} />
-          </div>
-
-          <Divider plain className="teaching-divider">预设动作（套用到当前人物）</Divider>
-          <div className="teaching-preset-grid">
-            {POSE_PRESETS.map((p) => (
-              <Button key={p.key} size="small" onClick={() => applyPreset(p.key)}>{p.label}</Button>
-            ))}
-          </div>
-
-          <Divider plain className="teaching-divider">姿态过渡</Divider>
-          <Typography.Paragraph type="secondary" className="teaching-hint">
-            先分别摆好人物一（起始）与人物二（目标）的姿势，点播放后人物一会在两个姿势间往返演示动作轨迹。
-          </Typography.Paragraph>
-          <Space>
-            <Button size="small" type="primary" icon={<PlayCircleOutlined />} onClick={startPlay} disabled={figCount < 2 || playing}>播放过渡</Button>
-            <Button size="small" icon={<PauseCircleOutlined />} onClick={stopPlay} disabled={!playing}>停止</Button>
-          </Space>
-
-          <Divider plain className="teaching-divider">操作</Divider>
-          <Space wrap>
-            <Button size="small" icon={<DownloadOutlined />} onClick={downloadShot} disabled={!ready}>下载截图</Button>
-            <Tooltip title="恢复全部人模初始站姿与默认视角">
-              <Button size="small" icon={<RedoOutlined />} onClick={resetAll} disabled={!ready}>重置模型</Button>
-            </Tooltip>
-          </Space>
-          <Typography.Paragraph type="secondary" className="teaching-hint">
-            在场景里直接拖动关节摆姿势；空白处拖动旋转视角、滚轮缩放、右键平移。
-          </Typography.Paragraph>
+          <Tabs size="small" items={[
+            { key: 'pose', label: '动作', children: poseTab },
+            { key: 'fight', label: '攻防', children: fightTab },
+            { key: 'show', label: '显示', children: showTab },
+            { key: 'tpl', label: '模板', children: tplTab },
+          ]} />
+        </div>
+        <div className="teaching-actions">
+          <Button size="small" icon={<DownloadOutlined />} onClick={downloadShot} disabled={!ready}>截图</Button>
+          {recordingSupported && (
+            <Button size="small" danger={recording} icon={recording ? undefined : <PlayCircleOutlined />} onClick={startRecording} disabled={recording}>
+              {recording ? '录制中…' : '录制视频'}
+            </Button>
+          )}
+          <Tooltip title="恢复全部人模初始站姿、站位与默认视角">
+            <Button size="small" icon={<RedoOutlined />} onClick={resetAll} disabled={!ready}>重置</Button>
+          </Tooltip>
         </div>
       </Card>
 
-      <div className={`teaching-scene ${fullscreen ? 'is-fullscreen' : ''}`} ref={hostRef}>
-        {!ready && !loadError && (
-          <div className="teaching-loading"><Spin tip="正在加载 3D 人模…" /></div>
-        )}
-        {loadError && <Alert className="teaching-load-error" type="error" showIcon message={loadError} />}
-        {fullscreenSupported && (
-          <Button
-            className="teaching-fullscreen-btn"
-            size="small"
-            icon={fullscreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
-            onClick={toggleFullscreen}
-          >
-            {fullscreen ? '退出全屏' : '全屏'}
-          </Button>
-        )}
+      <div className={`teaching-scene ${fullscreen ? 'is-fullscreen' : ''}`} ref={sceneRef}>
+        <div className="teaching-canvas-host" ref={hostRef}>
+          {!ready && !loadError && (
+            <div className="teaching-loading"><Spin tip="正在加载 3D 人模…" /></div>
+          )}
+          {loadError && <Alert className="teaching-load-error" type="error" showIcon message={loadError} />}
+          {(hud.distance || hud.contact) && (
+            <div className="teaching-hud">
+              {hud.distance && <span>距离 {hud.distance}</span>}
+              {hud.contact && <span className="teaching-hud-hit">✓ {hud.contact}</span>}
+            </div>
+          )}
+          {fullscreenSupported && (
+            <Button
+              className="teaching-fullscreen-btn"
+              size="small"
+              icon={fullscreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
+              onClick={toggleFullscreen}
+            >
+              {fullscreen ? '退出全屏' : '全屏'}
+            </Button>
+          )}
+        </div>
+
+        <div className="teaching-timeline">
+          <Tooltip title={playing ? '暂停' : '播放（先添加关键帧）'}>
+            <Button
+              size="small"
+              type="primary"
+              icon={playing ? <PauseCircleOutlined /> : <PlayCircleOutlined />}
+              onClick={togglePlay}
+              disabled={!ready}
+            />
+          </Tooltip>
+          <Tooltip title="上一帧">
+            <Button size="small" icon={<LeftOutlined />} onClick={() => stepFrame(-1)} disabled={!ready || !curTrack.frames.length} />
+          </Tooltip>
+          <Tooltip title="下一帧">
+            <Button size="small" icon={<RightOutlined />} onClick={() => stepFrame(1)} disabled={!ready || !curTrack.frames.length} />
+          </Tooltip>
+          <Select size="small" value={speed} onChange={setSpeed} style={{ width: 82 }}
+            options={[0.25, 0.5, 1, 1.5, 2, 3].map((s) => ({ label: `${s}x`, value: s }))} />
+          <span className="teaching-timeline-label">循环</span>
+          <Switch size="small" checked={loopOn} onChange={setLoopOn} />
+          <span className="teaching-time">{fmtTime(tMs)} / {fmtTime(duration)}</span>
+          <div className="teaching-track">
+            <Slider
+              min={0}
+              max={Math.max(duration, 1)}
+              step={10}
+              value={Math.min(tMs, Math.max(duration, 1))}
+              onChange={scrub}
+              disabled={duration <= 0}
+              tooltip={{ formatter: (v) => fmtTime(Number(v)) }}
+            />
+            {duration > 0 && (
+              <div className="teaching-ticks">
+                {tickTimes.map((t, i) => (
+                  <span
+                    key={i}
+                    className={`teaching-tick ${selFrame === i ? 'is-active' : ''}`}
+                    style={{ left: `${(t / duration) * 100}%` }}
+                    title={`第 ${i + 1} 帧 ${fmtTime(t)}`}
+                    onClick={() => gotoFrame(i)}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   )
