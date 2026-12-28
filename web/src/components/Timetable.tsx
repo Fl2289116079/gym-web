@@ -41,7 +41,7 @@ export default function Timetable({ data, loading, showCoach, emptyText = '这�
   const compact = useIsMobile()
   // 表头/边框/今日列的颜色用主题 token：深浅色模式自动切换（v2.0.0，PRD 5.1）
   const { token } = antdTheme.useToken()
-  // 深色模式下班级浅彩色块整体太亮：底色换半透明版、副文字换浅色；今日列用低透明度主色（token 推导的底色偏亮）
+  // 深色模式下班级浅彩色块整体太亮：底色换半透明版、副文字换浅色
   const dark = useThemeStore((s) => s.mode) === 'dark'
   const subText = dark ? 'rgba(230, 232, 242, 0.72)' : '#595959'
 
@@ -109,7 +109,7 @@ export default function Timetable({ data, loading, showCoach, emptyText = '这�
                     padding: compact ? 2 : 2,
                     height: compact ? 56 : 62,
                     verticalAlign: 'top',
-                    background: d === today ? (dark ? 'rgba(79, 107, 237, 0.12)' : token.colorPrimaryBg) : undefined,
+                    // 今日不整列涂底色（v2.3.4）：整列底色会和格子里的课连成一片，看着像这节课排了一整天；今天只由表头标蓝体现
                   }}
                 >
                   {cells.map((c) => {
