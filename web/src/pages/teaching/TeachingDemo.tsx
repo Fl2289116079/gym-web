@@ -226,7 +226,12 @@ export default function TeachingDemo() {
       controls.enabled = false
       engine.drag = { fig: engine.figs[hit.figIndex], jointIndex: hit.jointIndex, lastX: ev.clientX, lastY: ev.clientY }
       engine.hover = null
-      host.setPointerCapture(ev.pointerId)
+      // 合成事件/已释放指针没有活动 pointer，捕获失败不影响拖拽本身
+      try {
+        host.setPointerCapture(ev.pointerId)
+      } catch {
+        /* 忽略 */
+      }
       setSelectedFig(hit.figIndex)
       markDirty()
     }
@@ -280,6 +285,10 @@ export default function TeachingDemo() {
         engine.template = template
         setReady(true)
         engine.dirty = true
+        // 开发期调试钩子（生产构建不含）：姿势与交互校准用
+        if (import.meta.env.DEV) {
+          ;(window as unknown as Record<string, unknown>).__teachingEngine = engine
+        }
       })
       .catch((err) => {
         console.error('教学演示模型加载失败', err)

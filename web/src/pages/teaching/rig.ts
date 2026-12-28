@@ -67,6 +67,8 @@ export class FigureRig {
   readonly root: THREE.Object3D
   readonly joints: JointInfo[] = []
   readonly restPose: Pose = {}
+  /** 各关节父骨骼的 rest 世界四元数：预设动作的世界系增量经它共轭转到局部系 */
+  private readonly parentRestWorld = new Map<string, THREE.Quaternion>()
   private readonly current: Pose = {}
   private readonly bodyMats: THREE.MeshStandardMaterial[] = []
   private readonly segs: [THREE.Bone, THREE.Bone][] = []
@@ -103,6 +105,11 @@ export class FigureRig {
       this.joints.push({ name: def.name, label: def.label, bone })
       this.restPose[def.name] = bone.quaternion.clone()
       this.current[def.name] = bone.quaternion.clone()
+    }
+    // 刚克隆完即处于 rest，此时父骨骼的世界四元数就是 rest 基准（缩放不影响四元数）
+    this.root.updateMatrixWorld(true)
+    for (const j of this.joints) {
+      this.parentRestWorld.set(j.name, j.bone.parent!.getWorldQuaternion(new THREE.Quaternion()))
     }
     // 骨骼线段：受控关节 → 其受控父级
     const jointBones = new Set(this.joints.map((j) => j.bone))
@@ -152,10 +159,12 @@ export class FigureRig {
   }
 
   /** 在某关节上叠加一个「世界系」旋转增量：经父级四元数共轭转回骨骼局部系，
-   *  这样拖动手感始终跟手（往哪边拖关节就往哪边转），与骨骼自身朝向无关 */
+   *  这样拖动手感始终跟手（往哪边拖关节就往哪边转），与骨骼自身朝向无关。
+   *  注意 invert() 是原地反转——共轭两侧要用同一个 P，先克隆出逆再乘 */
   rotateJointWorld(joint: JointInfo, qWorld: THREE.Quaternion) {
     const parentQuat = joint.bone.parent!.getWorldQuaternion(new THREE.Quaternion())
-    const local = parentQuat.invert().multiply(qWorld).multiply(parentQuat)
+    const inv = parentQuat.clone().invert()
+    const local = inv.multiply(qWorld).multiply(parentQuat)
     joint.bone.quaternion.premultiply(local)
     this.current[joint.name].copy(joint.bone.quaternion)
   }
@@ -171,17 +180,24 @@ export class FigureRig {
     this.commitCurrent()
   }
 
-  /** 由「rest + 各关节局部欧拉（度）」构建姿态，预设动作数据用它落地 */
+  /** 由「rest + 各关节世界系欧拉增量（度）」构建绝对姿态，预设动作数据用它落地。
+   *  世界系约定（RiggedFigure 经 Z_UP 修正后）：面朝 +Z、上 +Y、左 +X；
+   *  X=前后俯仰、Y=左右转身、Z=侧向抬落。增量经父骨骼 rest 世界四元数共轭
+   *  转到骨骼局部系并前乘：Q' = P⁻¹·D·P·rest（与拖拽 rotateJointWorld 同一套约定） */
   buildPose(defs: Record<string, [number, number, number]>): Pose {
     const p: Pose = {}
     const e = new THREE.Euler()
     for (const j of this.joints) {
-      p[j.name] = this.restPose[j.name].clone()
+      const q = this.restPose[j.name].clone()
       const d = defs[j.name]
       if (d) {
         e.set(THREE.MathUtils.degToRad(d[0]), THREE.MathUtils.degToRad(d[1]), THREE.MathUtils.degToRad(d[2]), 'XYZ')
-        p[j.name].multiply(new THREE.Quaternion().setFromEuler(e))
+        const D = new THREE.Quaternion().setFromEuler(e)
+        const P = this.parentRestWorld.get(j.name)!
+        const inv = P.clone().invert()
+        q.copy(inv.multiply(D).multiply(P)).multiply(this.restPose[j.name])
       }
+      p[j.name] = q
     }
     return p
   }
