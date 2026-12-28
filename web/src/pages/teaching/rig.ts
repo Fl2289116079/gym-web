@@ -161,7 +161,7 @@ export class FigureRig {
     if (head) {
       this.nose = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.09, 12), this.stickMat)
       const headRestWorld = head.getWorldQuaternion(new THREE.Quaternion())
-      const faceWorld = new THREE.Vector3(0, 0, -1)
+      const faceWorld = new THREE.Vector3(0, 0, 1)
       const faceLocal = faceWorld.applyQuaternion(headRestWorld.clone().invert())
       this.nose.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), faceLocal)
       // 头骨局部 +Y 沿颈到头顶延伸，原点上抬到头中部、沿面朝方向探出头盒

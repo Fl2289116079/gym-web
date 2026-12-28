@@ -12,8 +12,8 @@ import { FigureRig, loadFigureTemplate, type Pose } from './rig'
 import { FIGURE_LABELS, POSE_PRESETS } from './poses'
 import './teaching.css'
 
-/** 默认机位放在模型正面一侧（人模面朝 -Z，见 rig.ts），第一眼看到的是正面 */
-const CAMERA_HOME = { pos: new THREE.Vector3(2.4, 1.9, -3.6), target: new THREE.Vector3(0, 0.95, 0) }
+/** 默认机位放在模型正面一侧（人模面朝 +Z，rest 脚尖/膝盖朝 +Z 实测，见 rig.ts），第一眼看到的是正面 */
+const CAMERA_HOME = { pos: new THREE.Vector3(2.4, 1.9, 3.6), target: new THREE.Vector3(0, 0.95, 0) }
 /** 过渡时长（PRD 4.18 规则 3：约 1.5 秒） */
 const PLAY_MS = 1500
 /** 关节点拾取半径（像素）：拖/点都靠它，比射线拾取对隐藏叠加层更稳 */
@@ -52,7 +52,7 @@ export default function TeachingDemo() {
   const [webglOk] = useState(webglAvailable)
   const [ready, setReady] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [figCount, setFigCount] = useState(2)
+  const [figCount, setFigCount] = useState(1)
   const [selectedFig, setSelectedFig] = useState(0)
   const [showLines, setShowLines] = useState(true)
   const [showJoints, setShowJoints] = useState(true)
@@ -419,7 +419,7 @@ export default function TeachingDemo() {
     e.figs.forEach((f) => f.resetPose())
     e.camera.position.copy(CAMERA_HOME.pos)
     e.controls.target.copy(CAMERA_HOME.target)
-    setFigCount(2)
+    setFigCount(1)
     setSelectedFig(0)
     markDirty()
   }
@@ -446,8 +446,8 @@ export default function TeachingDemo() {
             />
           </div>
           <div className="teaching-row">
-            <span className="teaching-label">人物数</span>
-            <Slider min={1} max={5} value={figCount} onChange={(v) => { setFigCount(v); if (selectedFig >= v) setSelectedFig(v - 1) }} style={{ flex: 1 }} />
+            <span className="teaching-label">人物数量</span>
+            <Slider min={1} max={5} value={figCount} onChange={(v) => { setFigCount(v); if (selectedFig >= v) setSelectedFig(v - 1) }} style={{ flex: 1 }} marks={{ 1: '1', 5: '5' }} />
           </div>
 
           <Divider plain className="teaching-divider">显示设置</Divider>
