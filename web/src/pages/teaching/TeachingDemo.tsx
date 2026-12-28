@@ -12,7 +12,8 @@ import { FigureRig, loadFigureTemplate, type Pose } from './rig'
 import { FIGURE_LABELS, POSE_PRESETS } from './poses'
 import './teaching.css'
 
-const CAMERA_HOME = { pos: new THREE.Vector3(2.7, 1.9, 3.5), target: new THREE.Vector3(0, 0.95, 0) }
+/** 默认机位放在模型正面一侧（人模面朝 -Z，见 rig.ts），第一眼看到的是正面 */
+const CAMERA_HOME = { pos: new THREE.Vector3(2.4, 1.9, -3.6), target: new THREE.Vector3(0, 0.95, 0) }
 /** 过渡时长（PRD 4.18 规则 3：约 1.5 秒） */
 const PLAY_MS = 1500
 /** 关节点拾取半径（像素）：拖/点都靠它，比射线拾取对隐藏叠加层更稳 */
@@ -55,6 +56,7 @@ export default function TeachingDemo() {
   const [selectedFig, setSelectedFig] = useState(0)
   const [showLines, setShowLines] = useState(true)
   const [showJoints, setShowJoints] = useState(true)
+  const [stickMode, setStickMode] = useState(false)
   const [accentHex, setAccentHex] = useState('#38BDF8')
   const [jointScale, setJointScale] = useState(1)
   const [playing, setPlaying] = useState(false)
@@ -316,7 +318,7 @@ export default function TeachingDemo() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [webglOk])
 
-  // 「面板 → 引擎」同步：人模增减 + 配色/显示开关/关节大小。模板就绪或任一面板值变化时整批对齐
+  // 「面板 → 引擎」同步：人模增减 + 配色/显示开关/关节大小/显示模式。模板就绪或任一面板值变化时整批对齐
   useEffect(() => {
     const e = engineRef.current
     if (!e || !ready || !e.template) return
@@ -324,6 +326,7 @@ export default function TeachingDemo() {
       const fig = new FigureRig(e.template, BODY_COLORS[e.figs.length % BODY_COLORS.length], 0x38bdf8)
       e.scene.add(fig.root, fig.lines)
       fig.spheres.forEach((s) => e.scene.add(s))
+      fig.stickBones.forEach((b) => e.scene.add(b))
       e.figs.push(fig)
     }
     while (e.figs.length > figCount) e.figs.pop()?.dispose(e.scene)
@@ -334,9 +337,10 @@ export default function TeachingDemo() {
       f.setSelection(i === selectedFig, accent, dim)
       f.setOverlayVisible(showLines, showJoints)
       f.setJointScale(jointScale)
+      f.setStickMode(stickMode)
     })
     markDirty()
-  }, [figCount, selectedFig, accentHex, showLines, showJoints, jointScale, ready, layoutFigs, markDirty])
+  }, [figCount, selectedFig, accentHex, showLines, showJoints, jointScale, stickMode, ready, layoutFigs, markDirty])
 
   // 自测辅助（PRD 4.18 验收）：?pose=<key> 直接给人物一套预设动作
   const poseAppliedRef = useRef(false)
@@ -447,6 +451,15 @@ export default function TeachingDemo() {
           </div>
 
           <Divider plain className="teaching-divider">显示设置</Divider>
+          <div className="teaching-row">
+            <span className="teaching-label">显示模式</span>
+            <Segmented
+              size="small"
+              value={stickMode ? 'stick' : 'mannequin'}
+              onChange={(v) => setStickMode(v === 'stick')}
+              options={[{ label: '人模', value: 'mannequin' }, { label: '火柴人', value: 'stick' }]}
+            />
+          </div>
           <div className="teaching-row">
             <span className="teaching-label">显示肢体线条</span>
             <Switch size="small" checked={showLines} onChange={(v) => { setShowLines(v); engineRef.current?.figs.forEach((f) => f.setOverlayVisible(v, showJoints)); markDirty() }} />

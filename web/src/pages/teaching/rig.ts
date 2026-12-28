@@ -60,6 +60,13 @@ function sphereGeo() {
   return sharedSphereGeo
 }
 
+let sharedCylGeo: THREE.CylinderGeometry | null = null
+function cylGeo() {
+  // 单位圆柱（半径/高都是 1），实例上按「半径, 段长, 半径」缩放
+  if (!sharedCylGeo) sharedCylGeo = new THREE.CylinderGeometry(1, 1, 1, 10)
+  return sharedCylGeo
+}
+
 const _v = new THREE.Vector3()
 
 /** 一具人模：克隆实例 + 受控关节 + 骨骼线/关节球 X 光叠加 */
@@ -71,11 +78,17 @@ export class FigureRig {
   private readonly parentRestWorld = new Map<string, THREE.Quaternion>()
   private readonly current: Pose = {}
   private readonly bodyMats: THREE.MeshStandardMaterial[] = []
+  private readonly bodyMeshes: THREE.Mesh[] = []
   private readonly segs: [THREE.Bone, THREE.Bone][] = []
   readonly lineMat: THREE.LineBasicMaterial
   readonly jointMat: THREE.MeshBasicMaterial
   readonly lines: THREE.LineSegments
   readonly spheres: THREE.Mesh[] = []
+  /** 火柴人模式：每段骨骼一根加粗圆柱（体块隐藏时显示） */
+  readonly stickMat: THREE.MeshStandardMaterial
+  readonly stickBones: THREE.Mesh[] = []
+  /** 头部朝向鼻锥（两种显示模式都显示） */
+  nose: THREE.Mesh | null = null
 
   constructor(template: THREE.Object3D, bodyColor: number, accent: number) {
     this.root = skeletonClone(template)
@@ -83,6 +96,7 @@ export class FigureRig {
     this.root.traverse((o) => {
       const mesh = o as THREE.Mesh
       if (!mesh.material) return
+      this.bodyMeshes.push(mesh)
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
       const cloned = mats.map((m) => {
         const c = (m as THREE.MeshStandardMaterial).clone()
@@ -130,6 +144,30 @@ export class FigureRig {
       s.renderOrder = 11
       s.frustumCulled = false
       this.spheres.push(s)
+    }
+    // 火柴人骨骼杆：与线段同一批父子对，单位圆柱按段长/朝向逐帧摆位
+    this.stickMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(accent).lerp(new THREE.Color(0xffffff), 0.25), roughness: 0.6, metalness: 0.05 })
+    for (let i = 0; i < this.segs.length; i++) {
+      const m = new THREE.Mesh(cylGeo(), this.stickMat)
+      m.visible = false
+      m.castShadow = true
+      m.frustumCulled = false
+      this.stickBones.push(m)
+    }
+    // 朝向标（鼻锥）：挂在头骨上、指向模型面朝方向（-Z），正反面一眼可辨。
+    // 用头骨 rest 世界四元数把「世界系面朝方向」转进骨骼局部系再固定，随头部转动；
+    // 锥体要探出头盒之外才看得见
+    const head = byName.get('neck_joint_2')
+    if (head) {
+      this.nose = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.09, 12), this.stickMat)
+      const headRestWorld = head.getWorldQuaternion(new THREE.Quaternion())
+      const faceWorld = new THREE.Vector3(0, 0, -1)
+      const faceLocal = faceWorld.applyQuaternion(headRestWorld.clone().invert())
+      this.nose.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), faceLocal)
+      // 头骨局部 +Y 沿颈到头顶延伸，原点上抬到头中部、沿面朝方向探出头盒
+      this.nose.position.copy(faceLocal).multiplyScalar(0.12).add(new THREE.Vector3(0, 0.05, 0))
+      this.nose.castShadow = true
+      head.add(this.nose)
     }
   }
 
@@ -202,7 +240,7 @@ export class FigureRig {
     return p
   }
 
-  /** 渲染前把骨骼线/关节球对齐到骨骼当前世界位 */
+  /** 渲染前把骨骼线/关节球/火柴人圆柱对齐到骨骼当前世界位 */
   updateOverlay() {
     const attr = this.lines.geometry.getAttribute('position') as THREE.BufferAttribute
     let k = 0
@@ -217,6 +255,26 @@ export class FigureRig {
       this.joints[i].bone.getWorldPosition(_v)
       this.spheres[i].position.copy(_v)
     }
+    if (this.stickBones[0].visible) {
+      const dir = new THREE.Vector3()
+      const up = new THREE.Vector3(0, 1, 0)
+      for (let i = 0; i < this.segs.length; i++) {
+        const [a, b] = this.segs[i]
+        const pa = a.getWorldPosition(new THREE.Vector3())
+        const pb = b.getWorldPosition(new THREE.Vector3())
+        dir.subVectors(pb, pa)
+        const len = dir.length() || 0.001
+        this.stickBones[i].position.copy(pa).add(pb).multiplyScalar(0.5)
+        this.stickBones[i].quaternion.setFromUnitVectors(up, dir.divideScalar(len))
+        this.stickBones[i].scale.set(0.032, len, 0.032)
+      }
+    }
+  }
+
+  /** 显示模式：人模（体块网格）/ 火柴人（只留加粗骨骼杆，体块隐藏） */
+  setStickMode(on: boolean) {
+    for (const m of this.bodyMeshes) m.visible = !on
+    for (const b of this.stickBones) b.visible = on
   }
 
   setOverlayVisible(lines: boolean, joints: boolean) {
@@ -242,9 +300,12 @@ export class FigureRig {
   dispose(scene: THREE.Scene) {
     scene.remove(this.root, this.lines)
     for (const s of this.spheres) scene.remove(s)
+    for (const b of this.stickBones) scene.remove(b)
     this.lines.geometry.dispose()
+    if (this.nose) this.nose.geometry.dispose()
     this.lineMat.dispose()
     this.jointMat.dispose()
+    this.stickMat.dispose()
     for (const m of this.bodyMats) m.dispose()
   }
 }
