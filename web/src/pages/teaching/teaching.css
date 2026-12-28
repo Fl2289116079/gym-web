@@ -1,0 +1,121 @@
+/** 教学演示页（FR-20，v2.4.0）：左面板 + 右 3D 场景卡，一屏放下（同活动页口径）。
+ *  场景卡固定深色（参考「姿态插值」类工具的深灰场景 + 网格地面），不随主题切换 */
+
+.teaching-page {
+  display: flex;
+  gap: 16px;
+  height: calc(100dvh - 96px);
+  min-height: 420px;
+}
+
+.teaching-panel {
+  width: 300px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.teaching-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.teaching-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.teaching-label {
+  color: var(--ant-color-text-secondary, #6b7280);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.teaching-divider {
+  margin: 8px 0 10px !important;
+}
+
+.teaching-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.teaching-hint {
+  font-size: 12px;
+  margin: 4px 0 10px !important;
+}
+
+/* 3D 场景卡：深色场景，canvas 铺满；全屏时铺满整屏（同篝火晚会口径） */
+.teaching-scene {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #2e323b;
+  box-shadow: 0 2px 12px rgb(15 23 42 / 18%);
+}
+
+.teaching-scene:fullscreen {
+  height: 100vh;
+  border-radius: 0;
+}
+
+.teaching-canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  touch-action: none;
+}
+
+.teaching-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #cfd4de;
+}
+
+.teaching-load-error {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  right: 16px;
+}
+
+.teaching-fullscreen-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 5;
+  background: rgb(255 255 255 / 88%);
+  border: none;
+}
+
+/* 触屏设备（手机/平板，V2.9 总原则）：上下堆叠——场景在上，面板在下滚动 */
+@media (pointer: coarse) {
+  .teaching-page {
+    flex-direction: column;
+    height: calc(100dvh - 168px - env(safe-area-inset-bottom));
+    min-height: 0;
+  }
+
+  .teaching-scene {
+    order: -1;
+    flex: 1 1 52%;
+    min-height: 240px;
+  }
+
+  .teaching-panel {
+    width: 100%;
+    flex: 1 1 48%;
+  }
+}

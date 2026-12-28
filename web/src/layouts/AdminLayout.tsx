@@ -9,7 +9,7 @@ import {
   FileSearchOutlined, ExportOutlined, SettingOutlined, LineChartOutlined,
   LogoutOutlined, KeyOutlined, CalendarOutlined, GiftOutlined,
   SunOutlined, MoonOutlined, BookOutlined, ControlOutlined, BankOutlined, HistoryOutlined,
-  FireOutlined, FlagOutlined,
+  FireOutlined, FlagOutlined, ThunderboltOutlined,
 } from '@ant-design/icons'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth'
@@ -48,6 +48,7 @@ const CHIP_COLORS: Record<string, { fg: string; bg: string }> = {
   '/records': { fg: '#1FA8CC', bg: '#E4F6FA' },   // 消课记录：青
   '/schedule': { fg: '#F08A1D', bg: '#FEF1E0' },  // 排课：橙
   '/points': { fg: '#E8559C', bg: '#FDEAF4' },    // 积分：粉
+  '/teaching': { fg: '#B7791F', bg: '#FBF3DE' },  // 教学演示：芥末金（v2.4.0）
   '/coaches': { fg: '#0FA98D', bg: '#E2F6F1' },   // 教练：青绿
   '/reports': { fg: '#6172F3', bg: '#EBEEFE' },   // 报表：靛蓝
   '/export': { fg: '#2E90FA', bg: '#E6F1FE' },    // 导出：亮蓝
@@ -95,6 +96,8 @@ const MENU: MenuDef[] = [
   { key: '/records', icon: <FileSearchOutlined />, label: '消课记录', roles: ALL_STAFF },
   { key: '/schedule', icon: <CalendarOutlined />, label: '排课', roles: ALL_STAFF },
   { key: '/points', icon: <GiftOutlined />, label: '积分', roles: ALL_STAFF },
+  // 教学演示（v2.4.0，PRD 4.18）：全员工角色可用的 3D 人模教学工具
+  { key: '/teaching', icon: <ThunderboltOutlined />, label: '教学演示', roles: ALL_STAFF },
   { key: '/coaches', icon: <UserOutlined />, label: '教练管理', roles: MANAGERS },
   { key: '/reports', icon: <LineChartOutlined />, label: '汇总报表', roles: MANAGERS },
   { key: '/export', icon: <ExportOutlined />, label: '数据导出', roles: MANAGERS },
@@ -124,11 +127,13 @@ function visible(defs: MenuDef[], role: string): MenuItem[] {
 }
 
 /** 菜单树：静态业务项 + 按后端配置动态出现的「活动 → 篝火晚会」二级菜单（v2.3.2 起）。
- *  可见性以服务端配置为准（开关开且角色在开放名单里，useActivityStore 已拉好），这里只负责插入位置 */
+ *  可见性以服务端配置为准（开关开且角色在开放名单里，useActivityStore 已拉好），这里只负责插入位置：
+ *  「活动」固定排在「教学演示」（v2.4.0，积分之后）之后 */
 function menuDefs(activityVisible: boolean): MenuDef[] {
   const defs = [...MENU]
   if (activityVisible) {
-    defs.splice(6, 0, {
+    const after = defs.findIndex((d) => d.key === '/teaching')
+    defs.splice(after >= 0 ? after + 1 : 6, 0, {
       key: '/activity',
       icon: <FireOutlined />,
       label: '活动',

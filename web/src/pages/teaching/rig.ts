@@ -1,0 +1,234 @@
+/** 教学演示（FR-20，PRD 4.18，v2.4.0）：3D 人模装载、关节表与姿态存取。
+ *  模型为 Khronos 样例 RiggedFigure（CC-BY 4.0，署名见 public/models/LICENSE.md），
+ *  19 个受控大关节足够摆跆拳道动作。姿态 = 受控骨骼「局部四元数」快照：
+ *  拖拽、预设、过渡播放都改这份快照，逐关节 slerp 即姿态插值 */
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js'
+
+export const MODEL_URL = '/models/rigged-figure.glb'
+
+/** 受控关节表：name 对应模型骨骼名（见资产层级），label 为面板中文名 */
+export const JOINT_DEFS: { name: string; label: string }[] = [
+  { name: 'torso_joint_1', label: '腰' },
+  { name: 'torso_joint_2', label: '脊柱' },
+  { name: 'torso_joint_3', label: '胸' },
+  { name: 'neck_joint_1', label: '颈' },
+  { name: 'neck_joint_2', label: '头' },
+  { name: 'arm_joint_L_1', label: '左肩' },
+  { name: 'arm_joint_L_2', label: '左肘' },
+  { name: 'arm_joint_L_3', label: '左腕' },
+  { name: 'arm_joint_R_1', label: '右肩' },
+  { name: 'arm_joint_R_2', label: '右肘' },
+  { name: 'arm_joint_R_3', label: '右腕' },
+  { name: 'leg_joint_L_1', label: '左髋' },
+  { name: 'leg_joint_L_2', label: '左膝' },
+  { name: 'leg_joint_L_3', label: '左踝' },
+  { name: 'leg_joint_L_5', label: '左脚尖' },
+  { name: 'leg_joint_R_1', label: '右髋' },
+  { name: 'leg_joint_R_2', label: '右膝' },
+  { name: 'leg_joint_R_3', label: '右踝' },
+  { name: 'leg_joint_R_5', label: '右脚尖' },
+]
+
+/** 姿态：骨骼名 → 局部四元数（绝对值，rest 已含在内） */
+export type Pose = Record<string, THREE.Quaternion>
+
+/** 标准身高（米）：所有实例归一化到同一高度，脚底落在 y=0 */
+const FIGURE_HEIGHT = 1.7
+
+/** 加载模板并归一化（身高 1.7、脚底贴地）。返回的根节点供 SkeletonUtils.clone 复制多具 */
+export async function loadFigureTemplate(): Promise<THREE.Object3D> {
+  const gltf = await new GLTFLoader().loadAsync(MODEL_URL)
+  const model = gltf.scene
+  const box = new THREE.Box3().setFromObject(model)
+  const size = new THREE.Vector3()
+  box.getSize(size)
+  const scale = FIGURE_HEIGHT / (size.y || 1)
+  model.scale.setScalar(scale)
+  model.position.y = -box.min.y * scale
+  const wrap = new THREE.Group()
+  wrap.add(model)
+  return wrap
+}
+
+export type JointInfo = { name: string; label: string; bone: THREE.Bone }
+
+let sharedSphereGeo: THREE.SphereGeometry | null = null
+function sphereGeo() {
+  if (!sharedSphereGeo) sharedSphereGeo = new THREE.SphereGeometry(0.03, 16, 12)
+  return sharedSphereGeo
+}
+
+const _v = new THREE.Vector3()
+
+/** 一具人模：克隆实例 + 受控关节 + 骨骼线/关节球 X 光叠加 */
+export class FigureRig {
+  readonly root: THREE.Object3D
+  readonly joints: JointInfo[] = []
+  readonly restPose: Pose = {}
+  private readonly current: Pose = {}
+  private readonly bodyMats: THREE.MeshStandardMaterial[] = []
+  private readonly segs: [THREE.Bone, THREE.Bone][] = []
+  readonly lineMat: THREE.LineBasicMaterial
+  readonly jointMat: THREE.MeshBasicMaterial
+  readonly lines: THREE.LineSegments
+  readonly spheres: THREE.Mesh[] = []
+
+  constructor(template: THREE.Object3D, bodyColor: number, accent: number) {
+    this.root = skeletonClone(template)
+    // 模板材质是共享实例，逐具换色必须 clone；统一哑光质感
+    this.root.traverse((o) => {
+      const mesh = o as THREE.Mesh
+      if (!mesh.material) return
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+      const cloned = mats.map((m) => {
+        const c = (m as THREE.MeshStandardMaterial).clone()
+        c.color.set(bodyColor)
+        c.roughness = 0.55
+        c.metalness = 0.05
+        if ('castShadow' in o) o.castShadow = true
+        return c
+      })
+      mesh.material = Array.isArray(mesh.material) ? cloned : cloned[0]
+      this.bodyMats.push(...(cloned as THREE.MeshStandardMaterial[]))
+    })
+    const byName = new Map<string, THREE.Bone>()
+    this.root.traverse((o) => {
+      if ((o as THREE.Bone).isBone) byName.set(o.name, o as THREE.Bone)
+    })
+    for (const def of JOINT_DEFS) {
+      const bone = byName.get(def.name)
+      if (!bone) continue
+      this.joints.push({ name: def.name, label: def.label, bone })
+      this.restPose[def.name] = bone.quaternion.clone()
+      this.current[def.name] = bone.quaternion.clone()
+    }
+    // 骨骼线段：受控关节 → 其受控父级
+    const jointBones = new Set(this.joints.map((j) => j.bone))
+    for (const j of this.joints) {
+      let p: THREE.Object3D | null = j.bone.parent
+      while (p && !(p as THREE.Bone).isBone) p = p.parent
+      if (p && jointBones.has(p as THREE.Bone)) this.segs.push([p as THREE.Bone, j.bone])
+    }
+    this.lineMat = new THREE.LineBasicMaterial({ color: accent, depthTest: false, transparent: true, opacity: 0.85 })
+    this.jointMat = new THREE.MeshBasicMaterial({ color: accent, depthTest: false, transparent: true, opacity: 0.95 })
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.segs.length * 6), 3))
+    this.lines = new THREE.LineSegments(geo, this.lineMat)
+    this.lines.renderOrder = 10
+    this.lines.frustumCulled = false
+    for (let i = 0; i < this.joints.length; i++) {
+      const s = new THREE.Mesh(sphereGeo(), this.jointMat)
+      s.renderOrder = 11
+      s.frustumCulled = false
+      this.spheres.push(s)
+    }
+  }
+
+  /** 当前姿态快照（过渡的 from/to 都用它） */
+  snapshot(): Pose {
+    const p: Pose = {}
+    for (const j of this.joints) p[j.name] = this.current[j.name].clone()
+    return p
+  }
+
+  applyPose(p: Pose) {
+    for (const j of this.joints) {
+      const q = p[j.name]
+      if (!q) continue
+      j.bone.quaternion.copy(q)
+      this.current[j.name].copy(q)
+    }
+  }
+
+  resetPose() {
+    this.applyPose(this.restPose)
+  }
+
+  /** 拖拽后把骨骼实际四元数同步进 current（拖拽直接改 bone.quaternion） */
+  commitCurrent() {
+    for (const j of this.joints) this.current[j.name].copy(j.bone.quaternion)
+  }
+
+  /** 在某关节上叠加一个「世界系」旋转增量：经父级四元数共轭转回骨骼局部系，
+   *  这样拖动手感始终跟手（往哪边拖关节就往哪边转），与骨骼自身朝向无关 */
+  rotateJointWorld(joint: JointInfo, qWorld: THREE.Quaternion) {
+    const parentQuat = joint.bone.parent!.getWorldQuaternion(new THREE.Quaternion())
+    const local = parentQuat.invert().multiply(qWorld).multiply(parentQuat)
+    joint.bone.quaternion.premultiply(local)
+    this.current[joint.name].copy(joint.bone.quaternion)
+  }
+
+  /** 姿态插值（姿态过渡播放）：逐关节 slerp 后写回 current */
+  lerpPose(from: Pose, to: Pose, t: number) {
+    for (const j of this.joints) {
+      const a = from[j.name]
+      const b = to[j.name]
+      if (!a || !b) continue
+      j.bone.quaternion.slerpQuaternions(a, b, t)
+    }
+    this.commitCurrent()
+  }
+
+  /** 由「rest + 各关节局部欧拉（度）」构建姿态，预设动作数据用它落地 */
+  buildPose(defs: Record<string, [number, number, number]>): Pose {
+    const p: Pose = {}
+    const e = new THREE.Euler()
+    for (const j of this.joints) {
+      p[j.name] = this.restPose[j.name].clone()
+      const d = defs[j.name]
+      if (d) {
+        e.set(THREE.MathUtils.degToRad(d[0]), THREE.MathUtils.degToRad(d[1]), THREE.MathUtils.degToRad(d[2]), 'XYZ')
+        p[j.name].multiply(new THREE.Quaternion().setFromEuler(e))
+      }
+    }
+    return p
+  }
+
+  /** 渲染前把骨骼线/关节球对齐到骨骼当前世界位 */
+  updateOverlay() {
+    const attr = this.lines.geometry.getAttribute('position') as THREE.BufferAttribute
+    let k = 0
+    for (const [a, b] of this.segs) {
+      a.getWorldPosition(_v)
+      attr.setXYZ(k++, _v.x, _v.y, _v.z)
+      b.getWorldPosition(_v)
+      attr.setXYZ(k++, _v.x, _v.y, _v.z)
+    }
+    attr.needsUpdate = true
+    for (let i = 0; i < this.joints.length; i++) {
+      this.joints[i].bone.getWorldPosition(_v)
+      this.spheres[i].position.copy(_v)
+    }
+  }
+
+  setOverlayVisible(lines: boolean, joints: boolean) {
+    this.lines.visible = lines
+    for (const s of this.spheres) s.visible = joints
+  }
+
+  setAccent(color: THREE.Color) {
+    this.lineMat.color.copy(color)
+    this.jointMat.color.copy(color)
+  }
+
+  setJointScale(s: number) {
+    for (const m of this.spheres) m.scale.setScalar(s)
+  }
+
+  /** 选中态：本具高亮为强调色，未选中压暗灰；身体加一点自发光便于区分 */
+  setSelection(selected: boolean, accent: THREE.Color, dim: THREE.Color) {
+    this.setAccent(selected ? accent : dim)
+    for (const m of this.bodyMats) m.emissive.setScalar(selected ? 0.18 : 0)
+  }
+
+  dispose(scene: THREE.Scene) {
+    scene.remove(this.root, this.lines)
+    for (const s of this.spheres) scene.remove(s)
+    this.lines.geometry.dispose()
+    this.lineMat.dispose()
+    this.jointMat.dispose()
+    for (const m of this.bodyMats) m.dispose()
+  }
+}
