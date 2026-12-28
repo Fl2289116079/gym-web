@@ -12,7 +12,7 @@ import {
 } from 'antd'
 import {
   DownloadOutlined, FullscreenOutlined, FullscreenExitOutlined, LeftOutlined, PauseCircleOutlined,
-  PlayCircleOutlined, RedoOutlined, RightOutlined, UndoOutlined,
+  LockOutlined, PlayCircleOutlined, RedoOutlined, RightOutlined, UndoOutlined, UnlockOutlined,
 } from '@ant-design/icons'
 import * as THREE from 'three'
 import { TeachingEngine, webglAvailable, type FigState } from './engine'
@@ -63,6 +63,8 @@ export default function TeachingDemo() {
   const [fullscreen, setFullscreen] = useState(false)
   /** 摆姿势视角：2D 三档锁定正视图（拖动只改画面两轴），3D 自由观看播放 */
   const [editView, setEditView] = useState<'free' | 'front' | 'left' | 'right'>('free')
+  /** 视角锁止（v2.6.1）：自由档下冻住当前机位，空格键/按钮切换 */
+  const [viewLocked, setViewLocked] = useState(false)
 
   const [playing, setPlayingState] = useState(false)
   const [tMs, setTMs] = useState(0)
@@ -158,6 +160,39 @@ export default function TeachingDemo() {
   // histVersion 仅用于在撤销栈变化时触发重渲染；深度在渲染期现算
   const undoDepth = histVersion >= 0 ? undoStack.current.length : 0
   const redoDepth = histVersion >= 0 ? redoStack.current.length : 0
+
+  // 视角锁止（v2.6.1）：空格键随时切换（输入框打字时忽略）；2D 档本身已锁定不用切
+  const viewLockedRef = useRef(viewLocked)
+  viewLockedRef.current = viewLocked
+  const toggleLock = useCallback(() => {
+    if (editView !== 'free') return
+    const next = !viewLockedRef.current
+    setViewLocked(next)
+    engineRef.current?.setViewLocked(next)
+  }, [editView])
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.code !== 'Space') return
+      const tag = (ev.target as HTMLElement | null)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return
+      ev.preventDefault()
+      toggleLock()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [toggleLock])
+
+  // 场景内状态提示：2D 档显示方向口诀（哪边是人物前方），自由档锁止时提示解锁方式
+  const viewHud =
+    editView === 'front'
+      ? '2D 正面 · 在此调左右和上下，前后深度切左/右侧面'
+      : editView === 'left'
+        ? '2D 左侧面 · 屏幕左侧=人物前方（调前后和上下）'
+        : editView === 'right'
+          ? '2D 右侧面 · 屏幕右侧=人物前方（调前后和上下）'
+          : viewLocked
+            ? '视角已锁止 · 拖动只改画面两轴方向，按空格解锁'
+            : null
 
   // 快捷键：Ctrl/Cmd+Z 撤销、+Shift 恢复（输入框打字时忽略）
   useEffect(() => {
@@ -678,6 +713,7 @@ export default function TeachingDemo() {
     setTargetFig(null)
     setTargetKeys([])
     setEditView('free')
+    setViewLocked(false)
   }
 
   if (!webglOk) {
@@ -727,7 +763,10 @@ export default function TeachingDemo() {
         block
         size="small"
         value={editView}
-        onChange={(v) => setEditView(v as typeof editView)}
+        onChange={(v) => {
+          setEditView(v as typeof editView)
+          setViewLocked(false)
+        }}
         options={[
           { label: '3D 自由', value: 'free' },
           { label: '正面', value: 'front' },
@@ -736,7 +775,7 @@ export default function TeachingDemo() {
         ]}
       />
       <Typography.Paragraph type="secondary" className="teaching-hint">
-        按住圆点拖，圆点跟着鼠标走（比如拖脚踝=把小腿踢向鼠标处）；按住肩/髋/腰三个挂点改为调那段肢体指向。2D 正面管左右和上下、侧面管前后和上下，深度（前后）切到侧面视图补齐；点「3D 自由」回到可旋转视角观看和播放。
+        按住圆点拖，圆点跟着鼠标走（比如拖脚踝=把小腿踢向鼠标处）；按住肩/髋/腰三个挂点改为调那段肢体指向；手腕前的小圆点是手尖，拖它转手腕。自由视角转到喜欢的角度后按空格（或点「锁止视角」按钮）冻住机位，之后随便改动作都不会误转视角。深度（前后）切到侧面视图补齐，画面下方会提示哪边是人物前方。
       </Typography.Paragraph>
 
       <Divider plain className="teaching-divider">预设动作（套用到当前人物）</Divider>
@@ -1022,16 +1061,30 @@ export default function TeachingDemo() {
               {hud.contact && <span className="teaching-hud-hit">✓ {hud.contact}</span>}
             </div>
           )}
-          {fullscreenSupported && (
-            <Button
-              className="teaching-fullscreen-btn"
-              size="small"
-              icon={fullscreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
-              onClick={toggleFullscreen}
-            >
-              {fullscreen ? '退出全屏' : '全屏'}
-            </Button>
-          )}
+          {viewHud && <div className="teaching-viewhud">{viewHud}</div>}
+          <div className="teaching-scene-tools">
+            {editView === 'free' && (
+              <Tooltip title="锁定当前机位，拖关节不会再误转视角；按空格键随时切换">
+                <Button
+                  size="small"
+                  className={viewLocked ? 'teaching-lock-on' : 'teaching-lock-btn'}
+                  icon={viewLocked ? <LockOutlined /> : <UnlockOutlined />}
+                  onClick={toggleLock}
+                >
+                  {viewLocked ? '解锁视角' : '锁止视角'}
+                </Button>
+              </Tooltip>
+            )}
+            {fullscreenSupported && (
+              <Button
+                size="small"
+                icon={fullscreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
+                onClick={toggleFullscreen}
+              >
+                {fullscreen ? '退出全屏' : '全屏'}
+              </Button>
+            )}
+          </div>
         </div>
 
         <div className="teaching-timeline">

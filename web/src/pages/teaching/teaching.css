@@ -199,13 +199,47 @@
   right: 16px;
 }
 
-.teaching-fullscreen-btn {
+/* 场景右上角工具组：锁止视角 + 全屏 */
+.teaching-scene-tools {
   position: absolute;
   top: 12px;
   right: 12px;
   z-index: 5;
+  display: flex;
+  gap: 8px;
+}
+
+.teaching-scene-tools .ant-btn {
   background: rgb(255 255 255 / 88%);
   border: none;
+}
+
+.teaching-scene-tools .teaching-lock-on.ant-btn {
+  background: #4f6bed;
+  color: #fff;
+}
+
+.teaching-fullscreen-btn {
+  z-index: 5;
+}
+
+/* 画面下方状态条：2D 档方向口诀 / 锁止提示 */
+.teaching-viewhud {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  max-width: calc(100% - 24px);
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: rgb(15 23 42 / 72%);
+  color: #e2e8f0;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
 }
 
 /* 场景左上角 HUD：距离与接触提示 */

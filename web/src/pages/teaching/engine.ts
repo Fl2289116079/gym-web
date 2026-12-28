@@ -104,6 +104,8 @@ export class TeachingEngine {
 
   // 摆姿势视角：free = 3D 自由（OrbitControls），front/left/right = 2D 锁定正视图
   editView: 'free' | 'front' | 'left' | 'right' = 'free'
+  /** 视角锁止（v2.6.1）：自由档下冻结当前机位，拖动只改画面两轴、不会误转视角 */
+  viewLocked = false
 
   // 交互状态
   private drag: {
@@ -262,6 +264,7 @@ export class TeachingEngine {
       const fig = new FigureRig(this.template, BODY_COLORS[this.figs.length % BODY_COLORS.length], 0x38bdf8)
       this.scene.add(fig.root, fig.lines)
       fig.spheres.forEach((s) => this.scene.add(s))
+      fig.handTips.forEach((h) => this.scene.add(h.mesh))
       fig.stickBones.forEach((b) => this.scene.add(b))
       this.markers.set(fig, new TargetMarkers(fig))
       this.angleLabels.set(fig, new AngleLabels(fig, this.scene))
@@ -325,10 +328,10 @@ export class TeachingEngine {
   }
 
   /** 摆姿势视角（v2.6.0）：2D 档相机锁定在正视图（拉远+收窄视场角，正交感强、
-   *  拖动严格映射画面两轴）、禁 OrbitControls；3D 自由档恢复。教练的
-   *  「正面+左右侧面摆好，再回 3D 观看」工作流 */
+   *  拖动严格映射画面两轴）、禁 OrbitControls；3D 自由档恢复。切档解除手动锁止 */
   setEditView(mode: 'free' | 'front' | 'left' | 'right') {
     this.editView = mode
+    this.viewLocked = false
     if (mode === 'free') {
       this.controls.enabled = true
       this.camera.fov = 45
@@ -345,6 +348,15 @@ export class TeachingEngine {
     this.dirty = true
   }
 
+  /** 视角锁止（v2.6.1）：自由档下把当前机位冻住（任意角度都行），关节拖拽
+   *  本来就按「视线平面」映射，锁住后拖动只改画面两轴、不会再误转视角。
+   *  空格键切换（UI 同步有按钮） */
+  setViewLocked(on: boolean) {
+    this.viewLocked = on
+    this.restoreControls()
+    this.dirty = true
+  }
+
   resetCamera() {
     this.camera.position.copy(CAMERA_HOME.pos)
     this.controls.target.copy(CAMERA_HOME.target)
@@ -352,6 +364,7 @@ export class TeachingEngine {
     this.camera.updateProjectionMatrix()
     this.controls.enabled = true
     this.editView = 'free'
+    this.viewLocked = false
     this.dirty = true
   }
 
@@ -539,7 +552,7 @@ export class TeachingEngine {
     const px = clientX - rect.left
     const py = clientY - rect.top
     const v = new THREE.Vector3()
-    let best: { figIndex: number; jointIndex: number; dist: number } | null = null
+    let best: { figIndex: number; jointIndex?: number; handleIndex?: number; dist: number } | null = null
     for (let figIndex = 0; figIndex < this.figs.length; figIndex++) {
       const fig = this.figs[figIndex]
       for (let jointIndex = 0; jointIndex < fig.joints.length; jointIndex++) {
@@ -552,6 +565,17 @@ export class TeachingEngine {
         const dist = Math.hypot(sx - px, sy - py)
         if (dist > PICK_RADIUS) continue
         if (!best || dist < best.dist) best = { figIndex, jointIndex, dist }
+      }
+      // 手尖活动点（v2.6.1）：拖它转腕关节
+      for (let handleIndex = 0; handleIndex < fig.handTips.length; handleIndex++) {
+        v.copy(fig.handTips[handleIndex].mesh.position)
+        v.project(this.camera)
+        if (v.z > 1) continue
+        const sx = (v.x * 0.5 + 0.5) * rect.width
+        const sy = (-v.y * 0.5 + 0.5) * rect.height
+        const dist = Math.hypot(sx - px, sy - py)
+        if (dist > PICK_RADIUS) continue
+        if (!best || dist < best.dist) best = { figIndex, handleIndex, dist }
       }
     }
     return best
@@ -588,7 +612,7 @@ export class TeachingEngine {
   setPlacing(on: boolean) {
     this.placing = on
     if (on) this.controls.enabled = false
-    else this.controls.enabled = true
+    else this.restoreControls()
   }
 
   private onPointerDown(ev: PointerEvent) {
@@ -608,7 +632,7 @@ export class TeachingEngine {
       }
       ev.stopPropagation()
       this.placing = false
-      this.controls.enabled = true
+      this.restoreControls()
       this.onPlacePoint?.(p)
       return
     }
@@ -622,18 +646,30 @@ export class TeachingEngine {
       }
       this.controls.enabled = false
       const fig = this.figs[hit.figIndex]
-      const picked = fig.joints[hit.jointIndex]
-      // 「抓球跟手」（v2.6.0）：抓哪个圆点，哪个圆点跟鼠标走（旋转其受控父关节）。
-      // 例外：肩/髋/腰是肢体挂点，按住时改为调整该段肢体指向（自身旋转、下一段末端跟随）——
-      // 否则抓肩会变成弯躯干，不符合直觉
-      const anc = fig.nearestControlledAncestor(picked.name)
-      const isLimbRoot = /^(arm|leg)_joint_[LR]_1$/.test(picked.name)
-      const rotateSelf = isLimbRoot || picked.name === 'torso_joint_1' || !anc
+      let picked: JointInfo
+      let rotateName: string
+      let rotateSelf: boolean
+      if (hit.handleIndex != null) {
+        // 手尖活动点（v2.6.1）：拖它=转腕关节，手尖即跟随点（trackedEndWorld(腕) 与点位置一致）
+        const tip = fig.handTips[hit.handleIndex]
+        picked = fig.jointByName(tip.wristName)!
+        rotateName = tip.wristName
+        rotateSelf = true
+      } else {
+        picked = fig.joints[hit.jointIndex!]
+        // 「抓球跟手」（v2.6.0）：抓哪个圆点，哪个圆点跟鼠标走（旋转其受控父关节）。
+        // 例外：肩/髋/腰是肢体挂点，按住时改为调整该段肢体指向（自身旋转、下一段末端跟随）——
+        // 否则抓肩会变成弯躯干，不符合直觉
+        const anc = fig.nearestControlledAncestor(picked.name)
+        const isLimbRoot = /^(arm|leg)_joint_[LR]_1$/.test(picked.name)
+        rotateSelf = isLimbRoot || picked.name === 'torso_joint_1' || !anc
+        rotateName = rotateSelf ? picked.name : anc!.name
+      }
       this.drag = {
         fig,
         figIndex: hit.figIndex,
         picked,
-        rotateName: rotateSelf ? picked.name : anc!.name,
+        rotateName,
         rotateSelf,
         lastX: ev.clientX,
         lastY: ev.clientY,
@@ -677,9 +713,9 @@ export class TeachingEngine {
   private onPointerMove(ev: PointerEvent) {
     const drag = this.drag
     if (!drag && !this.move) {
-      // 悬停提示：离关节近时放大该关节球
+      // 悬停提示：离关节近时放大该关节球（手尖点不参与放大）
       const hit = this.pickJoint(ev.clientX, ev.clientY)
-      const next = hit && { figIndex: hit.figIndex, jointIndex: hit.jointIndex }
+      const next = hit && hit.jointIndex != null ? { figIndex: hit.figIndex, jointIndex: hit.jointIndex } : null
       const same = next && this.hover && next.figIndex === this.hover.figIndex && next.jointIndex === this.hover.jointIndex
       if (!same) {
         if (this.hover) {
@@ -747,11 +783,17 @@ export class TeachingEngine {
     }
   }
 
+  /** 按当前视角状态恢复 OrbitControls：锁止中或 2D 档都保持禁用 */
+  private restoreControls() {
+    this.controls.enabled = !this.viewLocked && this.editView === 'free'
+  }
+
   private endGesture() {
     if (this.drag || this.move) {
       this.drag = null
       this.move = null
-      this.controls.enabled = true
+      // 不能无脑 re-enable：2D 档/手动锁止下拖完关节要继续锁着视角（v2.6.0 的回归 bug）
+      this.restoreControls()
       this.hooks.onGestureEnd()
       this.dirty = true
     }
