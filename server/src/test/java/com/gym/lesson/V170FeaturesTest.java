@@ -65,7 +65,10 @@ class V170FeaturesTest extends ServiceTestBase {
         bookingService.coachLeave(coach(me.getId()), c.getId(), s.getId(), dto);
 
         Student fresh = studentMapper.selectById(s.getId());
-        assertLessons(5, fresh.getLessonCount(), "课时退回后回到原值");
+        // 补记请假退回的是那次签到扣的 1.5 节（90 分钟档），按「签到后 → 退回后」的差值断言：
+        // 若套件在 19:30 之后跑，今天同时段的课也会被自动签到（多扣 1.5），绝对值断言就会假失败
+        assertEquals(0, com.gym.lesson.common.LessonHours.nvl(fresh.getLessonCount())
+                .compareTo(lessonsAfterSign.add(new BigDecimal("1.5"))), "课时退回当次所扣的 1.5 节");
         assertEquals(pointsAfterSign - 300, fresh.getPointCount(), "当日上课积分扣回");
         assertEquals(recordsAfterSign - 1, consumptionMapper.selectCount(new LambdaQueryWrapper<ConsumptionRecord>()
                 .eq(ConsumptionRecord::getStudentId, s.getId())), "那次消课记录删除");
