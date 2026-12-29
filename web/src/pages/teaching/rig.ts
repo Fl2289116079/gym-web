@@ -96,9 +96,6 @@ export class FigureRig {
   readonly stickBones: THREE.Mesh[] = []
   /** 头部朝向鼻锥（两种显示模式都显示） */
   nose: THREE.Mesh | null = null
-  /** 手尖活动点（v2.6.1）：腕关节没有受控子关节（拖腕球=转肘），加一个小圆点
-   *  在手尖位置，拖它=转腕关节让手跟手——脚有「脚尖」点、手对应补这个 */
-  readonly handTips: { mesh: THREE.Mesh; wristName: string }[] = []
 
   constructor(template: THREE.Object3D, bodyColor: number, accent: number) {
     this.root = skeletonClone(template)
@@ -165,17 +162,6 @@ export class FigureRig {
       s.renderOrder = 11
       s.frustumCulled = false
       this.spheres.push(s)
-    }
-    // 手尖活动点（v2.6.1）：比关节球略小，位置=trackedEndWorld(腕) 的同一探出点，
-    // 拖它=转腕（engine 拾取后走 rotateSelf 分支）
-    for (const side of ['L', 'R'] as const) {
-      const wristName = `arm_joint_${side}_3`
-      if (!this.joints.some((j) => j.name === wristName)) continue
-      const m = new THREE.Mesh(sphereGeo(), this.jointMat)
-      m.renderOrder = 11
-      m.frustumCulled = false
-      m.scale.setScalar(0.75)
-      this.handTips.push({ mesh: m, wristName })
     }
     // 火柴人骨骼杆：与线段同一批父子对，单位圆柱按段长/朝向逐帧摆位
     this.stickMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(accent).lerp(new THREE.Color(0xffffff), 0.25), roughness: 0.6, metalness: 0.05 })
@@ -345,12 +331,6 @@ export class FigureRig {
       this.joints[i].bone.getWorldPosition(_v)
       this.spheres[i].position.copy(_v)
     }
-    // 手尖点 = trackedEndWorld(腕) 同一探出点，保证「抓的就是跟随点」
-    for (const h of this.handTips) {
-      const b = this.jointByName(h.wristName)!.bone
-      b.updateWorldMatrix(true, false)
-      h.mesh.position.copy(b.localToWorld(new THREE.Vector3(0, LEAF_END_OFFSET, 0)))
-    }
     if (this.stickBones[0].visible) {
       const dir = new THREE.Vector3()
       const up = new THREE.Vector3(0, 1, 0)
@@ -376,7 +356,6 @@ export class FigureRig {
   setOverlayVisible(lines: boolean, joints: boolean) {
     this.lines.visible = lines
     for (const s of this.spheres) s.visible = joints
-    for (const h of this.handTips) h.mesh.visible = joints
   }
 
   setAccent(color: THREE.Color) {
@@ -386,7 +365,6 @@ export class FigureRig {
 
   setJointScale(s: number) {
     for (const m of this.spheres) m.scale.setScalar(s)
-    for (const h of this.handTips) h.mesh.scale.setScalar(s * 0.75)
   }
 
   /** 选中态：本具高亮为强调色，未选中压暗灰；身体加一点自发光便于区分 */
@@ -398,7 +376,6 @@ export class FigureRig {
   dispose(scene: THREE.Scene) {
     scene.remove(this.root, this.lines)
     for (const s of this.spheres) scene.remove(s)
-    for (const h of this.handTips) scene.remove(h.mesh)
     for (const b of this.stickBones) scene.remove(b)
     this.lines.geometry.dispose()
     if (this.nose) this.nose.geometry.dispose()

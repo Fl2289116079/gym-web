@@ -264,7 +264,6 @@ export class TeachingEngine {
       const fig = new FigureRig(this.template, BODY_COLORS[this.figs.length % BODY_COLORS.length], 0x38bdf8)
       this.scene.add(fig.root, fig.lines)
       fig.spheres.forEach((s) => this.scene.add(s))
-      fig.handTips.forEach((h) => this.scene.add(h.mesh))
       fig.stickBones.forEach((b) => this.scene.add(b))
       this.markers.set(fig, new TargetMarkers(fig))
       this.angleLabels.set(fig, new AngleLabels(fig, this.scene))
@@ -552,7 +551,7 @@ export class TeachingEngine {
     const px = clientX - rect.left
     const py = clientY - rect.top
     const v = new THREE.Vector3()
-    let best: { figIndex: number; jointIndex?: number; handleIndex?: number; dist: number } | null = null
+    let best: { figIndex: number; jointIndex: number; dist: number } | null = null
     for (let figIndex = 0; figIndex < this.figs.length; figIndex++) {
       const fig = this.figs[figIndex]
       for (let jointIndex = 0; jointIndex < fig.joints.length; jointIndex++) {
@@ -565,17 +564,6 @@ export class TeachingEngine {
         const dist = Math.hypot(sx - px, sy - py)
         if (dist > PICK_RADIUS) continue
         if (!best || dist < best.dist) best = { figIndex, jointIndex, dist }
-      }
-      // 手尖活动点（v2.6.1）：拖它转腕关节
-      for (let handleIndex = 0; handleIndex < fig.handTips.length; handleIndex++) {
-        v.copy(fig.handTips[handleIndex].mesh.position)
-        v.project(this.camera)
-        if (v.z > 1) continue
-        const sx = (v.x * 0.5 + 0.5) * rect.width
-        const sy = (-v.y * 0.5 + 0.5) * rect.height
-        const dist = Math.hypot(sx - px, sy - py)
-        if (dist > PICK_RADIUS) continue
-        if (!best || dist < best.dist) best = { figIndex, handleIndex, dist }
       }
     }
     return best
@@ -646,25 +634,14 @@ export class TeachingEngine {
       }
       this.controls.enabled = false
       const fig = this.figs[hit.figIndex]
-      let picked: JointInfo
-      let rotateName: string
-      let rotateSelf: boolean
-      if (hit.handleIndex != null) {
-        // 手尖活动点（v2.6.1）：拖它=转腕关节，手尖即跟随点（trackedEndWorld(腕) 与点位置一致）
-        const tip = fig.handTips[hit.handleIndex]
-        picked = fig.jointByName(tip.wristName)!
-        rotateName = tip.wristName
-        rotateSelf = true
-      } else {
-        picked = fig.joints[hit.jointIndex!]
-        // 「抓球跟手」（v2.6.0）：抓哪个圆点，哪个圆点跟鼠标走（旋转其受控父关节）。
-        // 例外：肩/髋/腰是肢体挂点，按住时改为调整该段肢体指向（自身旋转、下一段末端跟随）——
-        // 否则抓肩会变成弯躯干，不符合直觉
-        const anc = fig.nearestControlledAncestor(picked.name)
-        const isLimbRoot = /^(arm|leg)_joint_[LR]_1$/.test(picked.name)
-        rotateSelf = isLimbRoot || picked.name === 'torso_joint_1' || !anc
-        rotateName = rotateSelf ? picked.name : anc!.name
-      }
+      const picked = fig.joints[hit.jointIndex]
+      // 「抓球跟手」（v2.6.0）：抓哪个圆点，哪个圆点跟鼠标走（旋转其受控父关节）。
+      // 例外：肩/髋/腰是肢体挂点，按住时改为调整该段肢体指向（自身旋转、下一段末端跟随）——
+      // 否则抓肩会变成弯躯干，不符合直觉
+      const anc = fig.nearestControlledAncestor(picked.name)
+      const isLimbRoot = /^(arm|leg)_joint_[LR]_1$/.test(picked.name)
+      const rotateSelf = isLimbRoot || picked.name === 'torso_joint_1' || !anc
+      const rotateName = rotateSelf ? picked.name : anc!.name
       this.drag = {
         fig,
         figIndex: hit.figIndex,
