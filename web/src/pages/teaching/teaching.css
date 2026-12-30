@@ -65,6 +65,11 @@
   margin: 4px 0 10px !important;
 }
 
+/* 开关旁的一句说明（如「火柴人模式下生效」） */
+.teaching-inline-note {
+  font-size: 12px;
+}
+
 /* 关节数值输入：三轴一行放下 */
 .teaching-joint-inputs {
   display: flex;

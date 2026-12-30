@@ -40,6 +40,31 @@ const FIGURE_HEIGHT = 1.7
 /** 链尾关节「末端跟随」探出长度（米）：腕→手尖、头→头顶、脚尖→趾尖 */
 const LEAF_END_OFFSET = 0.08
 
+/** 躯干立体盒（v2.7.0，PRD 4.18 规则 11）：三圈 × 四角 = 12 点，依次为上圈（挂胸骨）、中圈（挂脊柱骨）、
+ *  下圈（挂腰骨）。圈心与宽度取 rest 时的世界坐标（双肩中点 / 双髋中点），再转进各挂接骨骼的局部系——
+ *  骨骼局部轴并不沿解剖方向（见下方 nose 注释），只有「rest 世界坐标 → local」这条路可靠。
+ *  腰骨是四肢根骨的父级，所以下圈永远与髋线一致、上圈与肩线一致：肩相对髋一扭转，上下圈错开、盒子拧起 */
+const TORSO_RING_BONES = ['torso_joint_3', 'torso_joint_2', 'torso_joint_1']
+/** 上圈比双肩宽出的量（米）：把手落在肩关节球外侧，不与拖手臂的肩球重叠 */
+const TOP_RING_MARGIN = 0.03
+const BOTTOM_RING_MARGIN = 0.015
+/** 盒子前后半深 = 半宽 × 该比例 */
+const BOX_DEPTH_RATIO = 0.6
+/** 火柴人模式头型球半径（米） */
+const HEAD_BALL_RADIUS = 0.1
+/** 四角的顺序：0 前左、1 前右、2 后右、3 后左（rest 世界系：左 = +X、前 = +Z） */
+const CORNER_SIGNS: [number, number][] = [[1, 1], [-1, 1], [-1, -1], [1, -1]]
+/** 盒棱端点对（角下标）：三圈各 4 条圈边 + 四角各 2 段竖棱 = 20 段 */
+const EDGE_PAIRS = (() => {
+  const p: number[] = []
+  for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) p.push(r * 4 + k, r * 4 + ((k + 1) % 4))
+  for (let s = 0; s < 2; s++) for (let k = 0; k < 4; k++) p.push(s * 4 + k, (s + 1) * 4 + k)
+  return p
+})()
+const TORSO_CORE = new Set(['torso_joint_1', 'torso_joint_2', 'torso_joint_3'])
+/** 把手颜色：暖黄，与强调色关节球区分 */
+const HANDLE_COLOR = '#FFD166'
+
 /** 加载模板并归一化（身高 1.7、脚底贴地）。返回的根节点供 SkeletonUtils.clone 复制多具 */
 export async function loadFigureTemplate(): Promise<THREE.Object3D> {
   const gltf = await new GLTFLoader().loadAsync(MODEL_URL)
@@ -71,6 +96,9 @@ function cylGeo() {
 }
 
 const _v = new THREE.Vector3()
+const _a = new THREE.Vector3()
+const _b = new THREE.Vector3()
+const WHITE = new THREE.Color(0xffffff)
 
 /** 一具人模：克隆实例 + 受控关节 + 骨骼线/关节球 X 光叠加 */
 export class FigureRig {
@@ -96,6 +124,26 @@ export class FigureRig {
   readonly stickBones: THREE.Mesh[] = []
   /** 头部朝向鼻锥（两种显示模式都显示） */
   nose: THREE.Mesh | null = null
+  /** 火柴人模式头型球（v2.7.0，挂头骨） */
+  readonly headBall: THREE.Mesh
+  /** 躯干立体盒（v2.7.0）：半透明盒面（下标 0 = 前 / 右 / 后 / 左四面与上下底，1 材质 = 正面） */
+  readonly torsoBox: THREE.Mesh
+  readonly torsoBoxEdges: THREE.LineSegments
+  private readonly boxSideMat: THREE.MeshStandardMaterial
+  private readonly boxFrontMat: THREE.MeshStandardMaterial
+  /** 三圈十二角的挂接骨骼局部坐标（米，含模型缩放）：[圈][角] */
+  private readonly ringLocal: THREE.Vector3[][] = []
+  private readonly ringBones: THREE.Bone[] = []
+  private readonly cornersWs = new Float32Array(36)
+  /** 胸部把手（v2.7.0）：上圈四边中点，场景级圆球，位置逐帧对齐（同关节球做法） */
+  readonly handles: THREE.Mesh[] = []
+  readonly handleMat: THREE.MeshBasicMaterial
+  private readonly handleLocal: THREE.Vector3[] = []
+  private stickMode = false
+  private torsoBoxOn = true
+  private showJoints = true
+  /** 各段骨骼杆是否属于被躯干盒取代的腰→脊柱、脊柱→胸两段 */
+  private readonly torsoStick: boolean[] = []
 
   constructor(template: THREE.Object3D, bodyColor: number, accent: number) {
     this.root = skeletonClone(template)
@@ -187,6 +235,77 @@ export class FigureRig {
       this.nose.castShadow = true
       head.add(this.nose)
     }
+
+    // ── 火柴人头型球（v2.7.0）：挂头骨、沿头骨局部 +Y 抬到头中部。半径按世界尺寸给定，
+    //    除以头骨世界缩放才是局部值（模型整体被归一化缩放过） ──
+    const headScale = head ? head.getWorldScale(new THREE.Vector3()).x || 1 : 1
+    this.headBall = new THREE.Mesh(new THREE.SphereGeometry(HEAD_BALL_RADIUS / headScale, 20, 14), this.stickMat)
+    this.headBall.position.set(0, 0.055, 0)
+    this.headBall.castShadow = true
+    if (head) head.add(this.headBall)
+
+    // ── 躯干立体盒（v2.7.0）：圈心取 rest 世界坐标的双肩 / 双髋中点，再转进挂接骨骼的局部系 ──
+    const shL = byName.get('arm_joint_L_1')!.getWorldPosition(new THREE.Vector3())
+    const shR = byName.get('arm_joint_R_1')!.getWorldPosition(new THREE.Vector3())
+    const hipL = byName.get('leg_joint_L_1')!.getWorldPosition(new THREE.Vector3())
+    const hipR = byName.get('leg_joint_R_1')!.getWorldPosition(new THREE.Vector3())
+    const topCenter = shL.clone().add(shR).multiplyScalar(0.5)
+    const botCenter = hipL.clone().add(hipR).multiplyScalar(0.5)
+    const centers = [topCenter, topCenter.clone().add(botCenter).multiplyScalar(0.5), botCenter]
+    const halfW = [shL.distanceTo(shR) / 2 + TOP_RING_MARGIN, 0, hipL.distanceTo(hipR) / 2 + BOTTOM_RING_MARGIN]
+    halfW[1] = (halfW[0] + halfW[2]) / 2
+    const boxGeo = new THREE.BufferGeometry()
+    boxGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(36), 3))
+    // 正面（角 0→1 那一面）单独成组用亮色材质；双面材质所以不纠结绕序
+    const front: number[] = []
+    const rest: number[] = []
+    for (let s = 0; s < 2; s++) {
+      for (let k = 0; k < 4; k++) {
+        const a = s * 4 + k
+        const b = s * 4 + ((k + 1) % 4)
+        const c = (s + 1) * 4 + ((k + 1) % 4)
+        const d = (s + 1) * 4 + k
+        ;(k === 0 ? front : rest).push(a, b, c, a, c, d)
+      }
+    }
+    rest.push(0, 2, 1, 0, 3, 2, 8, 9, 10, 8, 10, 11)
+    boxGeo.setIndex([...front, ...rest])
+    boxGeo.addGroup(0, front.length, 1)
+    boxGeo.addGroup(front.length, rest.length, 0)
+    this.boxSideMat = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.2, depthWrite: false, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide })
+    this.boxFrontMat = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.5, depthWrite: false, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide })
+    this.torsoBox = new THREE.Mesh(boxGeo, [this.boxSideMat, this.boxFrontMat])
+    this.torsoBox.frustumCulled = false
+    const edgeGeo = new THREE.BufferGeometry()
+    edgeGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(EDGE_PAIRS.length * 3), 3))
+    // 盒棱共用骨骼线材质：同款 X 光叠加，选中变色也自动跟随
+    this.torsoBoxEdges = new THREE.LineSegments(edgeGeo, this.lineMat)
+    this.torsoBoxEdges.renderOrder = 10
+    this.torsoBoxEdges.frustumCulled = false
+    TORSO_RING_BONES.forEach((name, r) => {
+      const bone = byName.get(name)
+      if (!bone) return
+      this.ringBones[r] = bone
+      const halfD = halfW[r] * BOX_DEPTH_RATIO
+      this.ringLocal[r] = CORNER_SIGNS.map(([sx, sz]) =>
+        bone.worldToLocal(new THREE.Vector3(centers[r].x + sx * halfW[r], centers[r].y, centers[r].z + sz * halfD)))
+    })
+    // 被躯干盒取代的两段骨骼杆（腰→脊柱、脊柱→胸）；颈段与四肢照旧
+    this.torsoStick = this.segs.map(([a, b]) => TORSO_CORE.has(a.name) && TORSO_CORE.has(b.name))
+
+    // ── 胸部把手：上圈四边中点（前 / 右 / 后 / 左） ──
+    this.handleMat = new THREE.MeshBasicMaterial({ color: HANDLE_COLOR, depthTest: false, transparent: true, opacity: 0.95 })
+    for (let k = 0; k < 4; k++) {
+      const m = new THREE.Mesh(sphereGeo(), this.handleMat)
+      m.renderOrder = 11
+      m.frustumCulled = false
+      this.handles.push(m)
+    }
+    const topRing = this.ringLocal[0]
+    if (topRing) {
+      for (let k = 0; k < 4; k++) this.handleLocal.push(topRing[k].clone().add(topRing[(k + 1) % 4]).multiplyScalar(0.5))
+    }
+    this.applyVisibility()
   }
 
   /** 当前姿态快照（过渡的 from/to 都用它） */
@@ -331,7 +450,8 @@ export class FigureRig {
       this.joints[i].bone.getWorldPosition(_v)
       this.spheres[i].position.copy(_v)
     }
-    if (this.stickBones[0].visible) {
+    // 火柴人模式下逐段摆位：不能拿 stickBones[0].visible 当开关——躯干盒开启时它正好是被隐藏的那段
+    if (this.stickMode) {
       const dir = new THREE.Vector3()
       const up = new THREE.Vector3(0, 1, 0)
       for (let i = 0; i < this.segs.length; i++) {
@@ -345,26 +465,146 @@ export class FigureRig {
         this.stickBones[i].scale.set(0.032, len, 0.032)
       }
     }
+    if (this.torsoBox.visible) this.updateTorsoBox()
+    if (this.handles[0]?.visible) {
+      const chest = this.ringBones[0]
+      if (chest) {
+        chest.updateWorldMatrix(true, false)
+        for (let k = 0; k < 4; k++) this.handles[k].position.copy(chest.localToWorld(_v.copy(this.handleLocal[k])))
+      }
+    }
   }
 
-  /** 显示模式：人模（体块网格）/ 火柴人（只留加粗骨骼杆，体块隐藏） */
+  /** 把十二角的世界坐标写进盒面与盒棱顶点缓冲 */
+  private updateTorsoBox() {
+    for (let r = 0; r < 3; r++) {
+      const bone = this.ringBones[r]
+      if (!bone) continue
+      bone.updateWorldMatrix(true, false)
+      for (let k = 0; k < 4; k++) {
+        bone.localToWorld(_v.copy(this.ringLocal[r][k]))
+        const o = (r * 4 + k) * 3
+        this.cornersWs[o] = _v.x
+        this.cornersWs[o + 1] = _v.y
+        this.cornersWs[o + 2] = _v.z
+      }
+    }
+    const pos = this.torsoBox.geometry.getAttribute('position') as THREE.BufferAttribute
+    ;(pos.array as Float32Array).set(this.cornersWs)
+    pos.needsUpdate = true
+    const edge = this.torsoBoxEdges.geometry.getAttribute('position') as THREE.BufferAttribute
+    const arr = edge.array as Float32Array
+    for (let i = 0; i < EDGE_PAIRS.length; i++) {
+      const s = EDGE_PAIRS[i] * 3
+      arr[i * 3] = this.cornersWs[s]
+      arr[i * 3 + 1] = this.cornersWs[s + 1]
+      arr[i * 3 + 2] = this.cornersWs[s + 2]
+    }
+    edge.needsUpdate = true
+  }
+
+  /** 胸部把手的世界坐标（拖拽起点） */
+  handleWorld(k: number, out: THREE.Vector3): THREE.Vector3 {
+    const chest = this.ringBones[0]
+    if (!chest) return out.set(0, 0, 0)
+    chest.updateWorldMatrix(true, false)
+    return chest.localToWorld(out.copy(this.handleLocal[k] ?? new THREE.Vector3()))
+  }
+
+  /** 躯干轴（髋中 → 肩中，世界系，单位向量）；肩髋重合时退化为竖直向上 */
+  private torsoAxisWorld(out: THREE.Vector3): THREE.Vector3 {
+    const shL = this.jointByName('arm_joint_L_1')?.bone
+    const shR = this.jointByName('arm_joint_R_1')?.bone
+    const hipL = this.jointByName('leg_joint_L_1')?.bone
+    const hipR = this.jointByName('leg_joint_R_1')?.bone
+    if (!shL || !shR || !hipL || !hipR) return out.set(0, 1, 0)
+    shL.getWorldPosition(_v)
+    shR.getWorldPosition(_a)
+    _v.add(_a).multiplyScalar(0.5)
+    hipL.getWorldPosition(_a)
+    hipR.getWorldPosition(_b)
+    _a.add(_b).multiplyScalar(0.5)
+    out.subVectors(_v, _a)
+    return out.lengthSq() < 1e-8 ? out.set(0, 1, 0) : out.normalize()
+  }
+
+  /** 躯干扭转角（度，v2.7.0）：肩线相对髋线绕躯干轴的夹角，由四个肢根关节的世界坐标算出，
+   *  正数 = 肩向人物右侧转（左肩向前、右肩向后）。肩线 / 髋线先去掉沿躯干轴的分量再比夹角，
+   *  弯腰、侧倾都不影响读数；只读姿态，不依赖面板口径 */
+  getTorsoTwist(): number {
+    const shL = this.jointByName('arm_joint_L_1')?.bone
+    const shR = this.jointByName('arm_joint_R_1')?.bone
+    const hipL = this.jointByName('leg_joint_L_1')?.bone
+    const hipR = this.jointByName('leg_joint_R_1')?.bone
+    if (!shL || !shR || !hipL || !hipR) return 0
+    const axis = this.torsoAxisWorld(new THREE.Vector3())
+    const S = shL.getWorldPosition(new THREE.Vector3()).sub(shR.getWorldPosition(new THREE.Vector3()))
+    const H = hipL.getWorldPosition(new THREE.Vector3()).sub(hipR.getWorldPosition(new THREE.Vector3()))
+    const Sp = S.addScaledVector(axis, -S.dot(axis))
+    const Hp = H.addScaledVector(axis, -H.dot(axis))
+    if (Sp.lengthSq() < 1e-8 || Hp.lengthSq() < 1e-8) return 0
+    const cross = new THREE.Vector3().crossVectors(Hp, Sp)
+    // 绕轴右手系的夹角里「左肩向前」是负角，取反成面板口径
+    return -THREE.MathUtils.radToDeg(Math.atan2(axis.dot(cross), Hp.dot(Sp)))
+  }
+
+  /** 把躯干扭转角调到目标值：只转胸骨（脊柱与腰不动），绕当前躯干轴转差值 */
+  setTorsoTwist(deg: number) {
+    const chest = this.jointByName('torso_joint_3')
+    if (!chest) return
+    const delta = ((deg - this.getTorsoTwist() + 540) % 360) - 180
+    if (Math.abs(delta) < 0.05) return
+    const axis = this.torsoAxisWorld(new THREE.Vector3())
+    // getTorsoTwist 对右手系角取了反，绕轴转 −delta 才是「正数 = 肩向右转」
+    this.rotateJointWorld(chest, new THREE.Quaternion().setFromAxisAngle(axis, -THREE.MathUtils.degToRad(delta)))
+  }
+
+  /** 显示模式：人模（体块网格）/ 火柴人（骨骼杆 + 躯干盒 + 头型球） */
   setStickMode(on: boolean) {
-    for (const m of this.bodyMeshes) m.visible = !on
-    for (const b of this.stickBones) b.visible = on
+    this.stickMode = on
+    this.applyVisibility()
+  }
+
+  /** 躯干立体盒开关（只在火柴人模式生效） */
+  setTorsoBox(on: boolean) {
+    this.torsoBoxOn = on
+    this.applyVisibility()
+  }
+
+  /** 俯视档把头型球缩一截：从头顶看它会盖住肩线与躯干盒上圈（鼻锥照常指正面） */
+  setHeadShrunk(on: boolean) {
+    this.headBall.scale.setScalar(on ? 0.6 : 1)
+  }
+
+  private applyVisibility() {
+    for (const m of this.bodyMeshes) m.visible = !this.stickMode
+    const boxShown = this.stickMode && this.torsoBoxOn
+    this.stickBones.forEach((b, i) => (b.visible = this.stickMode && !(boxShown && this.torsoStick[i])))
+    this.headBall.visible = this.stickMode
+    this.torsoBox.visible = boxShown
+    this.torsoBoxEdges.visible = boxShown
+    // 把手是编辑辅助物，随「显示关节点」一起开关，截图时能拿到干净画面
+    for (const h of this.handles) h.visible = boxShown && this.showJoints
   }
 
   setOverlayVisible(lines: boolean, joints: boolean) {
+    this.showJoints = joints
     this.lines.visible = lines
     for (const s of this.spheres) s.visible = joints
+    this.applyVisibility()
   }
 
   setAccent(color: THREE.Color) {
     this.lineMat.color.copy(color)
     this.jointMat.color.copy(color)
+    // 正面亮一档：同色提亮，正反面在半透明盒面上一眼可辨
+    this.boxSideMat.color.copy(color)
+    this.boxFrontMat.color.copy(color).lerp(WHITE, 0.55)
   }
 
   setJointScale(s: number) {
     for (const m of this.spheres) m.scale.setScalar(s)
+    for (const h of this.handles) h.scale.setScalar(s * 0.75)
   }
 
   /** 选中态：本具高亮为强调色，未选中压暗灰；身体加一点自发光便于区分 */
@@ -374,14 +614,21 @@ export class FigureRig {
   }
 
   dispose(scene: THREE.Scene) {
-    scene.remove(this.root, this.lines)
+    scene.remove(this.root, this.lines, this.torsoBox, this.torsoBoxEdges)
     for (const s of this.spheres) scene.remove(s)
     for (const b of this.stickBones) scene.remove(b)
+    for (const h of this.handles) scene.remove(h)
     this.lines.geometry.dispose()
+    this.torsoBox.geometry.dispose()
+    this.torsoBoxEdges.geometry.dispose()
+    this.headBall.geometry.dispose()
     if (this.nose) this.nose.geometry.dispose()
     this.lineMat.dispose()
     this.jointMat.dispose()
     this.stickMat.dispose()
+    this.boxSideMat.dispose()
+    this.boxFrontMat.dispose()
+    this.handleMat.dispose()
     for (const m of this.bodyMats) m.dispose()
   }
 }

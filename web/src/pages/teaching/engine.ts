@@ -63,7 +63,19 @@ export interface VisualOptions {
   showJoints: boolean
   jointScale: number
   stickMode: boolean
+  torsoBox: boolean
   angleLabels: boolean
+}
+
+/** 摆姿势视角（v2.7.0 增 top = 2D 俯视） */
+export type EditView = 'free' | 'front' | 'left' | 'right' | 'top'
+
+/** 拾取命中：关节球（handle = −1）或胸部把手（handle ≥ 0，此时 jointIndex 同值） */
+interface JointHit {
+  figIndex: number
+  jointIndex: number
+  handle: number
+  dist: number
 }
 
 export class TeachingEngine {
@@ -81,7 +93,7 @@ export class TeachingEngine {
   // 面板同步值
   private states: FigState[] = []
   private tracks: (FigTrack | undefined)[] = []
-  private visual: VisualOptions = { selectedFig: 0, accentHex: '#38BDF8', showLines: true, showJoints: true, jointScale: 1, stickMode: false, angleLabels: false }
+  private visual: VisualOptions = { selectedFig: 0, accentHex: '#38BDF8', showLines: true, showJoints: true, jointScale: 1, stickMode: false, torsoBox: true, angleLabels: false }
 
   // 攻击设置
   private attackLimb = 'leg_joint_R_3'
@@ -102,8 +114,8 @@ export class TeachingEngine {
   private contacted = new Set<string>()
   private hudContact: string | null = null
 
-  // 摆姿势视角：free = 3D 自由（OrbitControls），front/left/right = 2D 锁定正视图
-  editView: 'free' | 'front' | 'left' | 'right' = 'free'
+  // 摆姿势视角：free = 3D 自由（OrbitControls），front/left/right/top = 2D 锁定正视图
+  editView: EditView = 'free'
   /** 视角锁止（v2.6.1）：自由档下冻结当前机位，拖动只改画面两轴、不会误转视角 */
   viewLocked = false
 
@@ -111,16 +123,19 @@ export class TeachingEngine {
   private drag: {
     fig: FigureRig
     figIndex: number
-    /** 被抓的关节球（非根部时即跟随点） */
+    /** 被抓的关节球（抓把手时为把手所属的胸关节） */
     picked: JointInfo
-    /** 实际旋转的关节：抓球跟手=最近受控祖先；肩/髋/腰根部=自身 */
+    /** 实际旋转的关节：抓球跟手=最近受控祖先；肩/髋/腰根部=自身；把手=胸骨 */
     rotateName: string
     rotateSelf: boolean
+    /** ≥0 = 抓的是躯干盒上圈第几个胸部把手；−1 = 关节球 */
+    handle: number
     lastX: number
     lastY: number
   } | null = null
   private move: { figIndex: number; grabX: number; grabZ: number } | null = null
-  private hover: { figIndex: number; jointIndex: number } | null = null
+  /** 悬停放大的目标：handle ≥ 0 为把手序号（此时 jointIndex 同值），−1 为关节球 */
+  private hover: { figIndex: number; jointIndex: number; handle: number } | null = null
   private placing = false
   private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
   private raycaster = new THREE.Raycaster()
@@ -262,9 +277,10 @@ export class TeachingEngine {
   ensureFigCount(n: number): number {
     while (this.figs.length < n && this.template) {
       const fig = new FigureRig(this.template, BODY_COLORS[this.figs.length % BODY_COLORS.length], 0x38bdf8)
-      this.scene.add(fig.root, fig.lines)
+      this.scene.add(fig.root, fig.lines, fig.torsoBox, fig.torsoBoxEdges)
       fig.spheres.forEach((s) => this.scene.add(s))
       fig.stickBones.forEach((b) => this.scene.add(b))
+      fig.handles.forEach((h) => this.scene.add(h))
       this.markers.set(fig, new TargetMarkers(fig))
       this.angleLabels.set(fig, new AngleLabels(fig, this.scene))
       this.figs.push(fig)
@@ -308,6 +324,7 @@ export class TeachingEngine {
       f.setOverlayVisible(v.showLines, v.showJoints)
       f.setJointScale(v.jointScale)
       f.setStickMode(v.stickMode)
+      f.setTorsoBox(v.torsoBox)
     })
     const selFig = this.figs[v.selectedFig]
     this.angleLabels.forEach((a, fig) => a.setVisible(v.angleLabels && fig === selFig))
@@ -318,6 +335,8 @@ export class TeachingEngine {
   setView(kind: 'front' | 'side' | 'back' | 'home') {
     const t = CAMERA_HOME.target.clone()
     const d = 4.4
+    // 从俯视档切过来时 up 还指着 −Z，不扶正画面会横着
+    this.camera.up.set(0, 1, 0)
     if (kind === 'front') this.camera.position.set(0, 1.6, d)
     else if (kind === 'side') this.camera.position.set(d, 1.6, 0)
     else if (kind === 'back') this.camera.position.set(0, 1.6, -d)
@@ -327,10 +346,13 @@ export class TeachingEngine {
   }
 
   /** 摆姿势视角（v2.6.0）：2D 档相机锁定在正视图（拉远+收窄视场角，正交感强、
-   *  拖动严格映射画面两轴）、禁 OrbitControls；3D 自由档恢复。切档解除手动锁止 */
-  setEditView(mode: 'free' | 'front' | 'left' | 'right') {
+   *  拖动严格映射画面两轴）、禁 OrbitControls；3D 自由档恢复。切档解除手动锁止。
+   *  俯视档（v2.7.0）：相机在头顶正上方、up 指向 −Z——画面下方 = 人物前方、画面右方 = 人物左侧，
+   *  与正视图同一套左右口径；OrbitControls.update 每帧按 camera.up 重算朝向，正上方由它做极点保护 */
+  setEditView(mode: EditView) {
     this.editView = mode
     this.viewLocked = false
+    if (mode !== 'top') this.camera.up.set(0, 1, 0)
     if (mode === 'free') {
       this.controls.enabled = true
       this.camera.fov = 45
@@ -340,9 +362,15 @@ export class TeachingEngine {
       const d = 4.2
       if (mode === 'front') this.camera.position.set(0, 0.95, d)
       else if (mode === 'left') this.camera.position.set(d, 0.95, 0) // 人左 = +X
-      else this.camera.position.set(-d, 0.95, 0)
+      else if (mode === 'right') this.camera.position.set(-d, 0.95, 0)
+      else {
+        // 俯视距离与其它 2D 档一致（画面上下约 ±1.1m），踢腿伸出时不超出画面
+        this.camera.up.set(0, 0, -1)
+        this.camera.position.set(0, 0.95 + 4.2, 0)
+      }
       this.controls.target.set(0, 0.95, 0)
     }
+    this.figs.forEach((f) => f.setHeadShrunk(mode === 'top'))
     this.camera.updateProjectionMatrix()
     this.dirty = true
   }
@@ -360,10 +388,12 @@ export class TeachingEngine {
     this.camera.position.copy(CAMERA_HOME.pos)
     this.controls.target.copy(CAMERA_HOME.target)
     this.camera.fov = 45
+    this.camera.up.set(0, 1, 0)
     this.camera.updateProjectionMatrix()
     this.controls.enabled = true
     this.editView = 'free'
     this.viewLocked = false
+    this.figs.forEach((f) => f.setHeadShrunk(false))
     this.dirty = true
   }
 
@@ -546,27 +576,44 @@ export class TeachingEngine {
     return new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1)
   }
 
-  private pickJoint(clientX: number, clientY: number) {
+  /** 关节球与胸部把手共用一套屏幕就近拾取；handle = −1 表示关节球，≥ 0 为把手序号 */
+  private pickJoint(clientX: number, clientY: number): JointHit | null {
     const rect = this.renderer.domElement.getBoundingClientRect()
     const px = clientX - rect.left
     const py = clientY - rect.top
     const v = new THREE.Vector3()
-    let best: { figIndex: number; jointIndex: number; dist: number } | null = null
+    let best: JointHit | null = null
+    const consider = (figIndex: number, jointIndex: number, handle: number) => {
+      v.project(this.camera)
+      if (v.z > 1) return
+      const sx = (v.x * 0.5 + 0.5) * rect.width
+      const sy = (-v.y * 0.5 + 0.5) * rect.height
+      const dist = Math.hypot(sx - px, sy - py)
+      if (dist > PICK_RADIUS) return
+      if (!best || dist < best.dist) best = { figIndex, jointIndex, handle, dist }
+    }
     for (let figIndex = 0; figIndex < this.figs.length; figIndex++) {
       const fig = this.figs[figIndex]
       for (let jointIndex = 0; jointIndex < fig.joints.length; jointIndex++) {
-        const j = fig.joints[jointIndex]
-        j.bone.getWorldPosition(v)
-        v.project(this.camera)
-        if (v.z > 1) continue
-        const sx = (v.x * 0.5 + 0.5) * rect.width
-        const sy = (-v.y * 0.5 + 0.5) * rect.height
-        const dist = Math.hypot(sx - px, sy - py)
-        if (dist > PICK_RADIUS) continue
-        if (!best || dist < best.dist) best = { figIndex, jointIndex, dist }
+        fig.joints[jointIndex].bone.getWorldPosition(v)
+        consider(figIndex, jointIndex, -1)
+      }
+      for (let k = 0; k < fig.handles.length; k++) {
+        if (!fig.handles[k].visible) continue
+        fig.handleWorld(k, v)
+        consider(figIndex, k, k)
       }
     }
     return best
+  }
+
+  /** 悬停放大的目标网格：把手用 0.75 倍基准（与 setJointScale 一致） */
+  private setHoverScale(h: { figIndex: number; jointIndex: number; handle: number }, big: boolean) {
+    const f = this.figs[h.figIndex]
+    const mesh = h.handle >= 0 ? f?.handles[h.handle] : f?.spheres[h.jointIndex]
+    if (!mesh) return
+    const base = this.jointScaleRef.current * (h.handle >= 0 ? 0.75 : 1)
+    mesh.scale.setScalar(big ? base * 1.7 : base)
   }
 
   /** 身体拾取：先射线测人模本体（含火柴杆），落空退化为「点地面就近」 */
@@ -634,20 +681,29 @@ export class TeachingEngine {
       }
       this.controls.enabled = false
       const fig = this.figs[hit.figIndex]
-      const picked = fig.joints[hit.jointIndex]
+      // 胸部把手（v2.7.0）：抓的是躯干盒上圈的把手，转的永远是胸骨（脊柱与腰不动）。
+      // 把手不在骨骼轴线上，旋转量在 onPointerMove 里按「画面平面内的分量」算（见那里的注释）
+      const isHandle = hit.handle >= 0
+      const picked = isHandle ? fig.jointByName('torso_joint_3') : fig.joints[hit.jointIndex]
+      if (!picked) {
+        this.restoreControls()
+        return
+      }
       // 「抓球跟手」（v2.6.0）：抓哪个圆点，哪个圆点跟鼠标走（旋转其受控父关节）。
       // 例外：肩/髋/腰是肢体挂点，按住时改为调整该段肢体指向（自身旋转、下一段末端跟随）——
       // 否则抓肩会变成弯躯干，不符合直觉
       const anc = fig.nearestControlledAncestor(picked.name)
       const isLimbRoot = /^(arm|leg)_joint_[LR]_1$/.test(picked.name)
       const rotateSelf = isLimbRoot || picked.name === 'torso_joint_1' || !anc
-      const rotateName = rotateSelf ? picked.name : anc!.name
+      const rotateName = isHandle ? picked.name : rotateSelf ? picked.name : anc!.name
+      if (this.hover) this.setHoverScale(this.hover, false)
       this.drag = {
         fig,
         figIndex: hit.figIndex,
         picked,
         rotateName,
-        rotateSelf,
+        rotateSelf: isHandle ? false : rotateSelf,
+        handle: hit.handle,
         lastX: ev.clientX,
         lastY: ev.clientY,
       }
@@ -690,19 +746,14 @@ export class TeachingEngine {
   private onPointerMove(ev: PointerEvent) {
     const drag = this.drag
     if (!drag && !this.move) {
-      // 悬停提示：离关节近时放大该关节球（手尖点不参与放大）
+      // 悬停提示：离关节近时放大该关节球（手尖点不参与放大）；把手同样放大
       const hit = this.pickJoint(ev.clientX, ev.clientY)
-      const next = hit && hit.jointIndex != null ? { figIndex: hit.figIndex, jointIndex: hit.jointIndex } : null
-      const same = next && this.hover && next.figIndex === this.hover.figIndex && next.jointIndex === this.hover.jointIndex
+      const next = hit ? { figIndex: hit.figIndex, jointIndex: hit.jointIndex, handle: hit.handle } : null
+      const same =
+        next && this.hover && next.figIndex === this.hover.figIndex && next.jointIndex === this.hover.jointIndex && next.handle === this.hover.handle
       if (!same) {
-        if (this.hover) {
-          const f = this.figs[this.hover.figIndex]
-          if (f?.spheres[this.hover.jointIndex]) f.spheres[this.hover.jointIndex].scale.setScalar(this.jointScaleRef.current)
-        }
-        if (next) {
-          const f = this.figs[next.figIndex]
-          if (f?.spheres[next.jointIndex]) f.spheres[next.jointIndex].scale.setScalar(this.jointScaleRef.current * 1.7)
-        }
+        if (this.hover) this.setHoverScale(this.hover, false)
+        if (next) this.setHoverScale(next, true)
         this.hover = next
         this.dirty = true
       }
@@ -721,13 +772,25 @@ export class TeachingEngine {
       const rotateJoint = drag.fig.jointByName(drag.rotateName)
       if (!rotateJoint) return
       const pivot = rotateJoint.bone.getWorldPosition(new THREE.Vector3())
-      const end = drag.rotateSelf
-        ? drag.fig.trackedEndWorld(drag.rotateName, new THREE.Vector3())
-        : drag.picked.bone.getWorldPosition(new THREE.Vector3())
+      const end =
+        drag.handle >= 0
+          ? drag.fig.handleWorld(drag.handle, new THREE.Vector3())
+          : drag.rotateSelf
+            ? drag.fig.trackedEndWorld(drag.rotateName, new THREE.Vector3())
+            : drag.picked.bone.getWorldPosition(new THREE.Vector3())
       if (!end) return
       const u = end.sub(pivot)
       if (u.lengthSq() < 1e-8) return
       u.normalize()
+      // 把手不在骨骼轴线上，躯干一拧它就带深度分量；照原样做 minimal 旋转会把这份深度也「掰直」，
+      // 正视图里拖侧把手会顺带改扭转角。只取画面平面内的分量再转，旋转轴就与视线轴重合，
+      // 把手在屏幕上的方向严格跟手、深度不动（俯视=纯扭转、正视=侧屈、侧视=前倾）。
+      // 把手几乎正对/背对相机时投影太短不稳定，退回原方向
+      if (drag.handle >= 0) {
+        const viewDir = this.camera.getWorldDirection(new THREE.Vector3())
+        const planar = u.clone().addScaledVector(viewDir, -u.dot(viewDir))
+        if (planar.length() > 0.2) u.copy(planar).normalize()
+      }
       this.raycaster.setFromCamera(this.ndc(ev.clientX, ev.clientY), this.camera)
       const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(this.camera.getWorldDirection(new THREE.Vector3()), pivot)
       const target = this.raycaster.ray.intersectPlane(plane, new THREE.Vector3())
@@ -811,6 +874,20 @@ export class TeachingEngine {
 
   /** 引擎外完成的摆姿势操作（预设套用/复制姿势/数值修改后）调用：刷新轨迹、接触与画面 */
   notifyPoseEdited() {
+    this.afterPoseChanged()
+    this.dirty = true
+  }
+
+  /** 躯干扭转角（度，v2.7.0）：肩线相对髋线绕躯干轴的夹角，正数 = 肩向人物右侧转 */
+  getTorsoTwist(figIndex: number): number {
+    return this.figs[figIndex]?.getTorsoTwist() ?? 0
+  }
+
+  /** 把躯干扭转角调到目标值（只转胸骨），供面板滑杆 */
+  setTorsoTwist(figIndex: number, deg: number) {
+    const fig = this.figs[figIndex]
+    if (!fig) return
+    fig.setTorsoTwist(deg)
     this.afterPoseChanged()
     this.dirty = true
   }

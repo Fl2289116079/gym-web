@@ -15,7 +15,7 @@ import {
   LockOutlined, PlayCircleOutlined, RedoOutlined, RightOutlined, UndoOutlined, UnlockOutlined,
 } from '@ant-design/icons'
 import * as THREE from 'three'
-import { TeachingEngine, webglAvailable, type FigState } from './engine'
+import { TeachingEngine, webglAvailable, type EditView, type FigState } from './engine'
 import { FIGURE_LABELS, POSE_PRESETS } from './poses'
 import { ATTACK_LIMBS, TARGET_DEFS } from './targets'
 import { DEFAULT_SEG_MS, frameTimesMs, projectDurationMs, type FigTrack } from './timeline'
@@ -57,12 +57,14 @@ export default function TeachingDemo() {
   const [showLines, setShowLines] = useState(true)
   const [showJoints, setShowJoints] = useState(true)
   const [stickMode, setStickMode] = useState(false)
+  /** 躯干立体盒（v2.7.0）：只在火柴人模式生效 */
+  const [torsoBox, setTorsoBox] = useState(true)
   const [accentHex, setAccentHex] = useState('#38BDF8')
   const [jointScale, setJointScale] = useState(1)
   const [angleLabels, setAngleLabels] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
-  /** 摆姿势视角：2D 三档锁定正视图（拖动只改画面两轴），3D 自由观看播放 */
-  const [editView, setEditView] = useState<'free' | 'front' | 'left' | 'right'>('free')
+  /** 摆姿势视角：2D 四档锁定正视图（拖动只改画面两轴），3D 自由观看播放 */
+  const [editView, setEditView] = useState<EditView>('free')
   /** 视角锁止（v2.6.1）：自由档下冻住当前机位，空格键/按钮切换 */
   const [viewLocked, setViewLocked] = useState(false)
 
@@ -190,9 +192,11 @@ export default function TeachingDemo() {
         ? '2D 左侧面 · 屏幕左侧=人物前方（调前后和上下）'
         : editView === 'right'
           ? '2D 右侧面 · 屏幕右侧=人物前方（调前后和上下）'
-          : viewLocked
-            ? '视角已锁止 · 拖动只改画面两轴方向，按空格解锁'
-            : null
+          : editView === 'top'
+            ? '2D 俯视 · 屏幕下方=人物前方（调左右、前后；拖胸部把手=拧躯干）'
+            : viewLocked
+              ? '视角已锁止 · 拖动只改画面两轴方向，按空格解锁'
+              : null
 
   // 快捷键：Ctrl/Cmd+Z 撤销、+Shift 恢复（输入框打字时忽略）
   useEffect(() => {
@@ -287,9 +291,9 @@ export default function TeachingDemo() {
   }, [tracks, ready])
   useEffect(() => {
     if (ready) {
-      engineRef.current?.setVisual({ selectedFig, accentHex, showLines, showJoints, jointScale, stickMode, angleLabels })
+      engineRef.current?.setVisual({ selectedFig, accentHex, showLines, showJoints, jointScale, stickMode, torsoBox, angleLabels })
     }
-  }, [selectedFig, accentHex, showLines, showJoints, jointScale, stickMode, angleLabels, ready])
+  }, [selectedFig, accentHex, showLines, showJoints, jointScale, stickMode, torsoBox, angleLabels, ready])
   useEffect(() => {
     if (ready) {
       engineRef.current?.setAttackConfig({ attackFigIndex: selectedFig, limb, targetFigIndex: targetFig, targets: targetKeys, showTrail })
@@ -508,6 +512,19 @@ export default function TeachingDemo() {
     setGestureVersion((g) => g + 1)
   }
 
+  // ── 躯干扭转（v2.7.0）：肩线相对髋线绕躯干轴的夹角，正数 = 肩向人物右侧转（左肩向前） ──
+  const torsoTwist = useMemo(
+    () => Math.round(engineRef.current?.getTorsoTwist(selectedFig) ?? 0),
+    // gestureVersion：拖拽 / 数值改动；histVersion：预设、模板、撤销恢复（都经 pushUndo）；tMs：播放与跳帧
+    [gestureVersion, histVersion, selectedFig, tMs, ready],
+  )
+  const onTwistChange = (v: number | null) => {
+    const e = engineRef.current
+    if (!e || v == null) return
+    e.setTorsoTwist(selectedFig, v)
+    setGestureVersion((g) => g + 1)
+  }
+
   // ── 站位/朝向 ───────────────────────────────────────────────
   const nudge = (dir: 'fwd' | 'back' | 'left' | 'right') => {
     setStates((prev) =>
@@ -535,6 +552,13 @@ export default function TeachingDemo() {
   const setDelay = (sec: number | null) => {
     const v = Math.max(0, (sec ?? 0) * 1000)
     setStates((prev) => prev.map((s, i) => (i === selectedFig ? { ...s, delayMs: v } : s)))
+  }
+
+  /** 「显示」页的视角预设属于 3D 自由档：若正处在 2D 摆姿势档，一并切回自由档，面板与画面保持一致 */
+  const applyView = (kind: 'front' | 'side' | 'back' | 'home') => {
+    setEditView('free')
+    setViewLocked(false)
+    engineRef.current?.setView(kind)
   }
 
   // ── 标注 ────────────────────────────────────────────────────
@@ -772,10 +796,29 @@ export default function TeachingDemo() {
           { label: '正面', value: 'front' },
           { label: '左侧面', value: 'left' },
           { label: '右侧面', value: 'right' },
+          { label: '俯视', value: 'top' },
         ]}
       />
       <Typography.Paragraph type="secondary" className="teaching-hint">
         每条手臂/腿只有肩·肘·腕 / 髋·膝·踝三个活动点，符合人体。按住圆点拖，圆点跟着鼠标走（比如拖脚踝=把小腿踢向鼠标处）；按住肩/髋/腰三个挂点改为调那段肢体指向。自由视角转到喜欢的角度后按空格（或点「锁止视角」按钮）冻住机位，之后随便改动作都不会误转视角。深度（前后）切到侧面视图补齐，画面下方会提示哪边是人物前方。
+      </Typography.Paragraph>
+
+      <Divider plain className="teaching-divider">躯干扭转（{FIGURE_LABELS[selectedFig]}）</Divider>
+      <div className="teaching-row" onFocus={pushUndo}>
+        <span className="teaching-label">肩相对腰</span>
+        <Slider
+          min={-180}
+          max={180}
+          step={5}
+          value={torsoTwist}
+          onChange={(v) => onTwistChange(v)}
+          tooltip={{ formatter: (v) => `${v}°` }}
+          style={{ flex: 1 }}
+        />
+        <InputNumber size="small" step={5} value={torsoTwist} onChange={onTwistChange} addonAfter="°" style={{ width: 96 }} />
+      </div>
+      <Typography.Paragraph type="secondary" className="teaching-hint">
+        肩线相对腰线拧了多少度：正数 = 左肩向前（躯干向右转），负数相反。火柴人模式下躯干是立体盒（亮色面是正面），抓上圈四个黄色把手拖动即可转肩、拧躯干；切到「俯视」再拖把手就是纯扭转。
       </Typography.Paragraph>
 
       <Divider plain className="teaching-divider">预设动作（套用到当前人物）</Divider>
@@ -952,6 +995,11 @@ export default function TeachingDemo() {
         />
       </div>
       <div className="teaching-row">
+        <span className="teaching-label">躯干立体盒</span>
+        <Switch size="small" checked={torsoBox} onChange={setTorsoBox} disabled={!stickMode} />
+        <Typography.Text type="secondary" className="teaching-inline-note">火柴人模式下生效</Typography.Text>
+      </div>
+      <div className="teaching-row">
         <span className="teaching-label">显示肢体线条</span>
         <Switch size="small" checked={showLines} onChange={setShowLines} />
       </div>
@@ -973,13 +1021,13 @@ export default function TeachingDemo() {
       </div>
       <Divider plain className="teaching-divider">视角</Divider>
       <Space wrap>
-        <Button size="small" onClick={() => engineRef.current?.setView('front')}>正面</Button>
-        <Button size="small" onClick={() => engineRef.current?.setView('side')}>侧面</Button>
-        <Button size="small" onClick={() => engineRef.current?.setView('back')}>背面</Button>
-        <Button size="small" onClick={() => engineRef.current?.setView('home')}>默认</Button>
+        <Button size="small" onClick={() => applyView('front')}>正面</Button>
+        <Button size="small" onClick={() => applyView('side')}>侧面</Button>
+        <Button size="small" onClick={() => applyView('back')}>背面</Button>
+        <Button size="small" onClick={() => applyView('home')}>默认</Button>
       </Space>
       <Typography.Paragraph type="secondary" className="teaching-hint">
-        3D 自由档：空白处拖动旋转视角、滚轮缩放、右键平移；可随时暂停在任意节点讲解。2D 档视角锁定、只拖关节。
+        3D 自由档：空白处拖动旋转视角、滚轮缩放、右键平移；可随时暂停在任意节点讲解。2D 档视角锁定、只拖关节；点这里的视角按钮会切回 3D 自由档。
       </Typography.Paragraph>
     </>
   )
