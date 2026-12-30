@@ -2,7 +2,11 @@
 
 > 记录「每个分支版本做了什么」。**版本小节 = 分支版本**：在哪个 `vX.Y.Z` 分支上开发，条目就记在哪个版本小节下（当前为 `v2.7.0`）；提交信息同样必须带当前分支版本（规则见 `AGENTS.md` §5/§6）。格式参考 Keep a Changelog，类别：Added（新增）/ Changed（变更）/ Fixed（修复）/ Removed（移除）。
 
-## [v2.7.0] —— 进行中（2026-12-30）
+## [v2.7.0] —— 2026-12-30 ~ 2026-12-30
+
+### 上线
+
+- 2026-12-30 **上线（v2.7.0）**：已随提交 `3e58e9c` 于 2026-12-30 23:10:54 发布到云服务器（纯前端 + 版本数据，无数据库结构变更；发布前自动备份 `gym_lesson-20261230-231105.sql.gz`）。发布构建含后端单测 115 项全绿与 `npm run build`（TeachingDemo chunk `TeachingDemo-BY5pk_QA.js` 802KB / gzip 212KB）。线上验证：服务 active、健康 UP、内存 872MB/1613MB、`server.log` 0 ERROR、公网新 chunk 200 可拉取、jar 内 releases.json 首条 v2.7.0 current=true（31 条）。本次重启使在线用户掉线一次（深夜时段）。
 
 ### Added
 
