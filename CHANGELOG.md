@@ -2,11 +2,11 @@
 
 > 记录「每个分支版本做了什么」。**版本小节 = 分支版本**：在哪个 `vX.Y.Z` 分支上开发，条目就记在哪个版本小节下（当前为 `v2.8.0`）；提交信息同样必须带当前分支版本（规则见 `AGENTS.md` §5/§6）。格式参考 Keep a Changelog，类别：Added（新增）/ Changed（变更）/ Fixed（修复）/ Removed（移除）。
 
-## [v2.8.0] —— 进行中（2026-12-30）
+## [v2.8.0] —— 2026-12-30 ~ 2026-12-30
 
 ### 上线
 
-- （待发布）
+- 2026-12-30 **上线（v2.8.0）**：已随提交 `dce6442` 于 2026-12-30 23:55:40 发布到云服务器（纯前端 + 版本数据，无数据库结构变更；发布前自动备份 `gym_lesson-20261230-235555.sql.gz`）。发布构建含后端单测 115 项全绿与 `npm run build`（TeachingDemo chunk `TeachingDemo-Coqhpsbh.js` 819KB / gzip 218KB，MediaPipe 独立 chunk `vision_bundle-ClqoeszF.js` 168KB / gzip 51KB）。线上验证：服务 active、健康 UP、内存 853MB/1613MB、`server.log` 0 ERROR、公网新 chunk 与 `/models/mediapipe/` 下的模型（9.4MB）、WASM 运行库（13.8MB，`Content-Type: application/wasm`）均可拉取、jar 内 releases.json 首条 v2.8.0 current=true（32 条）。RELEASE 标注「含未提交改动」仅因工作树有未跟踪的本机工具目录 `.zcode/`（不参与构建）。本次重启使在线用户掉线一次（深夜时段）。
 
 ### Added
 
