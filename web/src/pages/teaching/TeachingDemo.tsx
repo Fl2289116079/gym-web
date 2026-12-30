@@ -12,14 +12,15 @@ import {
 } from 'antd'
 import {
   DownloadOutlined, FullscreenOutlined, FullscreenExitOutlined, LeftOutlined, PauseCircleOutlined,
-  LockOutlined, PlayCircleOutlined, RedoOutlined, RightOutlined, UndoOutlined, UnlockOutlined,
+  PictureOutlined, LockOutlined, PlayCircleOutlined, RedoOutlined, RightOutlined, UndoOutlined, UnlockOutlined,
 } from '@ant-design/icons'
 import * as THREE from 'three'
 import { TeachingEngine, webglAvailable, type EditView, type FigState } from './engine'
 import { FIGURE_LABELS, POSE_PRESETS } from './poses'
 import { ATTACK_LIMBS, TARGET_DEFS } from './targets'
 import { DEFAULT_SEG_MS, frameTimesMs, projectDurationMs, type FigTrack } from './timeline'
-import { JOINT_DEFS, type Pose } from './rig'
+import { JOINT_DEFS, type Pose, type PoseLandmark } from './rig'
+import PhotoPoseModal from './PhotoPoseModal'
 import {
   deleteProject, deserializePose, exportJson, importJsonFile, listProjects, saveProject,
   serializePose, type StoredProject, type TeachingProject,
@@ -89,6 +90,8 @@ export default function TeachingDemo() {
 
   const [projects, setProjects] = useState<StoredProject[]>(() => listProjects())
   const [projName, setProjName] = useState('')
+  /** 「照片生成姿势」弹窗（v2.8.0） */
+  const [photoOpen, setPhotoOpen] = useState(false)
 
   // PRD 4.18 规则 10：系统开启「减弱动态效果」时播放直接切到末帧
   const prefersReduced = useMemo(
@@ -492,6 +495,26 @@ export default function TeachingDemo() {
     message.success(`已把${FIGURE_LABELS[selectedFig]}的姿势复制给${FIGURE_LABELS[copyTarget]}`)
   }
 
+  /** 照片生成姿势（v2.8.0）：识别结果交给引擎拟合；没认准的关节保持原姿势并标黄，提示教练手动调 */
+  const applyPhoto = (input: { world: PoseLandmark[]; mirror: boolean }) => {
+    const e = engineRef.current
+    if (!e || !ready) return
+    pushUndo()
+    const out = e.applyPhotoPose(selectedFig, input.world, { mirror: input.mirror })
+    if (out.facingDeg != null) {
+      const facing = Math.round(out.facingDeg) % 360
+      setStates((prev) => prev.map((s, i) => (i === selectedFig ? { ...s, facingDeg: facing } : s)))
+    }
+    setGestureVersion((g) => g + 1)
+    setPhotoOpen(false)
+    if (out.skipped.length) {
+      const labels = out.skipped.map((n) => JOINT_DEFS.find((j) => j.name === n)?.label ?? n).join('、')
+      message.warning(`已套用照片姿势；${out.skipped.length} 处没认准（${labels}）保持原姿势并已标黄，请手动调整`, 6)
+    } else {
+      message.success(`已套用照片姿势到${FIGURE_LABELS[selectedFig]}，可继续微调后「存当前姿势」`)
+    }
+  }
+
   /** 关节数值（世界系欧拉增量，与预设动作同口径）：点关节球带入，输入即改姿势。
    *  gestureVersion 在手势结束/数值修改后递增，触发这里重算显示 */
   useEffect(() => {
@@ -819,6 +842,16 @@ export default function TeachingDemo() {
       </div>
       <Typography.Paragraph type="secondary" className="teaching-hint">
         肩线相对腰线拧了多少度：正数 = 左肩向前（躯干向右转），负数相反。火柴人模式下躯干是立体盒（亮色面是正面），抓上圈四个黄色把手拖动即可转肩、拧躯干；切到「俯视」再拖把手就是纯扭转。
+      </Typography.Paragraph>
+
+      <Divider plain className="teaching-divider">从照片生成姿势</Divider>
+      <div className="teaching-preset-grid">
+        <Button size="small" type="primary" ghost icon={<PictureOutlined />} disabled={!ready} onClick={() => setPhotoOpen(true)}>
+          照片生成姿势
+        </Button>
+      </div>
+      <Typography.Paragraph type="secondary" className="teaching-hint">
+        选一张动作照片（或 Ctrl+V 粘贴截图），在本机识别出关节后一键套用到当前人物，照片不会上传。拿不准的关节会标黄、保持原姿势，套用后照常拖拽微调，满意了「存当前姿势」。
       </Typography.Paragraph>
 
       <Divider plain className="teaching-divider">预设动作（套用到当前人物）</Divider>
@@ -1182,6 +1215,13 @@ export default function TeachingDemo() {
           </div>
         </div>
       </div>
+
+      <PhotoPoseModal
+        open={photoOpen}
+        figLabel={FIGURE_LABELS[selectedFig]}
+        onClose={() => setPhotoOpen(false)}
+        onApply={applyPhoto}
+      />
     </div>
   )
 }

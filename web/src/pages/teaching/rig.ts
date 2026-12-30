@@ -34,6 +34,66 @@ export const JOINT_DEFS: { name: string; label: string }[] = [
 /** 姿态：骨骼名 → 局部四元数（绝对值，rest 已含在内） */
 export type Pose = Record<string, THREE.Quaternion>
 
+/** 照片识别出的关键点（v2.8.0，PRD 4.18 规则 12）：MediaPipe 口径——
+ *  lm 为归一化图像坐标，world 为以髋中为原点的三维坐标（米）；坐标轴 x 向右、y 向下、z 越小越靠近相机 */
+export interface PoseLandmark {
+  x: number
+  y: number
+  z: number
+  visibility?: number
+}
+
+export interface PhotoFitOptions {
+  /** 左右互换（模型偶尔把左右认反） */
+  mirror?: boolean
+  /** 可见度阈值：任一端低于它的骨骼段不动，保持套用前姿势 */
+  minVis?: number
+}
+
+export interface PhotoFitResult {
+  /** 因可见度不足没动的受控关节名（保持套用前姿势），供面板提示与标黄 */
+  skipped: string[]
+  /** 肩肘腕髋膝踝 12 个关键点的平均可见度 */
+  meanVis: number
+}
+
+/** MediaPipe 33 个关键点里用到的下标（左右为解剖左右） */
+export const MP = {
+  nose: 0, lEar: 7, rEar: 8, lSh: 11, rSh: 12, lEl: 13, rEl: 14, lWr: 15, rWr: 16,
+  lPinky: 17, rPinky: 18, lIndex: 19, rIndex: 20, lHip: 23, rHip: 24, lKnee: 25, rKnee: 26,
+  lAnkle: 27, rAnkle: 28, lFoot: 31, rFoot: 32,
+} as const
+
+/** MediaPipe 世界坐标 → 本页世界系（rest 面朝 +Z、上 +Y、左 +X；照片相机即默认机位）：
+ *  x 不变、y 取反（图像 y 向下）、z 取反（MediaPipe 的 z 越大越远，本页 −Z 才是远离相机） */
+function toRig(v: PoseLandmark): THREE.Vector3 {
+  return new THREE.Vector3(v.x, -v.y, -v.z)
+}
+
+/** 由双肩连线（优先：基线宽、更稳）与双髋连线推人物整体朝向（度，0 = 面朝 +Z，与 setPlacement 同口径）。
+ *  「人物左侧 × 躯干轴」= 面朝方向，取其在地面上的偏航；两条线都不够可见时返回 null */
+export function facingDegFromLandmarks(lm: PoseLandmark[], minVis = 0.5): number | null {
+  const vis = (i: number) => lm[i]?.visibility ?? 0
+  const shouldersOk = vis(MP.lSh) >= minVis && vis(MP.rSh) >= minVis
+  const hipsOk = vis(MP.lHip) >= minVis && vis(MP.rHip) >= minVis
+  if (!shouldersOk && !hipsOk) return null
+  const mid = (a: number, b: number) => toRig(lm[a]).add(toRig(lm[b])).multiplyScalar(0.5)
+  const up = shouldersOk && hipsOk ? mid(MP.lSh, MP.rSh).sub(mid(MP.lHip, MP.rHip)).normalize() : new THREE.Vector3(0, 1, 0)
+  const yawOf = (l: number, r: number) => {
+    const fwd = new THREE.Vector3().crossVectors(toRig(lm[l]).sub(toRig(lm[r])), up)
+    const len = Math.hypot(fwd.x, fwd.z)
+    if (len < 1e-6) return null
+    return Math.atan2(fwd.x / len, fwd.z / len)
+  }
+  const yaws = [shouldersOk ? yawOf(MP.lSh, MP.rSh) : null, hipsOk ? yawOf(MP.lHip, MP.rHip) : null].filter((y): y is number => y != null)
+  if (!yaws.length) return null
+  // 圆周平均：两条线各给一个偏航，取合成向量方向（-179° 与 179° 不会平均成 0°）
+  const sx = yaws.reduce((s, y) => s + Math.sin(y), 0)
+  const sy = yaws.reduce((s, y) => s + Math.cos(y), 0)
+  const deg = THREE.MathUtils.radToDeg(Math.atan2(sx, sy))
+  return (deg + 360) % 360
+}
+
 /** 标准身高（米）：所有实例归一化到同一高度，脚底落在 y=0 */
 const FIGURE_HEIGHT = 1.7
 
@@ -144,6 +204,10 @@ export class FigureRig {
   private showJoints = true
   /** 各段骨骼杆是否属于被躯干盒取代的腰→脊柱、脊柱→胸两段 */
   private readonly torsoStick: boolean[] = []
+  /** 头骨局部系里的「面朝」方向（rest 时世界 +Z）：照片拟合用它对齐头部转向 */
+  private readonly headFaceLocal = new THREE.Vector3(0, 0, 1)
+  /** 是否有关节处于「照片没认准」的标黄态 */
+  private warned = false
 
   constructor(template: THREE.Object3D, bodyColor: number, accent: number) {
     this.root = skeletonClone(template)
@@ -229,6 +293,7 @@ export class FigureRig {
       const headRestWorld = head.getWorldQuaternion(new THREE.Quaternion())
       const faceWorld = new THREE.Vector3(0, 0, 1)
       const faceLocal = faceWorld.applyQuaternion(headRestWorld.clone().invert())
+      this.headFaceLocal.copy(faceLocal)
       this.nose.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), faceLocal)
       // 头骨局部 +Y 沿颈到头顶延伸，原点上抬到头中部、沿面朝方向探出头盒
       this.nose.position.copy(faceLocal).multiplyScalar(0.12).add(new THREE.Vector3(0, 0.05, 0))
@@ -322,6 +387,7 @@ export class FigureRig {
       j.bone.quaternion.copy(q)
       this.current[j.name].copy(q)
     }
+    this.clearJointWarnings()
   }
 
   resetPose() {
@@ -342,6 +408,7 @@ export class FigureRig {
     const local = inv.multiply(qWorld).multiply(parentQuat)
     joint.bone.quaternion.premultiply(local)
     this.current[joint.name].copy(joint.bone.quaternion)
+    this.clearJointWarnings()
   }
 
   /** 姿态插值（姿态过渡播放）：逐关节 slerp 后写回 current */
@@ -406,6 +473,7 @@ export class FigureRig {
     const q = inv.multiply(D).multiply(P).multiply(rest)
     j.bone.quaternion.copy(q)
     this.current[name].copy(q)
+    this.clearJointWarnings()
   }
 
   /** 站位与朝向（v2.5.0 双人攻防）：root 平移 + 绕 Y 旋转；朝向 0° = 面朝 +Z（默认机位正面） */
@@ -557,6 +625,157 @@ export class FigureRig {
     const axis = this.torsoAxisWorld(new THREE.Vector3())
     // getTorsoTwist 对右手系角取了反，绕轴转 −delta 才是「正数 = 肩向右转」
     this.rotateJointWorld(chest, new THREE.Quaternion().setFromAxisAngle(axis, -THREE.MathUtils.degToRad(delta)))
+  }
+
+  // ── 照片生成姿势（v2.8.0，PRD 4.18 规则 12） ──────────────────
+
+  /** 把关节 J 的骨骼方向（J → 其受控子关节 / 链尾探出点）转到目标方向（世界系）。
+   *  minimal 旋转只管「甩方向」、不带绕轴扭转，扭转由 twistJoint 另补 */
+  private aimJoint(j: JointInfo, targetDir: THREE.Vector3) {
+    if (targetDir.lengthSq() < 1e-10) return
+    const pivot = j.bone.getWorldPosition(new THREE.Vector3())
+    const end = this.trackedEndWorld(j.name, new THREE.Vector3())
+    if (!end) return
+    const u = end.sub(pivot)
+    if (u.lengthSq() < 1e-10) return
+    u.normalize()
+    const v = targetDir.clone().normalize()
+    if (u.dot(v) < -0.9995) {
+      // 几乎反向时 setFromUnitVectors 没有唯一的旋转轴：任选一个与 u 垂直的轴转 180°
+      const ortho = Math.abs(u.x) < 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)
+      const axis = new THREE.Vector3().crossVectors(u, ortho).normalize()
+      this.rotateJointWorld(j, new THREE.Quaternion().setFromAxisAngle(axis, Math.PI))
+      return
+    }
+    this.rotateJointWorld(j, new THREE.Quaternion().setFromUnitVectors(u, v))
+  }
+
+  /** 绕关节自身的骨骼轴（世界系 axisWorld）扭转，让横向参考向量从 refCur 转到 refTgt（都先投影到垂直轴的平面） */
+  private twistJoint(j: JointInfo, axisWorld: THREE.Vector3, refCur: THREE.Vector3, refTgt: THREE.Vector3) {
+    const a = axisWorld.clone().normalize()
+    const c = refCur.clone().addScaledVector(a, -refCur.dot(a))
+    const t = refTgt.clone().addScaledVector(a, -refTgt.dot(a))
+    if (c.lengthSq() < 1e-8 || t.lengthSq() < 1e-8) return
+    const angle = Math.atan2(a.dot(new THREE.Vector3().crossVectors(c, t)), c.dot(t))
+    if (Math.abs(angle) < 1e-4) return
+    this.rotateJointWorld(j, new THREE.Quaternion().setFromAxisAngle(a, angle))
+  }
+
+  /** 用照片识别出的三维关键点摆姿势：按腰→脊柱→胸→颈→四肢的层级顺序，让每段骨骼在世界系里指向
+   *  对应关键点的方向（绝对方向，与套用前的姿势无关）。方向对齐不带扭转，所以腰再按髋线补一次、
+   *  胸按肩线补一次，肩相对髋的扭转才对。任一端可见度不足的骨骼段保持套用前的世界方向（不跟着躯干歪）、记入 skipped。
+   *  调用方须先把人物整体朝向（root）摆好——之后各段都是世界系绝对对齐，画面上的结果就是照片方向 */
+  applyPhotoPose(lm: PoseLandmark[], opts: PhotoFitOptions = {}): PhotoFitResult {
+    const minVis = opts.minVis ?? 0.5
+    const sw = (l: number, r: number): [number, number] => (opts.mirror ? [r, l] : [l, r])
+    const [lSh, rSh] = sw(MP.lSh, MP.rSh)
+    const [lEl, rEl] = sw(MP.lEl, MP.rEl)
+    const [lWr, rWr] = sw(MP.lWr, MP.rWr)
+    const [lHand, rHand] = sw(MP.lIndex, MP.rIndex)
+    const [lPinky, rPinky] = sw(MP.lPinky, MP.rPinky)
+    const [lHip, rHip] = sw(MP.lHip, MP.rHip)
+    const [lKnee, rKnee] = sw(MP.lKnee, MP.rKnee)
+    const [lAnkle, rAnkle] = sw(MP.lAnkle, MP.rAnkle)
+    const [lFoot, rFoot] = sw(MP.lFoot, MP.rFoot)
+    const [lEar, rEar] = sw(MP.lEar, MP.rEar)
+    const vis = (i: number) => lm[i]?.visibility ?? 0
+    const ok = (...idx: number[]) => idx.every((i) => vis(i) >= minVis)
+    const P = (i: number) => toRig(lm[i])
+    const mid = (a: number, b: number) => P(a).add(P(b)).multiplyScalar(0.5)
+    const skipped = new Set<string>()
+    const skip = (name: string) => skipped.add(name)
+    const J = (name: string) => this.jointByName(name)!
+    const pos = (name: string) => J(name).bone.getWorldPosition(new THREE.Vector3())
+    const TORSO = ['torso_joint_1', 'torso_joint_2', 'torso_joint_3']
+    // 没认准的四肢段保持「套用前的世界方向」而不是跟着骨盆 / 胸一起歪（躯干前俯时，没认准的支撑腿才不会斜着戳出去）：
+    // 趁躯干还没动，先把四肢每段的方向记下来
+    const segDir = (name: string) => {
+      const end = this.trackedEndWorld(name, new THREE.Vector3())
+      const dir = end?.sub(J(name).bone.getWorldPosition(new THREE.Vector3()))
+      return dir && dir.lengthSq() > 1e-10 ? dir.normalize() : null
+    }
+    const kept = new Map<string, THREE.Vector3 | null>()
+    for (const limb of ['arm', 'leg']) {
+      for (const side of ['L', 'R']) {
+        for (const seg of [1, 2, 3]) {
+          const name = `${limb}_joint_${side}_${seg}`
+          kept.set(name, segDir(name))
+        }
+      }
+    }
+    const keep = (name: string) => {
+      const d = kept.get(name)
+      if (d) this.aimJoint(J(name), d)
+      skip(name)
+    }
+
+    // 躯干：腰 / 脊柱 / 胸 都指向「髋中 → 肩中」的躯干轴（直背即可，不还原驼背弧度）
+    if (ok(lSh, rSh, lHip, rHip)) {
+      const axis = mid(lSh, rSh).sub(mid(lHip, rHip))
+      for (const name of TORSO) this.aimJoint(J(name), axis)
+    } else {
+      for (const name of TORSO) skip(name)
+    }
+    // 骨盆按髋线扭转（腰骨是四肢根骨的父级，转它腿跟着走，稍后各段再绝对对齐）
+    if (ok(lHip, rHip)) {
+      this.twistJoint(J('torso_joint_1'), pos('torso_joint_2').sub(pos('torso_joint_1')), pos('leg_joint_L_1').sub(pos('leg_joint_R_1')), P(lHip).sub(P(rHip)))
+    }
+    // 胸按肩线扭转 = 肩相对髋的扭转
+    if (ok(lSh, rSh)) {
+      this.twistJoint(J('torso_joint_3'), pos('neck_joint_1').sub(pos('torso_joint_3')), pos('arm_joint_L_1').sub(pos('arm_joint_R_1')), P(lSh).sub(P(rSh)))
+    }
+    // 颈指向「肩中 → 耳中」，头再按鼻尖方向转脸（两耳 / 鼻尖看不见就保持与胸的自然关系，不算 skipped）
+    if (ok(lSh, rSh, lEar, rEar)) {
+      this.aimJoint(J('neck_joint_1'), mid(lEar, rEar).sub(mid(lSh, rSh)))
+      if (ok(MP.nose)) {
+        const head = J('neck_joint_2')
+        const headTip = this.trackedEndWorld('neck_joint_2', new THREE.Vector3())
+        if (headTip) {
+          const faceCur = this.headFaceLocal.clone().applyQuaternion(head.bone.getWorldQuaternion(new THREE.Quaternion()))
+          this.twistJoint(head, headTip.sub(head.bone.getWorldPosition(new THREE.Vector3())), faceCur, P(MP.nose).sub(mid(lEar, rEar)))
+        }
+      }
+    }
+
+    const arm = (side: 'L' | 'R', s: number, e: number, w: number, hand: number, pinky: number) => {
+      if (ok(s, e)) this.aimJoint(J(`arm_joint_${side}_1`), P(e).sub(P(s)))
+      else keep(`arm_joint_${side}_1`)
+      if (ok(e, w)) this.aimJoint(J(`arm_joint_${side}_2`), P(w).sub(P(e)))
+      else keep(`arm_joint_${side}_2`)
+      if (!ok(w)) keep(`arm_joint_${side}_3`)
+      else if (ok(hand, pinky)) this.aimJoint(J(`arm_joint_${side}_3`), P(hand).add(P(pinky)).multiplyScalar(0.5).sub(P(w)))
+    }
+    arm('L', lSh, lEl, lWr, lHand, lPinky)
+    arm('R', rSh, rEl, rWr, rHand, rPinky)
+
+    const leg = (side: 'L' | 'R', h: number, k: number, a: number, f: number) => {
+      if (ok(h, k)) this.aimJoint(J(`leg_joint_${side}_1`), P(k).sub(P(h)))
+      else keep(`leg_joint_${side}_1`)
+      if (ok(k, a)) this.aimJoint(J(`leg_joint_${side}_2`), P(a).sub(P(k)))
+      else keep(`leg_joint_${side}_2`)
+      if (!ok(a)) keep(`leg_joint_${side}_3`)
+      else if (ok(f)) this.aimJoint(J(`leg_joint_${side}_3`), P(f).sub(P(a)))
+    }
+    leg('L', lHip, lKnee, lAnkle, lFoot)
+    leg('R', rHip, rKnee, rAnkle, rFoot)
+
+    const keys = [lSh, rSh, lEl, rEl, lWr, rWr, lHip, rHip, lKnee, rKnee, lAnkle, rAnkle]
+    const meanVis = keys.reduce((s, i) => s + Math.min(1, vis(i)), 0) / keys.length
+    return { skipped: [...skipped], meanVis }
+  }
+
+  /** 照片套用时没认准的关节标黄（与把手同色）：下一次改姿势自动清除 */
+  setJointWarnings(names: string[]) {
+    const set = new Set(names)
+    this.joints.forEach((j, i) => {
+      this.spheres[i].material = set.has(j.name) ? this.handleMat : this.jointMat
+    })
+    this.warned = set.size > 0
+  }
+
+  private clearJointWarnings() {
+    if (!this.warned) return
+    this.setJointWarnings([])
   }
 
   /** 显示模式：人模（体块网格）/ 火柴人（骨骼杆 + 躯干盒 + 头型球） */

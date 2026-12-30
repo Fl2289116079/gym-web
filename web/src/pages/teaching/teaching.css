@@ -70,6 +70,53 @@
   font-size: 12px;
 }
 
+/* 照片生成姿势弹窗（v2.8.0） */
+.teaching-photo-toolbar {
+  margin-top: 8px;
+}
+
+.teaching-photo-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+  margin-top: 8px;
+  overflow: hidden;
+  background: #1f232b;
+  border-radius: 10px;
+}
+
+.teaching-photo-stage canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  touch-action: none;
+}
+
+.teaching-photo-stage canvas.is-cropping {
+  cursor: crosshair;
+}
+
+.teaching-photo-empty {
+  padding: 40px 16px;
+  color: #9aa3b2;
+  font-size: 13px;
+  text-align: center;
+}
+
+.teaching-photo-busy {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 13px;
+  background: rgba(20, 22, 28, 0.55);
+}
+
 /* 关节数值输入：三轴一行放下 */
 .teaching-joint-inputs {
   display: flex;

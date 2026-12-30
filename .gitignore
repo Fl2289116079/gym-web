@@ -35,3 +35,6 @@ uploads/
 *.tsbuildinfo
 web/vite.config.d.ts
 web/vite.config.js
+
+# MediaPipe WASM 运行库：随 @mediapipe/tasks-vision 安装再生，由 web/scripts/copy-mediapipe-runtime.mjs 拷入，不入库
+web/public/models/mediapipe/wasm/

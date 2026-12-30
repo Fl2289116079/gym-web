@@ -5,11 +5,13 @@
   "type": "module",
   "description": "跆拳道馆销课签到管理系统（网页版）前端",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/copy-mediapipe-runtime.mjs && vite",
+    "prebuild": "node scripts/copy-mediapipe-runtime.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "^1.5.0",
     "@types/three": "^0.188.0",
     "antd": "^5.21.0",
     "antd-mobile": "^5.43.0",

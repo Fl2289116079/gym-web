@@ -5,7 +5,10 @@
  *  React 面板状态经 engine 方法同步进来；引擎只通过 hooks 回调向外汇报 */
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { FigureRig, loadFigureTemplate, type JointInfo, type Pose } from './rig'
+import {
+  FigureRig, facingDegFromLandmarks, loadFigureTemplate,
+  type JointInfo, type PhotoFitOptions, type PhotoFitResult, type Pose, type PoseLandmark,
+} from './rig'
 import { applyTrackAt, type FigTrack } from './timeline'
 import { AttackTrail, CONTACT_RADIUS, TargetMarkers, TARGET_DEFS } from './targets'
 import { AngleLabels, AnnotationLayer } from './annotations'
@@ -890,5 +893,23 @@ export class TeachingEngine {
     fig.setTorsoTwist(deg)
     this.afterPoseChanged()
     this.dirty = true
+  }
+
+  /** 照片生成姿势（v2.8.0，PRD 4.18 规则 12）：先按肩线 / 髋线把人物整体朝向摆到照片方向（root 朝向先定，
+   *  之后各段骨骼按世界系绝对方向对齐，画面上的结果就是照片方向），再逐段拟合；没认准的关节标黄。
+   *  返回 facingDeg 供面板把「朝向」数值同步过来 */
+  applyPhotoPose(figIndex: number, world: PoseLandmark[], opts: PhotoFitOptions = {}): PhotoFitResult & { facingDeg: number | null } {
+    const fig = this.figs[figIndex]
+    if (!fig) return { skipped: [], meanVis: 0, facingDeg: null }
+    const facingDeg = facingDegFromLandmarks(world)
+    if (facingDeg != null) {
+      const st = this.states[figIndex]
+      fig.setPlacement(st?.posX ?? fig.root.position.x, st?.posZ ?? fig.root.position.z, facingDeg)
+    }
+    const res = fig.applyPhotoPose(world, opts)
+    fig.setJointWarnings(res.skipped)
+    this.afterPoseChanged()
+    this.dirty = true
+    return { ...res, facingDeg }
   }
 }
